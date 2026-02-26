@@ -1,0 +1,268 @@
+import axios, { type AxiosError } from 'axios'
+
+import { apiAxios } from '../../../services/http/axiosClient'
+
+type LocationEnvelope<T> = {
+  data: T[]
+}
+
+export type AuthLocationOption = {
+  id: number
+  name: string
+  region_id?: number
+  province_id?: number
+  psgc_code?: string | null
+}
+
+export type RegisterPayload = {
+  first_name: string
+  last_name: string
+  gender: 'male' | 'female' | 'do_not_specify'
+  username: string
+  email: string
+  password: string
+  password_confirmation: string
+  region_id: number
+  province_id: number
+  city_id: number
+}
+
+export type RegisterResponse = {
+  message: string
+  user: {
+    id: number
+    email: string
+    username: string
+    first_name?: string | null
+    last_name?: string | null
+    roles?: string[]
+    email_verified_at?: string | null
+    address?: {
+      region_id?: number | null
+      province_id?: number | null
+      city_id?: number | null
+      region?: string | null
+      province?: string | null
+      city?: string | null
+    } | null
+  }
+}
+
+export type AuthUser = {
+  id: number
+  name?: string | null
+  email: string
+  username: string
+  first_name?: string | null
+  last_name?: string | null
+  roles?: string[]
+  email_verified_at?: string | null
+  address?: {
+    region_id?: number | null
+    province_id?: number | null
+    city_id?: number | null
+    region?: string | null
+    province?: string | null
+    city?: string | null
+  } | null
+}
+
+export type LoginPayload = {
+  login: string
+  password: string
+  device_name?: string
+}
+
+export type LoginResponse = {
+  token_type: 'Bearer' | string
+  access_token: string
+  user: AuthUser
+}
+
+export type AuthProfileResponse = {
+  user: AuthUser
+}
+
+export type ResendVerificationResponse = {
+  message: string
+}
+
+export type LogoutResponse = {
+  message: string
+}
+
+export class AuthApiError extends Error {
+  status: number
+  fieldErrors: Record<string, string[]>
+  verificationRequired: boolean
+
+  constructor(
+    message: string,
+    status: number,
+    fieldErrors: Record<string, string[]> = {},
+    options?: {
+      verificationRequired?: boolean
+    },
+  ) {
+    super(message)
+    this.name = 'AuthApiError'
+    this.status = status
+    this.fieldErrors = fieldErrors
+    this.verificationRequired = Boolean(options?.verificationRequired)
+  }
+}
+
+function normalizeFieldErrors(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== 'object') {
+    return {}
+  }
+
+  const output: Record<string, string[]> = {}
+
+  for (const [key, entry] of Object.entries(value)) {
+    if (Array.isArray(entry)) {
+      output[key] = entry.map((item) => String(item))
+      continue
+    }
+
+    if (entry != null) {
+      output[key] = [String(entry)]
+    }
+  }
+
+  return output
+}
+
+function toAuthApiError(
+  error: unknown,
+  fallbackMessage: string,
+): AuthApiError | Error {
+  if (error instanceof AuthApiError) {
+    return error
+  }
+
+  if (axios.isAxiosError(error)) {
+    const axiosError = error as AxiosError
+    const status = axiosError.response?.status ?? 0
+    const payload = axiosError.response?.data as
+      | { message?: string; errors?: Record<string, string[]>; verification_required?: boolean }
+      | string
+      | undefined
+
+    if (typeof payload === 'object' && payload !== null) {
+      return new AuthApiError(
+        payload.message ?? fallbackMessage,
+        status,
+        normalizeFieldErrors(payload.errors),
+        { verificationRequired: payload.verification_required === true },
+      )
+    }
+
+    if (typeof payload === 'string' && payload.trim()) {
+      return new AuthApiError(payload.trim(), status)
+    }
+
+    return new AuthApiError(axiosError.message || fallbackMessage, status)
+  }
+
+  if (error instanceof Error) {
+    return error
+  }
+
+  return new Error(fallbackMessage)
+}
+
+export async function fetchRegions(signal?: AbortSignal) {
+  try {
+    const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
+      '/locations/regions',
+      { signal },
+    )
+
+    return response.data.data ?? []
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to load regions.')
+  }
+}
+
+export async function fetchProvinces(regionId: number, signal?: AbortSignal) {
+  try {
+    const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
+      `/locations/regions/${regionId}/provinces`,
+      { signal },
+    )
+
+    return response.data.data ?? []
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to load provinces.')
+  }
+}
+
+export async function fetchCities(provinceId: number, signal?: AbortSignal) {
+  try {
+    const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
+      `/locations/provinces/${provinceId}/cities`,
+      { signal },
+    )
+
+    return response.data.data ?? []
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to load cities.')
+  }
+}
+
+export async function registerUser(payload: RegisterPayload) {
+  try {
+    const response = await apiAxios.post<RegisterResponse>('/auth/register', payload)
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to register right now.')
+  }
+}
+
+export async function loginUser(payload: LoginPayload) {
+  const login = payload.login.trim()
+
+  try {
+    const response = await apiAxios.post<LoginResponse>('/auth/login', {
+      login,
+      password: payload.password,
+      device_name: payload.device_name?.trim() || 'bleyd-web',
+    })
+
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to sign in right now.')
+  }
+}
+
+export async function fetchAuthProfile() {
+  try {
+    const response = await apiAxios.get<AuthProfileResponse>('/auth/profile')
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to load your profile.')
+  }
+}
+
+export async function logoutUser() {
+  try {
+    const response = await apiAxios.post<LogoutResponse>('/auth/logout')
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to log out right now.')
+  }
+}
+
+export async function resendVerificationEmail(email: string) {
+  try {
+    const response = await apiAxios.post<ResendVerificationResponse>(
+      '/auth/resend-verification',
+      { email },
+    )
+
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to resend verification email.')
+  }
+}

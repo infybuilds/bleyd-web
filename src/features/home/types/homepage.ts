@@ -1,0 +1,60 @@
+export type NewsItem = {
+  id: string
+  title: string
+  subtitle: string
+  dateLabel: string
+  imageUrl?: string
+}
+
+export type TournamentListItem = {
+  id: string
+  title: string
+  city: string
+  dateLabel: string
+  organizer: string
+}
+
+export type TopBlader = {
+  id: string
+  rank: number
+  name: string
+  city: string
+  points: string
+}
+
+export type ShopItem = {
+  id: string
+  name: string
+  priceLabel: string
+  status: 'in_progress'
+}
+
+export type HomeRole =
+  | 'guest'
+  | 'player'
+  | 'organizer'
+  | 'admin'
+  | 'moderator'
+
+export type HomeViewer = {
+  role: HomeRole
+  displayName?: string
+  points?: number
+}
+
+export type HomeNotificationItem = {
+  id: string
+  title: string
+  event: string
+  createdAtLabel: string
+  isRead: boolean
+}
+
+export type AsyncModuleStatus = 'idle' | 'loading' | 'success' | 'error'
+
+export type ModuleState<T> = {
+  status: AsyncModuleStatus
+  data: T
+  source: 'mock' | 'api'
+  errorMessage?: string
+}

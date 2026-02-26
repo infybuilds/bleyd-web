@@ -1,0 +1,414 @@
+import type { ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+
+import { Bell, Menu, User2 } from 'lucide-react'
+
+import bleydTextDarkMode from '../../../assets/branding/bleyd-text-dark-mode.png'
+import { Avatar } from '../../../components/ui/avatar'
+import { Badge } from '../../../components/ui/badge'
+import { Button } from '../../../components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '../../../components/ui/dropdown-menu'
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '../../../components/ui/sheet'
+import { routePaths } from '../../../routes/route-paths'
+import { cn } from '../../../utils/cn'
+import { NotificationsPanel } from './NotificationsPanel'
+import type { HomeNotificationItem } from '../types/homepage'
+import type { HomeRole } from '../types/homepage'
+
+const navItems = [
+  {
+    label: 'Home',
+    href: routePaths.dashboard,
+    matches: [routePaths.dashboard, routePaths.app],
+  },
+  {
+    label: 'Rankings',
+    href: routePaths.rankings,
+    matches: [routePaths.rankings],
+  },
+  {
+    label: 'Tournaments',
+    href: routePaths.events,
+    matches: [routePaths.events],
+  },
+] as const
+
+function NavPill({
+  label,
+  active,
+  disabled,
+  href,
+  mobile = false,
+}: {
+  label: string
+  active?: boolean
+  disabled?: boolean
+  href?: string
+  mobile?: boolean
+}) {
+  const classes = cn(
+    mobile
+      ? 'flex h-10 w-full items-center justify-between rounded-sm border px-3 text-sm font-semibold uppercase tracking-[0.1em]'
+      : 'whitespace-nowrap rounded-sm border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition',
+    active
+      ? 'border-bleyd-accent/40 bg-bleyd-accent/6 text-bleyd-accent'
+      : 'border-transparent bg-transparent text-white/75 hover:border-white/10 hover:bg-white/5',
+    disabled && 'cursor-not-allowed opacity-50',
+  )
+
+  if (href && !disabled) {
+    return (
+      <Link to={href} aria-current={active ? 'page' : undefined} className={classes}>
+        <span>{label}</span>
+        {mobile && active ? <span className="text-xs text-bleyd-accent">Current</span> : null}
+      </Link>
+    )
+  }
+
+  return (
+    <button type="button" disabled={disabled} aria-current={active ? 'page' : undefined} className={classes}>
+      <span>{label}</span>
+      {mobile && disabled ? <span className="text-xs text-white/45">Soon</span> : null}
+    </button>
+  )
+}
+
+function IconChip({
+  label,
+  icon,
+  disabled,
+  badgeCount,
+  onClick,
+}: {
+  label: string
+  icon: ReactNode
+  disabled?: boolean
+  badgeCount?: number
+  onClick?: () => void
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        'relative inline-flex size-10 items-center justify-center rounded-md border border-white/10 bg-white/5 text-xs font-semibold text-white/85 transition hover:border-bleyd-accent/50 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-50',
+      )}
+    >
+      {icon}
+      {typeof badgeCount === 'number' && badgeCount > 0 ? (
+        <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-bleyd-accent text-[9px] font-bold text-black">
+          {badgeCount > 9 ? '9+' : badgeCount}
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
+type HomeHeaderProps = {
+  role: HomeRole
+  displayName?: string
+  points?: number
+  unreadCount?: number
+  notifications?: HomeNotificationItem[]
+  notificationsLoading?: boolean
+  notificationsErrorMessage?: string
+  isStartDuelLoading?: boolean
+  startDuelDisabledReason?: string
+  duelFeedbackMessage?: string | null
+  duelFeedbackTone?: 'accent' | 'warning' | 'muted'
+  onStartDuel: () => void
+  onLogout?: () => void
+  isLogoutLoading?: boolean
+  onNotificationsOpenChange?: (open: boolean) => void
+  onMarkNotificationRead: (id: string) => void
+  onMarkAllNotificationsRead: () => void
+}
+
+export function HomeHeader({
+  role,
+  displayName,
+  points,
+  unreadCount = 0,
+  notifications = [],
+  notificationsLoading = false,
+  notificationsErrorMessage,
+  isStartDuelLoading = false,
+  startDuelDisabledReason,
+  duelFeedbackMessage,
+  duelFeedbackTone = 'muted',
+  onStartDuel,
+  onLogout,
+  isLogoutLoading = false,
+  onNotificationsOpenChange,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+}: HomeHeaderProps) {
+  const location = useLocation()
+  const canShowPoints = role !== 'guest' && typeof points === 'number'
+  const ctaDisabled = Boolean(startDuelDisabledReason) || isStartDuelLoading
+  const normalizedNavItems = navItems.map((item) => ({
+    ...item,
+    active: item.matches.some((match) => location.pathname.startsWith(match)),
+    disabled: false,
+  }))
+
+  return (
+    <header className="rounded-md border border-bleyd-accent/25 bg-black/80 px-2.5 py-2 sm:px-3">
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="min-w-0 shrink-0">
+          <img
+            src={bleydTextDarkMode}
+            alt="Bleyd"
+            width={230}
+            height={52}
+            className="h-11 w-[180px] object-cover object-center sm:h-13 sm:w-[230px]"
+          />
+        </div>
+
+        <nav aria-label="Primary" className="hidden min-w-0 md:block md:flex-1">
+          <ul className="flex items-center justify-center gap-1.5">
+            {normalizedNavItems.map((item) => (
+              <li key={item.label}>
+                <NavPill
+                  label={item.label}
+                  active={item.active}
+                  disabled={item.disabled}
+                  href={'href' in item ? item.href : undefined}
+                />
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
+          <Sheet>
+            <SheetTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex size-8 items-center justify-center rounded-sm border border-white/10 bg-white/5 text-white/70 md:hidden"
+                aria-label="Open navigation"
+              >
+                <Menu className="size-4" />
+              </button>
+            </SheetTrigger>
+            <SheetContent
+              side="left"
+              className="border-r border-white/10 bg-black p-0 text-white sm:max-w-xs"
+            >
+              <SheetHeader className="border-b border-white/10 pb-3">
+                <SheetTitle className="font-display text-sm uppercase tracking-[0.14em] text-bleyd-accent">
+                  Menu
+                </SheetTitle>
+              </SheetHeader>
+              <div className="space-y-4 p-4">
+                <div className="space-y-2">
+                  {normalizedNavItems.map((item) => (
+                    <div key={`mobile-${item.label}`}>
+                      {'href' in item && item.href && !item.disabled ? (
+                        <SheetClose asChild>
+                          <div>
+                            <NavPill
+                              label={item.label}
+                              active={item.active}
+                              disabled={item.disabled}
+                              href={item.href}
+                              mobile
+                            />
+                          </div>
+                        </SheetClose>
+                      ) : (
+                        <NavPill
+                          label={item.label}
+                          active={item.active}
+                          disabled={item.disabled}
+                          mobile
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {role === 'guest' ? (
+                  <div className="space-y-2 border-t border-white/10 pt-4">
+                    <SheetClose asChild>
+                      <Link
+                        to={routePaths.login}
+                        className="inline-flex h-10 w-full items-center justify-center rounded-sm border border-white/15 bg-white/5 text-sm font-semibold uppercase tracking-[0.1em] text-white/90"
+                      >
+                        Login
+                      </Link>
+                    </SheetClose>
+                    <SheetClose asChild>
+                      <Link
+                        to={routePaths.signup}
+                        className="inline-flex h-10 w-full items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/10 text-sm font-semibold uppercase tracking-[0.1em] text-bleyd-accent"
+                      >
+                        Sign Up
+                      </Link>
+                    </SheetClose>
+                  </div>
+                ) : (
+                  <div className="space-y-2 border-t border-white/10 pt-4">
+                    <div className="flex items-center gap-2 rounded-sm border border-white/10 bg-white/5 px-3 py-2">
+                      <Avatar name={displayName ?? 'User'} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold uppercase tracking-[0.08em] text-white/90">
+                          {displayName ?? 'User'}
+                        </p>
+                        <p className="text-[11px] uppercase tracking-[0.08em] text-white/45">
+                          {role}
+                        </p>
+                      </div>
+                    </div>
+                    {onLogout ? (
+                      <Button
+                        variant="muted"
+                        size="sm"
+                        onClick={onLogout}
+                        disabled={isLogoutLoading}
+                        className="w-full rounded-sm border-white/15 text-[11px] font-semibold uppercase tracking-[0.1em]"
+                      >
+                        {isLogoutLoading ? 'Logging out...' : 'Logout'}
+                      </Button>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          <Button
+            size="sm"
+            onClick={onStartDuel}
+            disabled={ctaDisabled}
+            title={startDuelDisabledReason}
+            className="h-8 rounded-sm px-3 text-[10px] uppercase tracking-[0.12em] shadow-none sm:px-4"
+          >
+            {isStartDuelLoading ? 'Starting...' : 'Start Duel'}
+          </Button>
+
+          <div
+            className={cn(
+              'hidden items-center gap-1.5 rounded-sm border border-bleyd-accent/20 bg-bleyd-accent/6 px-2 py-1 xl:flex',
+              !canShowPoints && 'opacity-60',
+            )}
+          >
+            <span className="text-[9px] uppercase tracking-[0.14em] text-white/60">
+              PTS
+            </span>
+            <span className="font-display text-sm tracking-[0.12em] text-bleyd-accent">
+              {canShowPoints ? points : '--'}
+            </span>
+          </div>
+
+          {role !== 'guest' ? (
+            <DropdownMenu onOpenChange={onNotificationsOpenChange}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Notifications"
+                  className="relative inline-flex size-10 items-center justify-center rounded-md border border-white/10 bg-white/5 text-white/85 transition hover:border-bleyd-accent/50 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                >
+                  <Bell className="size-4" aria-hidden="true" />
+                  {unreadCount > 0 ? (
+                    <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-bleyd-accent text-[9px] font-bold text-black">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  ) : null}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                sideOffset={10}
+                className="w-[min(92vw,34rem)] border-none bg-transparent p-0 shadow-none"
+              >
+                <NotificationsPanel
+                  className="w-full"
+                  items={notifications}
+                  isLoading={notificationsLoading}
+                  errorMessage={notificationsErrorMessage}
+                  onMarkRead={onMarkNotificationRead}
+                  onMarkAllRead={onMarkAllNotificationsRead}
+                />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+          {role === 'guest' ? (
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <Link
+                to={routePaths.login}
+                className="inline-flex h-8 items-center justify-center rounded-sm border border-white/15 bg-white/5 px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-white/85 transition hover:bg-white/10"
+              >
+                Login
+              </Link>
+              <Link
+                to={routePaths.signup}
+                className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/35 bg-bleyd-accent/10 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-bleyd-accent transition hover:bg-bleyd-accent/14"
+              >
+                Sign Up
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="hidden items-center gap-2 sm:flex">
+                <Avatar name={displayName ?? 'User'} size="sm" />
+                <div className="rounded-sm border border-white/10 bg-white/5 px-2 py-1 leading-none">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/90">
+                    {displayName ?? 'User'}
+                  </div>
+                  <div className="mt-1 text-[10px] uppercase tracking-[0.08em] text-white/45">
+                    {role}
+                  </div>
+                </div>
+                {onLogout ? (
+                  <Button
+                    variant="muted"
+                    size="sm"
+                    onClick={onLogout}
+                    disabled={isLogoutLoading}
+                    className="h-8 rounded-sm px-2.5 text-[10px] uppercase tracking-[0.1em]"
+                  >
+                    {isLogoutLoading ? '...' : 'Logout'}
+                  </Button>
+                ) : null}
+              </div>
+              <div className="sm:hidden">
+                <IconChip
+                  label="Profile"
+                  icon={<User2 className="size-4" aria-hidden="true" />}
+                  disabled={false}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {(duelFeedbackMessage || startDuelDisabledReason) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
+          {duelFeedbackMessage ? (
+            <Badge tone={duelFeedbackTone}>
+              {duelFeedbackTone === 'warning' ? 'Notice' : 'Duel'}
+            </Badge>
+          ) : null}
+          <p className="text-[11px] text-white/70">
+            {duelFeedbackMessage ?? startDuelDisabledReason}
+          </p>
+        </div>
+      )}
+    </header>
+  )
+}

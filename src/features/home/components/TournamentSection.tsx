@@ -5,6 +5,7 @@ import type { TournamentListItem } from '../types/homepage'
 import { Button } from '../../../components/ui/button'
 import { Badge } from '../../../components/ui/badge'
 import { CardInset } from '../../../components/ui/card'
+import { FeatureInProgressBadge } from '../../../components/ui/feature-in-progress-badge'
 import { routePaths } from '../../../routes/route-paths'
 import { SectionShell } from './SectionShell'
 
@@ -30,9 +31,11 @@ export function TournamentSection({
       title="Tournaments"
       description="Upcoming and active public tournaments"
       action={
-        <Badge tone={source === 'api' ? 'accent' : 'muted'}>
-          {source === 'api' ? 'Live' : 'Manual'}
-        </Badge>
+        source === 'api' ? (
+          <Badge tone="accent">Live</Badge>
+        ) : (
+          <FeatureInProgressBadge />
+        )
       }
       contentClassName="pt-1"
     >

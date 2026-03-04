@@ -3,6 +3,7 @@ import { BellRing, Megaphone } from 'lucide-react'
 import { Badge } from '../../../components/ui/badge'
 import { Button } from '../../../components/ui/button'
 import { CardInset } from '../../../components/ui/card'
+import { FeatureInProgressBadge } from '../../../components/ui/feature-in-progress-badge'
 import { SectionShell } from './SectionShell'
 
 const announcements = [
@@ -21,7 +22,7 @@ const announcements = [
   {
     id: 'ann-3',
     title: 'News CMS Integration Pending',
-    detail: 'Homepage news stays manual until CMS and publishing workflow are finalized.',
+    detail: 'Feature in progress while CMS and publishing workflow are being finalized.',
     type: 'Notice',
   },
 ] as const
@@ -31,7 +32,7 @@ export function AnnouncementsSection() {
     <SectionShell
       title="Announcements"
       description="Quick notices and platform updates"
-      action={<Badge tone="muted">Manual</Badge>}
+      action={<FeatureInProgressBadge />}
       contentClassName="pt-1"
     >
       <CardInset className="space-y-2 p-2">

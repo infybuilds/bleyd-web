@@ -3,6 +3,7 @@ import type { TopBlader } from '../types/homepage'
 import { Badge } from '../../../components/ui/badge'
 import { Button } from '../../../components/ui/button'
 import { CardInset } from '../../../components/ui/card'
+import { FeatureInProgressBadge } from '../../../components/ui/feature-in-progress-badge'
 import { SectionShell } from './SectionShell'
 
 type TopBladersSectionProps = {
@@ -31,7 +32,7 @@ export function TopBladersSection({
         source === 'api' ? (
           <Badge tone="accent">Live</Badge>
         ) : (
-          <Badge tone="muted">Manual</Badge>
+          <FeatureInProgressBadge />
         )
       }
       contentClassName="pt-1"

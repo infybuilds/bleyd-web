@@ -54,6 +54,57 @@ type UnreadCountResponse = {
 type DuelInviteResponse = {
   invite_token?: string
   invite_url?: string
+  username?: string
+}
+
+type DuelChallengePayload = {
+  invite_token?: string
+  username?: string
+  duel_mode?: string
+}
+
+type DuelResultPayload = {
+  result: 'win' | 'loss'
+}
+
+type DuelReportPayload = {
+  message: string
+  category?: string
+}
+
+export type DuelParticipantResource = {
+  id: number
+  username?: string | null
+  name?: string | null
+}
+
+export type DuelResource = {
+  id: number
+  user_id: number
+  challenger_id: number
+  winner_user_id?: number | null
+  loser_user_id?: number | null
+  duel_code?: string | null
+  status:
+    | 'pending'
+    | 'ready'
+    | 'ongoing'
+    | 'finalizing'
+    | 'game_over'
+    | 'invalid'
+    | 'reported'
+    | 'cancelled'
+    | 'declined'
+  duel_mode?: string | null
+  started_at?: string | null
+  ended_at?: string | null
+  winner_validated?: boolean
+  challenger_validated?: boolean
+  actor_points_delta?: number | null
+  result_conflict_count?: number
+  can_report_opponent?: boolean
+  user?: DuelParticipantResource | null
+  challenger?: DuelParticipantResource | null
 }
 
 export type HomepageFetchResult<T> = {
@@ -62,6 +113,23 @@ export type HomepageFetchResult<T> = {
 }
 
 const topBladersSessionCache = new Map<string, HomepageFetchResult<TopBlader[]>>()
+const homepageInFlightRequests = new Map<string, Promise<unknown>>()
+let resolvedHomepageRankingBoardId: string | null = null
+
+function withInFlightRequest<T>(key: string, factory: () => Promise<T>): Promise<T> {
+  const existing = homepageInFlightRequests.get(key) as Promise<T> | undefined
+  if (existing) {
+    return existing
+  }
+
+  const requestPromise = factory().finally(() => {
+    homepageInFlightRequests.delete(key)
+  })
+
+  homepageInFlightRequests.set(key, requestPromise as Promise<unknown>)
+
+  return requestPromise
+}
 
 function topBladersCacheKey(preferredBoardId?: string) {
   return preferredBoardId ? `preferred:${preferredBoardId}` : 'preferred:auto'
@@ -158,14 +226,16 @@ function toNotificationItem(item: UserNotificationResource): HomeNotificationIte
 export async function fetchHomepageTournaments(
   signal?: AbortSignal,
 ): Promise<HomepageFetchResult<TournamentListItem[]>> {
-  const response = await apiRequest<DataEnvelope<TournamentResource[]>>('/tournaments?per_page=5', {
-    signal,
-  })
+  return withInFlightRequest('homepage:tournaments:per_page=5', async () => {
+    const response = await apiRequest<DataEnvelope<TournamentResource[]>>('/tournaments?per_page=5', {
+      signal,
+    })
 
-  return {
-    data: (response.data ?? []).map(toTournamentListItem),
-    source: 'api',
-  }
+    return {
+      data: (response.data ?? []).map(toTournamentListItem),
+      source: 'api',
+    }
+  })
 }
 
 export async function fetchHomepageTopBladers(
@@ -182,36 +252,48 @@ export async function fetchHomepageTopBladers(
     }
   }
 
-  const boardsResponse = await apiRequest<DataEnvelope<RankingBoardResource[]>>(
-    '/rankings/boards?is_active=1&per_page=10',
-    { signal },
-  )
+  const requestKey = `homepage:topbladers:${cacheKey}`
+  return withInFlightRequest(requestKey, async () => {
+    const explicitBoardId = preferredBoardId?.trim()
+    const cachedBoardId = resolvedHomepageRankingBoardId?.trim()
+    let selectedBoardId = explicitBoardId || cachedBoardId
 
-  const boards = boardsResponse.data ?? []
-  const selectedBoard =
-    boards.find((board) => String(board.id) === preferredBoardId) ??
-    boards.find((board) => board.is_active !== false) ??
-    boards[0]
+    if (!selectedBoardId) {
+      const boardsResponse = await apiRequest<DataEnvelope<RankingBoardResource[]>>(
+        '/rankings/boards?is_active=1&per_page=10',
+        { signal },
+      )
 
-  if (!selectedBoard) {
-    const emptyResult = { data: [], source: 'api' } satisfies HomepageFetchResult<TopBlader[]>
-    topBladersSessionCache.set(cacheKey, emptyResult)
-    return emptyResult
-  }
+      const boards = boardsResponse.data ?? []
+      const selectedBoard =
+        boards.find((board) => String(board.id) === preferredBoardId) ??
+        boards.find((board) => board.is_active !== false) ??
+        boards[0]
 
-  const scoresResponse = await apiRequest<DataEnvelope<RankingScoreResource[]>>(
-    `/rankings/boards/${selectedBoard.id}/scores?sort_by=points&sort_dir=desc&per_page=5`,
-    { signal },
-  )
+      if (!selectedBoard) {
+        const emptyResult = { data: [], source: 'api' } satisfies HomepageFetchResult<TopBlader[]>
+        topBladersSessionCache.set(cacheKey, emptyResult)
+        return emptyResult
+      }
 
-  const result = {
-    data: (scoresResponse.data ?? []).map(toTopBlader),
-    source: 'api',
-  } satisfies HomepageFetchResult<TopBlader[]>
+      selectedBoardId = String(selectedBoard.id)
+      resolvedHomepageRankingBoardId = selectedBoardId
+    }
 
-  topBladersSessionCache.set(cacheKey, result)
+    const scoresResponse = await apiRequest<DataEnvelope<RankingScoreResource[]>>(
+      `/rankings/boards/${selectedBoardId}/scores?sort_by=points&sort_dir=desc&per_page=5`,
+      { signal },
+    )
 
-  return result
+    const result = {
+      data: (scoresResponse.data ?? []).map(toTopBlader),
+      source: 'api',
+    } satisfies HomepageFetchResult<TopBlader[]>
+
+    topBladersSessionCache.set(cacheKey, result)
+
+    return result
+  })
 }
 
 export async function fetchHomepageNotifications(
@@ -238,15 +320,17 @@ export async function fetchHomepageNotificationUnreadCount(
     return { data: 0, source: 'api' }
   }
 
-  const response = await apiRequest<UnreadCountResponse>('/notifications/unread-count', {
-    token,
-    signal,
-  })
+  return withInFlightRequest(`homepage:notifications:unread:${token}`, async () => {
+    const response = await apiRequest<UnreadCountResponse>('/notifications/unread-count', {
+      token,
+      signal,
+    })
 
-  return {
-    data: response.unread_count ?? response.count ?? 0,
-    source: 'api',
-  }
+    return {
+      data: response.unread_count ?? response.count ?? 0,
+      source: 'api',
+    }
+  })
 }
 
 export async function markHomepageNotificationRead(
@@ -277,6 +361,133 @@ export async function requestHomepageDuelInvite(
     throw new Error('Authentication required.')
   }
 
-  const response = await apiRequest<DuelInviteResponse>('/duels/invite', { token })
-  return { data: response, source: 'api' }
+  return withInFlightRequest(`duel:invite:${token}`, async () => {
+    const response = await apiRequest<DataEnvelope<DuelInviteResponse>>('/duels/invite', { token })
+    return { data: response.data ?? {}, source: 'api' }
+  })
+}
+
+export async function fetchHomepageCurrentDuel(
+  token: string | null,
+  signal?: AbortSignal,
+): Promise<HomepageFetchResult<DuelResource | null>> {
+  if (!token) {
+    return { data: null, source: 'api' }
+  }
+
+  return withInFlightRequest(`duel:current:${token}`, async () => {
+    const response = await apiRequest<DataEnvelope<DuelResource | null>>('/duels/current', {
+      token,
+      signal,
+    })
+
+    return { data: response.data ?? null, source: 'api' }
+  })
+}
+
+export async function createHomepageDuelChallenge(
+  token: string | null,
+  payload: DuelChallengePayload,
+): Promise<HomepageFetchResult<DuelResource>> {
+  if (!token) {
+    throw new Error('Authentication required.')
+  }
+
+  const response = await apiRequest<DataEnvelope<DuelResource>>(
+    '/duels/challenges',
+    { method: 'POST', token, body: payload },
+  )
+
+  if (!response.data) {
+    throw new Error('Unable to create duel challenge.')
+  }
+
+  return { data: response.data, source: 'api' }
+}
+
+async function postDuelAction(
+  token: string | null,
+  battleId: number,
+  action: 'accept' | 'decline' | 'start' | 'cancel' | 'end' | 'result' | 'report',
+  body?: Record<string, unknown>,
+): Promise<HomepageFetchResult<DuelResource>> {
+  if (!token) {
+    throw new Error('Authentication required.')
+  }
+
+  const response = await apiRequest<DataEnvelope<DuelResource>>(
+    `/duels/${battleId}/${action}`,
+    { method: 'POST', token, body },
+  )
+
+  if (!response.data) {
+    throw new Error('Unable to update duel state.')
+  }
+
+  return { data: response.data, source: 'api' }
+}
+
+export async function acceptHomepageDuel(
+  token: string | null,
+  battleId: number,
+): Promise<HomepageFetchResult<DuelResource>> {
+  return postDuelAction(token, battleId, 'accept')
+}
+
+export async function declineHomepageDuel(
+  token: string | null,
+  battleId: number,
+): Promise<HomepageFetchResult<DuelResource>> {
+  return postDuelAction(token, battleId, 'decline')
+}
+
+export async function startHomepageDuel(
+  token: string | null,
+  battleId: number,
+): Promise<HomepageFetchResult<DuelResource>> {
+  return postDuelAction(token, battleId, 'start')
+}
+
+export async function cancelHomepageDuel(
+  token: string | null,
+  battleId: number,
+  options?: { forceEnd?: boolean; voidOnClose?: boolean },
+): Promise<HomepageFetchResult<DuelResource>> {
+  const body: Record<string, unknown> = {}
+  if (options?.forceEnd) {
+    body.force_end = true
+  }
+  if (options?.voidOnClose) {
+    body.void_on_close = true
+  }
+
+  return postDuelAction(
+    token,
+    battleId,
+    'cancel',
+    Object.keys(body).length > 0 ? body : undefined,
+  )
+}
+
+export async function endHomepageDuel(
+  token: string | null,
+  battleId: number,
+): Promise<HomepageFetchResult<DuelResource>> {
+  return postDuelAction(token, battleId, 'end')
+}
+
+export async function submitHomepageDuelResult(
+  token: string | null,
+  battleId: number,
+  payload: DuelResultPayload,
+): Promise<HomepageFetchResult<DuelResource>> {
+  return postDuelAction(token, battleId, 'result', payload)
+}
+
+export async function reportHomepageDuelIncident(
+  token: string | null,
+  battleId: number,
+  payload: DuelReportPayload,
+): Promise<HomepageFetchResult<DuelResource>> {
+  return postDuelAction(token, battleId, 'report', payload)
 }

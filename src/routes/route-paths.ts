@@ -1,9 +1,12 @@
 export const routePaths = {
   home: '/',
   dashboard: '/dashboard',
+  admin: '/admin',
   login: '/login',
   signup: '/signup',
   rankings: '/rankings',
+  ranking: '/ranking',
+  tournaments: '/tournaments',
   events: '/events',
   app: '/app',
   tournamentDetailPattern: '/tournaments/:idOrSlug',

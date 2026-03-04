@@ -218,6 +218,15 @@ export function LoginPage() {
         }),
       )
 
+      const isAdmin = (result.user.roles ?? [])
+        .map((role) => String(role).toLowerCase())
+        .includes('admin')
+
+      if (isAdmin) {
+        navigate(routePaths.admin, { replace: true })
+        return
+      }
+
       const redirectTo =
         (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ??
         routePaths.dashboard

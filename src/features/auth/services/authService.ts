@@ -91,6 +91,16 @@ export type LogoutResponse = {
   message: string
 }
 
+export type OrganizerRequestResponse = {
+  message: string
+}
+
+const AUTH_PROFILE_CACHE_TTL_MS = 15_000
+let authProfileInFlight: Promise<AuthProfileResponse> | null = null
+let authProfileCached:
+  | { fetchedAt: number; value: AuthProfileResponse }
+  | null = null
+
 export class AuthApiError extends Error {
   status: number
   fieldErrors: Record<string, string[]>
@@ -237,12 +247,34 @@ export async function loginUser(payload: LoginPayload) {
 }
 
 export async function fetchAuthProfile() {
-  try {
-    const response = await apiAxios.get<AuthProfileResponse>('/auth/profile')
-    return response.data
-  } catch (error) {
-    throw toAuthApiError(error, 'Unable to load your profile.')
+  const now = Date.now()
+  if (
+    authProfileCached &&
+    now - authProfileCached.fetchedAt < AUTH_PROFILE_CACHE_TTL_MS
+  ) {
+    return authProfileCached.value
   }
+
+  if (authProfileInFlight) {
+    return authProfileInFlight
+  }
+
+  authProfileInFlight = (async () => {
+    try {
+      const response = await apiAxios.get<AuthProfileResponse>('/auth/profile')
+      authProfileCached = {
+        fetchedAt: Date.now(),
+        value: response.data,
+      }
+      return response.data
+    } catch (error) {
+      throw toAuthApiError(error, 'Unable to load your profile.')
+    } finally {
+      authProfileInFlight = null
+    }
+  })()
+
+  return authProfileInFlight
 }
 
 export async function logoutUser() {
@@ -264,5 +296,14 @@ export async function resendVerificationEmail(email: string) {
     return response.data
   } catch (error) {
     throw toAuthApiError(error, 'Unable to resend verification email.')
+  }
+}
+
+export async function createOrganizerRequest() {
+  try {
+    const response = await apiAxios.post<OrganizerRequestResponse>('/organizer-requests')
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to submit organizer request.')
   }
 }

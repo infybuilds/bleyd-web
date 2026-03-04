@@ -10,6 +10,7 @@ import { getApiBaseUrl } from './client'
 
 export const apiAxios = axios.create({
   baseURL: getApiBaseUrl(),
+  timeout: Number.parseInt(import.meta.env.VITE_API_REQUEST_TIMEOUT_MS ?? '', 10) || 15000,
   headers: {
     Accept: 'application/json',
   },

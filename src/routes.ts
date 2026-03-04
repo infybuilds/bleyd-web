@@ -1,14 +1,15 @@
 import { type RouteConfig, route } from '@react-router/dev/routes'
 
 export default [
-  route('/', './pages/HomePage.tsx'),
-  route('rankings', './pages/RankingsPage.tsx'),
-  route('events', './pages/EventsPage.tsx'),
-  route('login', './pages/LoginPage.tsx'),
-  route('signup', './pages/SignupPage.tsx'),
-  route('tournaments/:idOrSlug', './pages/TournamentDetailPage.tsx'),
+  route('/', './routes/home.route.tsx'),
+  route('login', './routes/login.route.tsx'),
+  route('signup', './routes/signup.route.tsx'),
+  route('admin', './routes/admin.route.tsx'),
+  route('tournaments', './routes/tournaments.route.tsx'),
+  route('events', './routes/events.route.tsx'),
+  route('rankings', './routes/rankings.route.tsx'),
+  route('ranking', './routes/ranking.route.tsx'),
+  route('tournaments/:idOrSlug', './routes/tournament-detail.route.tsx'),
   route('dashboard', './routes/dashboard.route.tsx'),
-  route('app', './routes/app.route.tsx'),
-  route('404', './pages/NotFoundPage.tsx'),
   route('*', './routes/catch-all.route.tsx'),
 ] satisfies RouteConfig

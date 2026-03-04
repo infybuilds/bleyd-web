@@ -3,6 +3,7 @@ import type { NewsItem } from '../types/homepage'
 import { Badge } from '../../../components/ui/badge'
 import { Button } from '../../../components/ui/button'
 import { CardInset } from '../../../components/ui/card'
+import { FeatureInProgressBadge } from '../../../components/ui/feature-in-progress-badge'
 import { SectionShell } from './SectionShell'
 
 type NewsSectionProps = {
@@ -16,7 +17,7 @@ export function NewsSection({ items }: NewsSectionProps) {
     <SectionShell
       title="News"
       description="Featured stories and announcements"
-      action={<Badge tone="muted">Manual</Badge>}
+      action={<FeatureInProgressBadge />}
       contentClassName="pt-1"
     >
       <CardInset className="space-y-2 p-2">
@@ -54,9 +55,7 @@ export function NewsSection({ items }: NewsSectionProps) {
               />
             ))}
           </div>
-          <div className="text-xs uppercase tracking-[0.12em] text-white/45">
-            Manual content for now
-          </div>
+          <FeatureInProgressBadge label="In Progress" className="px-2 py-0 text-[9px]" />
         </div>
       </CardInset>
     </SectionShell>

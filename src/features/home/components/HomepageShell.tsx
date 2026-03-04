@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { AnnouncementsSection } from './AnnouncementsSection'
-import { HomeFooter } from './HomeFooter'
 import { HomeHeader } from './HomeHeader'
+import { IncomingDuelInviteModal } from './IncomingDuelInviteModal'
 import { NewsSection } from './NewsSection'
+import { DuelOutcomeModal } from './DuelOutcomeModal'
+import { DuelResultModal } from './DuelResultModal'
+import { StartDuelModal } from './StartDuelModal'
 import { TopBladersSection } from './TopBladersSection'
 import { TournamentSection } from './TournamentSection'
+import { SiteFooter } from '../../../components/layouts/SiteFooter'
 import { newsItems } from '../data/mockHomepageData'
 import { useHomepageModules } from '../hooks/useHomepageModules'
 import { fetchAuthProfile, logoutUser } from '../../auth/services/authService'
@@ -20,6 +24,7 @@ export function HomepageShell() {
   const authSession = useAppSelector((state) => state.auth)
   const topBladersSectionRef = useRef<HTMLDivElement | null>(null)
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
+  const [actorUserId, setActorUserId] = useState<number | null>(null)
   const [shouldLoadTopBladers, setShouldLoadTopBladers] = useState(() => {
     if (typeof window === 'undefined') {
       return true
@@ -46,10 +51,60 @@ export function HomepageShell() {
     notificationsState,
     notificationUnreadCount,
     isStartDuelLoading,
+    isStartDuelModalOpen,
+    inviteCode,
+    inviteQrDataUrl,
+    inviteErrorMessage,
+    opponentInviteCode,
+    isInviteSubmitLoading,
+    inviteSubmitMessage,
+    inviteSubmitMessageTone,
+    currentDuel,
+    currentDuelSeat,
+    isIncomingDuelPopupOpen,
+    isIncomingDuelAcceptLoading,
+    isIncomingDuelDeclineLoading,
+    isStartDuelProgressMode,
+    isDuelProgressExitLoading,
+    duelProgressPrimaryLabel,
+    isDuelProgressPrimaryDisabled,
+    isDuelProgressCloseConfirmationRequired,
+    duelProgressCloseWarningMessage,
+    isDuelResultModalOpen,
+    isDuelResultSubmitLoading,
+    isDuelResultExitLoading,
+    duelResultMessage,
+    duelResultMessageTone,
+    isDuelResultActionDisabled,
+    isDuelResultCloseConfirmationRequired,
+    isDuelOutcomeModalOpen,
+    duelOutcome,
+    duelOutcomePointsDelta,
+    duelOutcomeOpponentName,
+    duelOutcomeVoidedMessageOverride,
+    duelOutcomeCanReportOpponent,
+    duelOutcomeReportMessage,
+    duelOutcomeReportMessageTone,
+    isDuelOutcomeReportLoading,
+    isDuelSnapshotLoading,
     duelFeedbackMessage,
     duelFeedbackTone,
     getStartDuelDisabledReason,
     handleStartDuel,
+    refreshCurrentDuelSnapshot,
+    handleStartDuelModalOpenChange,
+    handleIncomingDuelPopupOpenChange,
+    handleOpponentInviteCodeChange,
+    handleSubmitOpponentInviteCode,
+    handleAcceptIncomingDuel,
+    handleDeclineIncomingDuel,
+    handleDuelProgressPrimaryAction,
+    handleConfirmDuelProgressClose,
+    handleDuelResultModalOpenChange,
+    handleConfirmDuelResultClose,
+    handleDuelOutcomeModalOpenChange,
+    handleSubmitDuelResult,
+    handleReportVoidedOpponent,
     handleMarkNotificationRead,
     handleMarkAllNotificationsRead,
     handleNotificationsMenuOpenChange,
@@ -60,6 +115,8 @@ export function HomepageShell() {
     authToken: role === 'guest' ? null : authToken,
     preferredRankingBoardId: import.meta.env.VITE_HOMEPAGE_RANKING_BOARD_ID,
     shouldLoadTopBladers,
+    actorDisplayName: authSession.displayName,
+    actorUserId,
   })
 
   useEffect(() => {
@@ -89,6 +146,7 @@ export function HomepageShell() {
 
   useEffect(() => {
     if (!authSession.isAuthenticated || !authSession.token) {
+      setActorUserId(null)
       return
     }
 
@@ -100,6 +158,7 @@ export function HomepageShell() {
           return
         }
 
+        setActorUserId(result.user.id)
         dispatch(syncProfileSuccess({ user: result.user }))
       })
       .catch(() => {
@@ -112,11 +171,7 @@ export function HomepageShell() {
   }, [authSession.isAuthenticated, authSession.token, dispatch])
 
   async function onStartDuel() {
-    const result = await handleStartDuel()
-
-    if (result.kind === 'guest_redirect') {
-      navigate(routePaths.login)
-    }
+    await handleStartDuel()
   }
 
   async function onLogout() {
@@ -160,6 +215,66 @@ export function HomepageShell() {
           onMarkNotificationRead={handleMarkNotificationRead}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         />
+        <StartDuelModal
+          open={isStartDuelModalOpen}
+          onOpenChange={handleStartDuelModalOpenChange}
+          isInviteLoading={isStartDuelLoading}
+          inviteCode={inviteCode}
+          inviteQrDataUrl={inviteQrDataUrl}
+          inviteErrorMessage={inviteErrorMessage}
+          opponentInviteCode={opponentInviteCode}
+          onOpponentInviteCodeChange={handleOpponentInviteCodeChange}
+          onSubmitInviteCode={handleSubmitOpponentInviteCode}
+          isSubmittingInviteCode={isInviteSubmitLoading}
+          isRefreshingDuelStatus={isDuelSnapshotLoading}
+          onRefreshDuelStatus={() => void refreshCurrentDuelSnapshot()}
+          submitMessage={inviteSubmitMessage}
+          submitMessageTone={inviteSubmitMessageTone}
+          isProgressMode={isStartDuelProgressMode}
+          duel={currentDuel}
+          currentDuelSeat={currentDuelSeat}
+          progressPrimaryLabel={duelProgressPrimaryLabel}
+          progressPrimaryDisabled={isDuelProgressPrimaryDisabled}
+          onProgressPrimaryAction={handleDuelProgressPrimaryAction}
+          isProgressCloseConfirmationRequired={isDuelProgressCloseConfirmationRequired}
+          progressCloseWarningMessage={duelProgressCloseWarningMessage}
+          isConfirmingProgressClose={isDuelProgressExitLoading}
+          onConfirmProgressClose={handleConfirmDuelProgressClose}
+        />
+        <IncomingDuelInviteModal
+          open={isIncomingDuelPopupOpen}
+          onOpenChange={handleIncomingDuelPopupOpenChange}
+          duel={currentDuel}
+          onAccept={handleAcceptIncomingDuel}
+          onDecline={handleDeclineIncomingDuel}
+          isAccepting={isIncomingDuelAcceptLoading}
+          isDeclining={isIncomingDuelDeclineLoading}
+        />
+        <DuelResultModal
+          open={isDuelResultModalOpen}
+          onOpenChange={handleDuelResultModalOpenChange}
+          onSubmitResult={(result) => void handleSubmitDuelResult(result)}
+          isSubmitting={isDuelResultSubmitLoading}
+          isActionDisabled={isDuelResultActionDisabled}
+          isCloseConfirmationRequired={isDuelResultCloseConfirmationRequired}
+          isCloseConfirmLoading={isDuelResultExitLoading}
+          onConfirmClose={handleConfirmDuelResultClose}
+          message={duelResultMessage}
+          messageTone={duelResultMessageTone}
+        />
+        <DuelOutcomeModal
+          open={isDuelOutcomeModalOpen}
+          onOpenChange={handleDuelOutcomeModalOpenChange}
+          outcome={duelOutcome}
+          pointsDelta={duelOutcomePointsDelta}
+          opponentName={duelOutcomeOpponentName}
+          canReportOpponent={duelOutcomeCanReportOpponent}
+          onReportOpponent={() => void handleReportVoidedOpponent()}
+          isReportingOpponent={isDuelOutcomeReportLoading}
+          reportMessage={duelOutcomeReportMessage}
+          reportMessageTone={duelOutcomeReportMessageTone}
+          voidedMessageOverride={duelOutcomeVoidedMessageOverride}
+        />
 
         <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
           <div className="grid gap-3 xl:grid-cols-[22rem_minmax(0,1fr)_23rem]">
@@ -189,7 +304,9 @@ export function HomepageShell() {
         </section>
       </div>
 
-      <HomeFooter />
+      <div className="mx-auto w-full max-w-[1600px] px-2 pb-3 sm:px-3 sm:pb-4">
+        <SiteFooter />
+      </div>
     </main>
   )
 }

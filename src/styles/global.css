@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -10,7 +11,15 @@
   --color-bleyd-panel: #0b1112;
   --color-bleyd-panel-soft: #121a1c;
   --color-bleyd-muted: #91a4a3;
-  --font-display: "Arial Black", "Impact", sans-serif;
+  --font-sans: "Chakra Petch", "Segoe UI", "Arial", sans-serif;
+  --font-display:
+    "Neo Robotix",
+    "Zilap Orion",
+    "Extatica",
+    "Chakra Petch",
+    "Arial Black",
+    "Impact",
+    sans-serif;
 }
 
 :root {

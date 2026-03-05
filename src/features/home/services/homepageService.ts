@@ -1,4 +1,4 @@
-import { apiRequest } from '../../../services/http/client'
+import { apiRequest, getApiBaseUrl } from '../../../services/http/client'
 import type {
   HomeNotificationItem,
   TopBlader,
@@ -102,6 +102,7 @@ export type DuelResource = {
   challenger_validated?: boolean
   actor_points_delta?: number | null
   result_conflict_count?: number
+  timed_out?: boolean
   can_report_opponent?: boolean
   user?: DuelParticipantResource | null
   challenger?: DuelParticipantResource | null
@@ -112,9 +113,26 @@ export type HomepageFetchResult<T> = {
   source: 'mock' | 'api'
 }
 
+export type DuelStreamStatePayload = {
+  duel_id?: number | null
+  status?: DuelResource['status'] | null
+  server_time?: string
+  data?: DuelResource | null
+}
+
 const topBladersSessionCache = new Map<string, HomepageFetchResult<TopBlader[]>>()
 const homepageInFlightRequests = new Map<string, Promise<unknown>>()
 let resolvedHomepageRankingBoardId: string | null = null
+const DEFAULT_DUEL_CURRENT_TIMEOUT_MS = 30000
+
+function resolveDuelCurrentTimeoutMs() {
+  const envTimeout = Number.parseInt(import.meta.env.VITE_DUEL_CURRENT_TIMEOUT_MS ?? '', 10)
+  if (Number.isFinite(envTimeout) && envTimeout > 0) {
+    return envTimeout
+  }
+
+  return DEFAULT_DUEL_CURRENT_TIMEOUT_MS
+}
 
 function withInFlightRequest<T>(key: string, factory: () => Promise<T>): Promise<T> {
   const existing = homepageInFlightRequests.get(key) as Promise<T> | undefined
@@ -379,10 +397,159 @@ export async function fetchHomepageCurrentDuel(
     const response = await apiRequest<DataEnvelope<DuelResource | null>>('/duels/current', {
       token,
       signal,
+      timeoutMs: resolveDuelCurrentTimeoutMs(),
     })
 
     return { data: response.data ?? null, source: 'api' }
   })
+}
+
+type OpenDuelStreamOptions = {
+  onState: (payload: DuelStreamStatePayload) => void
+  onError?: (error: Error) => void
+  reconnectDelayMs?: number
+}
+
+export function openHomepageDuelStream(
+  token: string | null,
+  options: OpenDuelStreamOptions,
+): () => void {
+  if (!token) {
+    return () => {}
+  }
+
+  const controller = new AbortController()
+  const reconnectDelayMs = Math.max(250, options.reconnectDelayMs ?? 1000)
+
+  let reconnectTimerId: number | null = null
+  let isClosed = false
+
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      reconnectTimerId = window.setTimeout(() => {
+        reconnectTimerId = null
+        resolve()
+      }, ms)
+    })
+
+  const processStream = async (response: Response) => {
+    const reader = response.body?.getReader()
+    if (!reader) {
+      throw new Error('Duel stream unavailable: empty response body.')
+    }
+
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let currentEvent = 'message'
+    let currentData = ''
+
+    const emit = () => {
+      if (!currentData.trim()) {
+        currentEvent = 'message'
+        currentData = ''
+        return
+      }
+
+      if (currentEvent === 'duel.state') {
+        try {
+          const payload = JSON.parse(currentData) as DuelStreamStatePayload
+          options.onState(payload)
+        } catch {
+          // Ignore malformed payloads.
+        }
+      }
+
+      currentEvent = 'message'
+      currentData = ''
+    }
+
+    while (!isClosed && !controller.signal.aborted) {
+      const { done, value } = await reader.read()
+      if (done) {
+        emit()
+        return
+      }
+
+      buffer += decoder.decode(value, { stream: true })
+
+      let lineBreakIndex = buffer.indexOf('\n')
+      while (lineBreakIndex !== -1) {
+        const rawLine = buffer.slice(0, lineBreakIndex)
+        buffer = buffer.slice(lineBreakIndex + 1)
+
+        const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+
+        if (line === '') {
+          emit()
+        } else if (line.startsWith(':')) {
+          // heartbeat
+        } else if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim() || 'message'
+        } else if (line.startsWith('data:')) {
+          const chunk = line.slice(5).trimStart()
+          currentData = currentData ? `${currentData}\n${chunk}` : chunk
+        }
+
+        lineBreakIndex = buffer.indexOf('\n')
+      }
+    }
+  }
+
+  const start = async () => {
+    while (!isClosed && !controller.signal.aborted) {
+      try {
+        const response = await fetch(`${getApiBaseUrl()}/duels/stream`, {
+          method: 'GET',
+          headers: {
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${token}`,
+          },
+          signal: controller.signal,
+        })
+
+        if (response.status === 401 || response.status === 403) {
+          // Auth/session issue: stop stream attempts and let global auth flow handle it.
+          return
+        }
+
+        if (response.status === 404 || response.status === 409) {
+          // Stream intentionally unavailable in this environment (e.g. local single-worker server).
+          return
+        }
+
+        if (!response.ok) {
+          throw new Error(`Duel stream request failed: HTTP ${response.status}`)
+        }
+
+        await processStream(response)
+      } catch (error) {
+        if (controller.signal.aborted || isClosed) {
+          return
+        }
+
+        if (error instanceof Error) {
+          options.onError?.(error)
+        } else {
+          options.onError?.(new Error('Duel stream disconnected.'))
+        }
+      }
+
+      if (!isClosed && !controller.signal.aborted) {
+        await wait(reconnectDelayMs)
+      }
+    }
+  }
+
+  void start()
+
+  return () => {
+    isClosed = true
+    controller.abort()
+    if (reconnectTimerId !== null) {
+      window.clearTimeout(reconnectTimerId)
+      reconnectTimerId = null
+    }
+  }
 }
 
 export async function createHomepageDuelChallenge(

@@ -1,0 +1,945 @@
+import axios from 'axios'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowLeft, CalendarPlus2 } from 'lucide-react'
+
+import { MainLayout } from '../components/layouts/MainLayout'
+import { SiteNavbar } from '../components/layouts/SiteNavbar'
+import {
+  fetchCities,
+  fetchProvinces,
+  fetchRegions,
+  type AuthLocationOption,
+} from '../features/auth/services/authService'
+import { apiAxios } from '../services/http/axiosClient'
+import { routePaths } from '../routes/route-paths'
+
+type CreateTournamentResponse = {
+  data: {
+    id: number | string
+    slug?: string | null
+  }
+}
+
+type BracketType = 'single_stage' | 'two_stage'
+type FeeType = 'free' | 'paid'
+type FinalStage = 'single_elimination' | 'double_elimination' | 'swiss' | 'round_robin'
+
+function toSlug(raw: string) {
+  const value = raw.trim()
+  if (!value) {
+    return ''
+  }
+
+  const noProtocol = value.replace(/^https?:\/\//i, '')
+  const noDomain = noProtocol.replace(/^www\./i, '').replace(/^bleyd\.ph\/?/i, '')
+  const noLeadingSlash = noDomain.replace(/^\/+/, '')
+  const candidate = noLeadingSlash.split('/').filter(Boolean).pop() ?? noLeadingSlash
+
+  return candidate
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+function resolveApiErrorMessage(error: unknown) {
+  if (axios.isAxiosError(error)) {
+    const payload = error.response?.data as
+      | {
+        message?: string
+        errors?: Record<string, string[] | string>
+      }
+      | undefined
+
+    if (payload?.errors) {
+      const firstError = Object.values(payload.errors).flatMap((entry) => {
+        if (Array.isArray(entry)) {
+          return entry.map((item) => String(item))
+        }
+
+        return [String(entry)]
+      })[0]
+
+      if (firstError) {
+        return firstError
+      }
+    }
+
+    if (typeof payload?.message === 'string' && payload.message.trim()) {
+      return payload.message
+    }
+
+    if (typeof error.message === 'string' && error.message.trim()) {
+      return error.message
+    }
+  }
+
+  if (error instanceof Error && error.message.trim()) {
+    return error.message
+  }
+
+  return 'Unable to create tournament right now.'
+}
+
+export function CreateTournamentPage() {
+  const navigate = useNavigate()
+  const [title, setTitle] = useState('')
+  const [urlSegment, setUrlSegment] = useState('')
+  const [description, setDescription] = useState('')
+  const [feeType, setFeeType] = useState<FeeType>('free')
+  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null)
+  const [hasParticipantCap, setHasParticipantCap] = useState(false)
+  const [participantCap, setParticipantCap] = useState('')
+  const [regionId, setRegionId] = useState('')
+  const [provinceId, setProvinceId] = useState('')
+  const [cityId, setCityId] = useState('')
+  const [regionOptions, setRegionOptions] = useState<AuthLocationOption[]>([])
+  const [provinceOptions, setProvinceOptions] = useState<AuthLocationOption[]>([])
+  const [cityOptions, setCityOptions] = useState<AuthLocationOption[]>([])
+  const [isLoadingRegions, setIsLoadingRegions] = useState(false)
+  const [isLoadingProvinces, setIsLoadingProvinces] = useState(false)
+  const [isLoadingCities, setIsLoadingCities] = useState(false)
+  const [locationError, setLocationError] = useState<string | null>(null)
+  const [startDate, setStartDate] = useState('')
+  const [startTime, setStartTime] = useState('')
+  const [isTentative, setIsTentative] = useState(false)
+  const [requireCheckIn, setRequireCheckIn] = useState(false)
+  const [checkInDuration, setCheckInDuration] = useState('')
+  const [checkInAdminOnly, setCheckInAdminOnly] = useState(true)
+  const [bracketType, setBracketType] = useState<BracketType>('single_stage')
+  const [finalStage, setFinalStage] = useState<FinalStage>('single_elimination')
+  const [hasPlacementMatches, setHasPlacementMatches] = useState(false)
+  const [swissRoundsPerOpponent, setSwissRoundsPerOpponent] = useState<'once' | 'twice'>('once')
+  const [swissGroupSize, setSwissGroupSize] = useState('')
+  const [swissAdvancePerGroup, setSwissAdvancePerGroup] = useState('')
+  const [swissPointsMatchWin, setSwissPointsMatchWin] = useState('1')
+  const [swissPointsMatchTie, setSwissPointsMatchTie] = useState('0.5')
+  const [swissPointsGameWin, setSwissPointsGameWin] = useState('0')
+  const [swissPointsGameTie, setSwissPointsGameTie] = useState('0')
+  const [swissPointsBye, setSwissPointsBye] = useState('1')
+  const [roundRobinRoundsPerOpponent, setRoundRobinRoundsPerOpponent] = useState<'once' | 'twice'>('once')
+  const [roundRobinGroupSize, setRoundRobinGroupSize] = useState('')
+  const [roundRobinAdvancePerGroup, setRoundRobinAdvancePerGroup] = useState('')
+  const [roundRobinRankBy, setRoundRobinRankBy] = useState<'match_wins' | 'points'>('match_wins')
+  const [doubleElimSplitParticipants, setDoubleElimSplitParticipants] = useState(false)
+  const [doubleElimGrandFinalsMode, setDoubleElimGrandFinalsMode] = useState<'reset' | 'single'>('reset')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+
+  const normalizedSlug = useMemo(() => toSlug(urlSegment), [urlSegment])
+  const slugPreview = normalizedSlug ? `bleyd.ph/${normalizedSlug}` : 'bleyd.ph/<slug>'
+
+  useEffect(() => {
+    let ignore = false
+    setIsLoadingRegions(true)
+    setLocationError(null)
+
+    void fetchRegions()
+      .then((options) => {
+        if (ignore) {
+          return
+        }
+
+        setRegionOptions(options)
+      })
+      .catch((error) => {
+        if (ignore) {
+          return
+        }
+
+        setLocationError(resolveApiErrorMessage(error))
+        setRegionOptions([])
+      })
+      .finally(() => {
+        if (!ignore) {
+          setIsLoadingRegions(false)
+        }
+      })
+
+    return () => {
+      ignore = true
+    }
+  }, [])
+
+  useEffect(() => {
+    const parsedRegionId = Number(regionId)
+    if (!Number.isFinite(parsedRegionId) || parsedRegionId <= 0) {
+      setProvinceOptions([])
+      setCityOptions([])
+      setProvinceId('')
+      setCityId('')
+      return
+    }
+
+    let ignore = false
+    setIsLoadingProvinces(true)
+    setLocationError(null)
+    setProvinceId('')
+    setCityId('')
+    setCityOptions([])
+
+    void fetchProvinces(parsedRegionId)
+      .then((options) => {
+        if (ignore) {
+          return
+        }
+
+        setProvinceOptions(options)
+      })
+      .catch((error) => {
+        if (ignore) {
+          return
+        }
+
+        setLocationError(resolveApiErrorMessage(error))
+        setProvinceOptions([])
+      })
+      .finally(() => {
+        if (!ignore) {
+          setIsLoadingProvinces(false)
+        }
+      })
+
+    return () => {
+      ignore = true
+    }
+  }, [regionId])
+
+  useEffect(() => {
+    const parsedProvinceId = Number(provinceId)
+    if (!Number.isFinite(parsedProvinceId) || parsedProvinceId <= 0) {
+      setCityOptions([])
+      setCityId('')
+      return
+    }
+
+    let ignore = false
+    setIsLoadingCities(true)
+    setLocationError(null)
+    setCityId('')
+
+    void fetchCities(parsedProvinceId)
+      .then((options) => {
+        if (ignore) {
+          return
+        }
+
+        setCityOptions(options)
+      })
+      .catch((error) => {
+        if (ignore) {
+          return
+        }
+
+        setLocationError(resolveApiErrorMessage(error))
+        setCityOptions([])
+      })
+      .finally(() => {
+        if (!ignore) {
+          setIsLoadingCities(false)
+        }
+      })
+
+    return () => {
+      ignore = true
+    }
+  }, [provinceId])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const trimmedTitle = title.trim()
+    if (!trimmedTitle) {
+      setSubmitError('Tournament name is required.')
+      return
+    }
+
+    if (isSubmitting) {
+      return
+    }
+
+    setIsSubmitting(true)
+    setSubmitError(null)
+
+    try {
+      const payload: {
+        title: string
+        slug?: string
+        description?: string
+        type_name: 'single_stage' | 'double_stage'
+        format_name: FinalStage
+        has_placement_matches: boolean
+        max_players?: number
+        starts_at?: string
+        region_id?: number
+        province_id?: number
+        city_id?: number
+      } = {
+        title: trimmedTitle,
+        type_name: bracketType === 'two_stage' ? 'double_stage' : 'single_stage',
+        format_name: finalStage,
+        has_placement_matches: hasPlacementMatches,
+      }
+
+      const trimmedDescription = description.trim()
+      if (trimmedDescription) {
+        payload.description = trimmedDescription
+      }
+
+      if (normalizedSlug) {
+        payload.slug = normalizedSlug
+      }
+
+      if (hasParticipantCap) {
+        const parsedMaxPlayers = Number.parseInt(participantCap, 10)
+        if (Number.isFinite(parsedMaxPlayers) && parsedMaxPlayers > 0) {
+          payload.max_players = parsedMaxPlayers
+        }
+      }
+
+      const parsedRegionId = Number.parseInt(regionId, 10)
+      const parsedProvinceId = Number.parseInt(provinceId, 10)
+      const parsedCityId = Number.parseInt(cityId, 10)
+
+      if (Number.isFinite(parsedRegionId) && parsedRegionId > 0) {
+        payload.region_id = parsedRegionId
+      }
+
+      if (Number.isFinite(parsedProvinceId) && parsedProvinceId > 0) {
+        payload.province_id = parsedProvinceId
+      }
+
+      if (Number.isFinite(parsedCityId) && parsedCityId > 0) {
+        payload.city_id = parsedCityId
+      }
+
+      const trimmedStartDate = startDate.trim()
+      const trimmedStartTime = startTime.trim()
+      if (trimmedStartDate || trimmedStartTime) {
+        if (!trimmedStartDate || !trimmedStartTime) {
+          setSubmitError('Start date and time are both required.')
+          setIsSubmitting(false)
+          return
+        }
+
+        const parsedStart = new Date(`${trimmedStartDate}T${trimmedStartTime}`)
+        if (Number.isNaN(parsedStart.getTime())) {
+          setSubmitError('Start date and time is invalid.')
+          setIsSubmitting(false)
+          return
+        }
+
+        payload.starts_at = parsedStart.toISOString()
+      }
+
+      const response = await apiAxios.post<CreateTournamentResponse>('/tournaments', payload)
+      const resource = response.data.data
+      const idOrSlug = String(resource.slug || resource.id)
+
+      const registrationPayload: {
+        registration_type: 'open_signup'
+        fee_type: FeeType
+        require_payment: boolean
+        require_check_in: boolean
+        check_in_duration?: number
+        check_in_admin_only: boolean
+        is_tentative: boolean
+        timezone: string
+        registration_start_at?: string
+      } = {
+        registration_type: 'open_signup',
+        fee_type: feeType,
+        require_payment: feeType === 'paid',
+        require_check_in: requireCheckIn,
+        check_in_admin_only: requireCheckIn ? checkInAdminOnly : false,
+        is_tentative: isTentative,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Manila',
+      }
+
+      if (requireCheckIn) {
+        const parsedDuration = Number.parseInt(checkInDuration, 10)
+        if (Number.isFinite(parsedDuration) && parsedDuration > 0) {
+          registrationPayload.check_in_duration = parsedDuration
+        }
+      }
+
+      if (payload.starts_at) {
+        registrationPayload.registration_start_at = payload.starts_at
+      }
+
+      await apiAxios.patch(`/tournaments/${idOrSlug}/registrations`, registrationPayload)
+
+      navigate(routePaths.tournamentDetail(idOrSlug), { replace: true })
+    } catch (error) {
+      setSubmitError(resolveApiErrorMessage(error))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <MainLayout>
+      <div className="flex min-h-screen flex-col">
+        <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+          <SiteNavbar />
+
+          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2 text-bleyd-accent/90">
+                <CalendarPlus2 className="size-4" aria-hidden="true" />
+                <h1 className="font-display text-xl uppercase tracking-[0.1em] text-white sm:text-2xl">
+                  Create a New Tournament
+                </h1>
+              </div>
+              <Link
+                to={routePaths.tournaments}
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-sm border border-white/12 bg-black/30 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white/80 transition hover:border-white/25 hover:text-white"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                Back to tournaments
+              </Link>
+            </div>
+
+            <form onSubmit={handleSubmit} className="mt-5 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+              <div className="space-y-4">
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                    Tournament Name
+                  </span>
+                  <input
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    placeholder="Enter tournament name"
+                    className="h-10 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                    maxLength={255}
+                    required
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                    Tournament URL
+                  </span>
+                  <input
+                    value={urlSegment}
+                    onChange={(event) => setUrlSegment(event.target.value)}
+                    placeholder="bleyd.ph/your-slug"
+                    className="h-10 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                    maxLength={120}
+                  />
+                  <p className="mt-1 text-[11px] text-white/50">{slugPreview}</p>
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                    Description
+                  </span>
+                  <textarea
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Add tournament details..."
+                    rows={5}
+                    className="w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 py-2 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                  />
+                </label>
+
+                <div className="space-y-2 rounded-sm border border-white/10 bg-black/30 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                    Tournament Location
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                        Region
+                      </span>
+                      <select
+                        value={regionId}
+                        onChange={(event) => setRegionId(event.target.value)}
+                        disabled={isLoadingRegions}
+                        className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <option value="">
+                          {isLoadingRegions ? 'Loading regions...' : 'Select region'}
+                        </option>
+                        {regionOptions.map((option) => (
+                          <option key={option.id} value={String(option.id)}>
+                            {option.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                        Province
+                      </span>
+                      <select
+                        value={provinceId}
+                        onChange={(event) => setProvinceId(event.target.value)}
+                        disabled={!regionId || isLoadingProvinces}
+                        className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <option value="">
+                          {isLoadingProvinces ? 'Loading provinces...' : 'Select province'}
+                        </option>
+                        {provinceOptions.map((option) => (
+                          <option key={option.id} value={String(option.id)}>
+                            {option.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                        City
+                      </span>
+                      <select
+                        value={cityId}
+                        onChange={(event) => setCityId(event.target.value)}
+                        disabled={!provinceId || isLoadingCities}
+                        className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <option value="">
+                          {isLoadingCities ? 'Loading cities...' : 'Select city'}
+                        </option>
+                        {cityOptions.map((option) => (
+                          <option key={option.id} value={String(option.id)}>
+                            {option.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  {locationError ? (
+                    <p className="text-xs text-[#f2b36f]">{locationError}</p>
+                  ) : null}
+                </div>
+
+                <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
+                  <div>
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Registration Fee
+                    </p>
+                    <div className="inline-flex overflow-hidden rounded-sm border border-white/12">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeeType('free')
+                          setPaymentProofFile(null)
+                        }}
+                        className={`h-8 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
+                          feeType === 'free'
+                            ? 'bg-bleyd-accent text-black'
+                            : 'bg-black/30 text-white/75 hover:bg-black/45'
+                        }`}
+                      >
+                        Free
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFeeType('paid')}
+                        className={`h-8 border-l border-white/12 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
+                          feeType === 'paid'
+                            ? 'bg-bleyd-accent text-black'
+                            : 'bg-black/30 text-white/75 hover:bg-black/45'
+                        }`}
+                      >
+                        Paid
+                      </button>
+                    </div>
+                    {feeType === 'paid' ? (
+                      <div className="mt-2">
+                        <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/70">
+                          Upload proof of payment
+                        </label>
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp,.pdf"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0] ?? null
+                            setPaymentProofFile(file)
+                          }}
+                          className="mt-1 h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                        {paymentProofFile ? (
+                          <p className="mt-1 text-[11px] text-white/55">
+                            {paymentProofFile.name}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/85">
+                    <input
+                      type="checkbox"
+                      checked={hasParticipantCap}
+                      onChange={(event) => {
+                        const isChecked = event.target.checked
+                        setHasParticipantCap(isChecked)
+                        if (!isChecked) {
+                          setParticipantCap('')
+                        }
+                      }}
+                      className="size-3.5 accent-bleyd-accent"
+                    />
+                    Specify a maximum number of participants
+                  </label>
+
+                  {hasParticipantCap ? (
+                    <label className="block">
+                      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Participant Cap
+                      </span>
+                      <input
+                        type="number"
+                        min="1"
+                        value={participantCap}
+                        onChange={(event) => setParticipantCap(event.target.value)}
+                        className="h-9 w-full max-w-36 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                  ) : null}
+
+                  <div className="grid gap-2 sm:grid-cols-[1fr_160px_auto] sm:items-end">
+                    <label className="block">
+                      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Start Date
+                      </span>
+                      <input
+                        type="date"
+                        value={startDate}
+                        onChange={(event) => setStartDate(event.target.value)}
+                        className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Start Time
+                      </span>
+                      <input
+                        type="time"
+                        step={60}
+                        value={startTime}
+                        onChange={(event) => setStartTime(event.target.value)}
+                        className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/85 sm:pb-1">
+                      <input
+                        type="checkbox"
+                        checked={isTentative}
+                        onChange={(event) => setIsTentative(event.target.checked)}
+                        className="size-3.5 accent-bleyd-accent"
+                      />
+                      Mark as tentative
+                    </label>
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/90">
+                    <input
+                      type="checkbox"
+                      checked={requireCheckIn}
+                      onChange={(event) => {
+                        const isChecked = event.target.checked
+                        setRequireCheckIn(isChecked)
+                        if (!isChecked) {
+                          setCheckInDuration('')
+                          setCheckInAdminOnly(true)
+                        }
+                      }}
+                      className="size-3.5 accent-bleyd-accent"
+                    />
+                    Require participants to check in
+                  </label>
+
+                  {requireCheckIn ? (
+                    <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
+                      <label className="grid gap-1 sm:grid-cols-[auto_90px_auto] sm:items-center">
+                        <span className="text-sm text-white/80">Check-in opens</span>
+                        <input
+                          type="number"
+                          min="1"
+                          value={checkInDuration}
+                          onChange={(event) => setCheckInDuration(event.target.value)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                        <span className="text-sm text-white/80">minutes before start time</span>
+                      </label>
+
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/80">
+                        <input
+                          type="checkbox"
+                          checked={checkInAdminOnly}
+                          onChange={(event) => setCheckInAdminOnly(event.target.checked)}
+                          className="size-3.5 accent-bleyd-accent"
+                        />
+                        Check-in must be done in person with a tournament admin
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <fieldset>
+                  <legend className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                    Type
+                  </legend>
+                  <div className="flex flex-wrap items-center gap-6">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/88">
+                      <input
+                        type="radio"
+                        name="bracket_type"
+                        value="single_stage"
+                        checked={bracketType === 'single_stage'}
+                        onChange={() => setBracketType('single_stage')}
+                        className="size-3.5 accent-bleyd-accent"
+                      />
+                      Single Stage
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/88">
+                      <input
+                        type="radio"
+                        name="bracket_type"
+                        value="two_stage"
+                        checked={bracketType === 'two_stage'}
+                        onChange={() => setBracketType('two_stage')}
+                        className="size-3.5 accent-bleyd-accent"
+                      />
+                      Two Stage
+                    </label>
+                  </div>
+                </fieldset>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                    Tournament Format
+                  </span>
+                  <select
+                    value={finalStage}
+                    onChange={(event) => setFinalStage(event.target.value as FinalStage)}
+                    className="h-10 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                  >
+                    <option value="single_elimination">Single Elimination</option>
+                    <option value="double_elimination">Double Elimination</option>
+                    <option value="swiss">Swiss</option>
+                    <option value="round_robin">Round Robin</option>
+                  </select>
+                </label>
+
+                {finalStage === 'swiss' ? (
+                  <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">Participants play each other</span>
+                      <select
+                        value={swissRoundsPerOpponent}
+                        onChange={(event) => setSwissRoundsPerOpponent(event.target.value as 'once' | 'twice')}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      >
+                        <option value="once">once</option>
+                        <option value="twice">twice</option>
+                      </select>
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">participants compete in each group</span>
+                      <input
+                        type="number"
+                        min="2"
+                        max="20"
+                        value={swissGroupSize}
+                        onChange={(event) => setSwissGroupSize(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">participants advance from each group</span>
+                      <input
+                        type="number"
+                        min="1"
+                        value={swissAdvancePerGroup}
+                        onChange={(event) => setSwissAdvancePerGroup(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">points per match win</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={swissPointsMatchWin}
+                        onChange={(event) => setSwissPointsMatchWin(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">points per match tie</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={swissPointsMatchTie}
+                        onChange={(event) => setSwissPointsMatchTie(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">points per game/set win</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={swissPointsGameWin}
+                        onChange={(event) => setSwissPointsGameWin(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">points per game/set tie</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={swissPointsGameTie}
+                        onChange={(event) => setSwissPointsGameTie(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">points per bye</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={swissPointsBye}
+                        onChange={(event) => setSwissPointsBye(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                  </div>
+                ) : null}
+
+                {finalStage === 'round_robin' ? (
+                  <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">Participants play each other</span>
+                      <select
+                        value={roundRobinRoundsPerOpponent}
+                        onChange={(event) =>
+                          setRoundRobinRoundsPerOpponent(event.target.value as 'once' | 'twice')
+                        }
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      >
+                        <option value="once">once</option>
+                        <option value="twice">twice</option>
+                      </select>
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">participants compete in each group - 20 max</span>
+                      <input
+                        type="number"
+                        min="2"
+                        max="20"
+                        value={roundRobinGroupSize}
+                        onChange={(event) => setRoundRobinGroupSize(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                      <span className="text-sm text-white/80">participants advance from each group</span>
+                      <input
+                        type="number"
+                        min="1"
+                        value={roundRobinAdvancePerGroup}
+                        onChange={(event) => setRoundRobinAdvancePerGroup(event.target.value)}
+                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Rank by
+                      </span>
+                      <select
+                        value={roundRobinRankBy}
+                        onChange={(event) => setRoundRobinRankBy(event.target.value as 'match_wins' | 'points')}
+                        className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      >
+                        <option value="match_wins">Match wins</option>
+                        <option value="points">Points</option>
+                      </select>
+                    </label>
+                  </div>
+                ) : null}
+
+                {finalStage === 'double_elimination' ? (
+                  <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/80">
+                      <input
+                        type="checkbox"
+                        checked={doubleElimSplitParticipants}
+                        onChange={(event) => setDoubleElimSplitParticipants(event.target.checked)}
+                        className="size-3.5 accent-bleyd-accent"
+                      />
+                      Split participants into balanced upper brackets
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Grand finals mode
+                      </span>
+                      <select
+                        value={doubleElimGrandFinalsMode}
+                        onChange={(event) =>
+                          setDoubleElimGrandFinalsMode(event.target.value as 'reset' | 'single')
+                        }
+                        className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                      >
+                        <option value="reset">Reset bracket final</option>
+                        <option value="single">Single final match</option>
+                      </select>
+                    </label>
+                  </div>
+                ) : null}
+
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/85">
+                  <input
+                    type="checkbox"
+                    checked={hasPlacementMatches}
+                    onChange={(event) => setHasPlacementMatches(event.target.checked)}
+                    className="size-3.5 accent-bleyd-accent"
+                  />
+                  Break ties with placement matches
+                </label>
+
+                <p className="rounded-sm border border-white/10 bg-black/30 px-3 py-2 text-[11px] leading-5 text-white/55">
+                  Tournament creation now saves bracket type, format, start time, location, and placement rule. Bracket rounds and matches are generated when tournament start is triggered.
+                </p>
+
+                {submitError ? (
+                  <p className="rounded-sm border border-[#f2b36f]/35 bg-[#f2b36f]/8 px-3 py-2 text-xs text-[#f2b36f]">
+                    {submitError}
+                  </p>
+                ) : null}
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <Link
+                    to={routePaths.tournaments}
+                    className="inline-flex h-9 items-center justify-center rounded-sm border border-white/12 bg-black/30 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white/75 transition hover:border-white/25 hover:text-white"
+                  >
+                    Cancel
+                  </Link>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="inline-flex h-9 min-w-36 items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-black shadow-[0_0_0_1px_rgba(100,198,194,0.35),0_0_20px_rgba(100,198,194,0.16)] transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-65"
+                  >
+                    {isSubmitting ? 'Creating...' : 'Create tournament'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </section>
+        </div>
+      </div>
+    </MainLayout>
+  )
+}
+
+export default CreateTournamentPage

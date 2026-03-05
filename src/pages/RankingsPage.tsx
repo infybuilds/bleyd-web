@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Search, Trophy } from 'lucide-react'
 
 import { Avatar } from '../components/ui/avatar'
@@ -8,7 +9,9 @@ import { FeatureInProgressBadge } from '../components/ui/feature-in-progress-bad
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
+import { routePaths } from '../routes/route-paths'
 import { apiRequest } from '../services/http/client'
+import { resolveApiAssetUrl } from '../utils/asset-url'
 import { cn } from '../utils/cn'
 
 type DataEnvelope<T> = {
@@ -35,6 +38,7 @@ type RankingScoreResource = {
   user?: {
     name?: string | null
     username?: string | null
+    profile_image_url?: string | null
   } | null
 }
 
@@ -44,6 +48,27 @@ type RankingRow = {
   name: string
   subtitle: string
   points: string
+  imageUrl?: string | null
+}
+
+const MAX_RANKING_PLAYERS = 100
+
+function normalizePath(pathname: string) {
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    return pathname.slice(0, -1)
+  }
+
+  return pathname
+}
+
+function isRouteActive(pathname: string, routePath: string) {
+  const normalizedPathname = normalizePath(pathname)
+  const normalizedRoutePath = normalizePath(routePath)
+
+  return (
+    normalizedPathname === normalizedRoutePath ||
+    normalizedPathname.startsWith(`${normalizedRoutePath}/`)
+  )
 }
 
 function selectRankingBoard(boards: RankingBoardResource[]) {
@@ -71,6 +96,7 @@ function toRankingRow(item: RankingScoreResource, fallbackRank: number): Ranking
     name,
     subtitle: `${wins}W • ${losses}L${draws > 0 ? ` • ${draws}D` : ''} • ${matchesPlayed} Matches`,
     points: `${pointsValue} PTS`,
+    imageUrl: resolveApiAssetUrl(user?.profile_image_url ?? null),
   }
 }
 
@@ -95,7 +121,7 @@ function RankingRowCard({ row }: { row: RankingRow }) {
       <div className="inline-flex h-8 min-w-8 items-center justify-center rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/8 px-1.5 text-xs font-semibold text-bleyd-accent">
         {row.rank}.
       </div>
-      <Avatar name={row.name} size="sm" />
+      <Avatar name={row.name} imageUrl={row.imageUrl} size="sm" />
       <div className="min-w-0">
         <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-white/92">
           {row.name}
@@ -112,6 +138,10 @@ function RankingRowCard({ row }: { row: RankingRow }) {
 }
 
 export function RankingsPage() {
+  const location = useLocation()
+  const isRankingsRouteActive =
+    isRouteActive(location.pathname, routePaths.rankings) ||
+    isRouteActive(location.pathname, routePaths.ranking)
   const [rows, setRows] = useState<RankingRow[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -120,6 +150,11 @@ export function RankingsPage() {
   const [rulesetName, setRulesetName] = useState('Duel Ranking')
 
   useEffect(() => {
+    if (!isRankingsRouteActive) {
+      setIsLoading(false)
+      return
+    }
+
     const controller = new AbortController()
 
     void (async () => {
@@ -142,12 +177,12 @@ export function RankingsPage() {
         setRulesetName(selectedBoard.ruleset?.name?.trim() || 'Duel Ranking')
 
         const scoresResponse = await apiRequest<DataEnvelope<RankingScoreResource[]>>(
-          `/rankings/boards/${selectedBoard.id}/scores?sort_by=points&sort_dir=desc&per_page=50`,
+          `/rankings/boards/${selectedBoard.id}/scores?sort_by=points&sort_dir=desc&per_page=${MAX_RANKING_PLAYERS}`,
           { signal: controller.signal },
         )
 
         setRows(
-          (scoresResponse.data ?? []).map((item, index) => (
+          (scoresResponse.data ?? []).slice(0, MAX_RANKING_PLAYERS).map((item, index) => (
             toRankingRow(item, index + 1)
           )),
         )
@@ -171,7 +206,7 @@ export function RankingsPage() {
     return () => {
       controller.abort()
     }
-  }, [reloadKey])
+  }, [isRankingsRouteActive, reloadKey])
 
   const filteredRows = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase()
@@ -204,6 +239,9 @@ export function RankingsPage() {
                     <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">
                       Ruleset: {rulesetName}
                     </p>
+                    <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">
+                      Top {MAX_RANKING_PLAYERS} players
+                    </p>
                   </div>
                   <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
                     <FeatureInProgressBadge label="In Progress" />
@@ -224,13 +262,17 @@ export function RankingsPage() {
               </CardHeader>
               <CardContent className="space-y-2 pt-3">
                 {isLoading ? (
-                  <div className="space-y-2" aria-label="Loading rankings">
-                    {Array.from({ length: 6 }, (_, index) => (
-                      <div
-                        key={index}
-                        className="h-[58px] animate-pulse rounded-sm border border-white/10 bg-white/5"
-                      />
-                    ))}
+                  <div className="rounded-sm border border-white/8 bg-black/15 p-2" aria-label="Loading rankings">
+                    <div className="max-h-[65vh] min-h-[360px] overflow-y-auto pr-1">
+                      <div className="space-y-2">
+                        {Array.from({ length: 8 }, (_, index) => (
+                          <div
+                            key={index}
+                            className="h-[58px] animate-pulse rounded-sm border border-white/10 bg-white/5"
+                          />
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 ) : null}
 
@@ -263,9 +305,15 @@ export function RankingsPage() {
                 ) : null}
 
                 {!isLoading && !errorMessage && filteredRows.length > 0 ? (
-                  filteredRows.map((row) => (
-                    <RankingRowCard key={row.id} row={row} />
-                  ))
+                  <div className="rounded-sm border border-white/8 bg-black/15 p-2">
+                    <div className="max-h-[65vh] min-h-[360px] overflow-y-auto pr-1">
+                      <div className="space-y-2">
+                        {filteredRows.map((row) => (
+                          <RankingRowCard key={row.id} row={row} />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 ) : null}
               </CardContent>
             </Card>

@@ -7,9 +7,11 @@ export default [
   route('admin', './routes/admin.route.tsx'),
   route('tournaments', './routes/tournaments.route.tsx'),
   route('events', './routes/events.route.tsx'),
+  route('tournaments/create', './routes/tournament-create.route.tsx'),
   route('rankings', './routes/rankings.route.tsx'),
   route('ranking', './routes/ranking.route.tsx'),
   route('tournaments/:idOrSlug', './routes/tournament-detail.route.tsx'),
   route('dashboard', './routes/dashboard.route.tsx'),
+  route('profile', './routes/profile.route.tsx'),
   route('*', './routes/catch-all.route.tsx'),
 ] satisfies RouteConfig

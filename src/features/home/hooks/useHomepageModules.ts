@@ -8,18 +8,20 @@ import {
   declineHomepageDuel,
   endHomepageDuel,
   fetchHomepageCurrentDuel,
-  fetchHomepageNotificationUnreadCount,
-  fetchHomepageNotifications,
+  openHomepageDuelStream,
   fetchHomepageTopBladers,
   fetchHomepageTournaments,
-  markHomepageNotificationRead,
-  markHomepageNotificationsReadAll,
   reportHomepageDuelIncident,
   requestHomepageDuelInvite,
   startHomepageDuel,
   submitHomepageDuelResult,
   type DuelResource,
 } from '../services/homepageService'
+import {
+  isAdminOrModeratorRole,
+  isDuelEligibleRole,
+  isGuestRole,
+} from '../policies/homeRolePolicy'
 import type {
   HomeNotificationItem,
   HomeRole,
@@ -48,7 +50,7 @@ type HomepageModulesOptions = {
 
 const DUEL_CANCEL_GRACE_SECONDS = 150
 const DUEL_RESULT_CONFLICT_MAX_ATTEMPTS = 3
-const DUEL_POLL_INTERVAL_MS = 5000
+const DUEL_ACTIVE_POLL_INTERVAL_MS = 5000
 const ACTIVE_DUEL_STATUSES: ReadonlySet<DuelResource['status']> = new Set([
   'pending',
   'ready',
@@ -253,6 +255,10 @@ export function useHomepageModules({
   actorDisplayName,
   actorUserId,
 }: HomepageModulesOptions) {
+  const isDuelStreamEnabled = String(import.meta.env.VITE_ENABLE_DUEL_STREAM ?? 'false').toLowerCase() === 'true'
+  const isDuelActivePollingEnabled =
+    String(import.meta.env.VITE_ENABLE_DUEL_ACTIVE_POLL ?? 'true').toLowerCase() === 'true'
+
   const [tournamentState, setTournamentState] = useState<ModuleState<TournamentListItem[]>>(
     createModuleState([]),
   )
@@ -301,7 +307,6 @@ export function useHomepageModules({
     'accent' | 'warning' | 'muted'
   >('muted')
   const [isDuelOutcomeReportLoading, setIsDuelOutcomeReportLoading] = useState(false)
-  const [isDuelSnapshotLoading, setIsDuelSnapshotLoading] = useState(false)
   const [duelNowMs, setDuelNowMs] = useState(() => Date.now())
 
   const [duelFeedbackMessage, setDuelFeedbackMessage] = useState<string | null>(null)
@@ -317,10 +322,11 @@ export function useHomepageModules({
   const duelCompletedBattleIdRef = useRef<number | null>(null)
   const duelExitInitiatorBattleIdRef = useRef<number | null>(null)
   const duelInviteRequestSeqRef = useRef(0)
+  const handleStartDuelRef = useRef<(() => Promise<StartDuelResult>) | null>(null)
   const pendingDuelDismissInFlightRef = useRef(false)
   const startDuelActionInFlightRef = useRef(false)
 
-  const isDuelRoleEligible = role === 'player' || role === 'organizer'
+  const isDuelRoleEligible = isDuelEligibleRole(role)
   const currentDuelSeat = currentDuel
     ? resolveDuelSeat(currentDuel, actorDisplayName, actorUserId)
     : 'unknown'
@@ -344,7 +350,7 @@ export function useHomepageModules({
       ? currentDuel.actor_points_delta
       : null
 
-  function persistDismissedDuelOutcomeKey(dismissedKey: string) {
+  const persistDismissedDuelOutcomeKey = useCallback((dismissedKey: string) => {
     duelOutcomeDismissedKeyRef.current = dismissedKey
     if (typeof window !== 'undefined') {
       try {
@@ -356,7 +362,7 @@ export function useHomepageModules({
         // Ignore localStorage write errors.
       }
     }
-  }
+  }, [actorUserId])
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -376,14 +382,10 @@ export function useHomepageModules({
   const refreshCurrentDuelSnapshot = useCallback(async (options?: {
     signal?: AbortSignal
     silent?: boolean
-  }) => {
+  }): Promise<DuelResource | null> => {
     if (!isDuelRoleEligible || !authToken) {
       setCurrentDuel(null)
-      return
-    }
-
-    if (!options?.silent) {
-      setIsDuelSnapshotLoading(true)
+      return null
     }
 
     try {
@@ -393,7 +395,7 @@ export function useHomepageModules({
         const terminalKey = `${nextDuel.id}:${nextDuel.status}`
         if (duelOutcomeDismissedKeyRef.current === terminalKey) {
           setCurrentDuel(null)
-          return
+          return null
         }
       }
 
@@ -402,20 +404,18 @@ export function useHomepageModules({
         setInviteSubmitMessage(nextDuel ? 'Duel status synced.' : 'No active duel found.')
         setInviteSubmitMessageTone('muted')
       }
+      return nextDuel
     } catch (error: unknown) {
       if (!options?.silent) {
         setInviteSubmitMessage(toReadableApiError(error, 'Unable to check duel status.'))
         setInviteSubmitMessageTone('warning')
       }
-    } finally {
-      if (!options?.silent) {
-        setIsDuelSnapshotLoading(false)
-      }
+      return null
     }
   }, [authToken, isDuelRoleEligible])
 
   const viewer: HomeViewer =
-    role === 'guest'
+    isGuestRole(role)
       ? { role }
       : {
           role,
@@ -512,56 +512,14 @@ export function useHomepageModules({
   }, [preferredRankingBoardId, shouldLoadTopBladers])
 
   useEffect(() => {
-    let cancelled = false
-
-    if (role === 'guest') {
-      setNotificationsState({
-        status: 'idle',
-        data: [],
-        source: 'api',
-      })
-      setNotificationUnreadCount(0)
-      return () => {
-        cancelled = true
-      }
-    }
-
-    // Keep homepage cheap: fetch only unread count on load.
-    setNotificationsState((prev) => ({
-      ...prev,
-      status: prev.data.length ? prev.status : 'idle',
-      errorMessage: undefined,
-    }))
-
-    void fetchHomepageNotificationUnreadCount(authToken)
-      .then((countResult) => {
-        if (cancelled) {
-          return
-        }
-        startTransition(() => {
-          setNotificationUnreadCount(countResult.data)
-        })
-      })
-      .catch((error: unknown) => {
-        if (cancelled) {
-          return
-        }
-        startTransition(() => {
-          setNotificationsState((prev) => ({
-            ...prev,
-            errorMessage:
-              error instanceof Error
-                ? error.message
-                : 'Unable to load notification count.',
-          }))
-          setNotificationUnreadCount(0)
-        })
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [authToken, role])
+    // Notifications API is intentionally disabled in frontend for now.
+    setNotificationsState({
+      status: 'idle',
+      data: [],
+      source: 'api',
+    })
+    setNotificationUnreadCount(0)
+  }, [role, authToken])
 
   useEffect(() => {
     if (!isDuelRoleEligible || !authToken) {
@@ -582,7 +540,7 @@ export function useHomepageModules({
     }
 
     setIsIncomingDuelPopupOpen(false)
-  }, [currentDuel?.id, currentDuel?.status, actorDisplayName, actorUserId])
+  }, [currentDuel, actorDisplayName, actorUserId])
 
   useEffect(() => {
     if (
@@ -599,7 +557,7 @@ export function useHomepageModules({
     }
 
     duelProgressAutoOpenKeyRef.current = null
-  }, [currentDuel?.id, currentDuel?.status])
+  }, [currentDuel])
 
   useEffect(() => {
     if (currentDuel?.status === 'finalizing') {
@@ -668,9 +626,15 @@ export function useHomepageModules({
           currentDuel.status === 'invalid' &&
           Number(currentDuel.result_conflict_count ?? 0) === 0
         ) {
-          setDuelOutcomeVoidedMessageOverride(
-            `${resolveOpponentDisplayName(currentDuel, currentDuelSeat)} left the battle and the battle has now been voided.`,
-          )
+          if (currentDuel.timed_out) {
+            setDuelOutcomeVoidedMessageOverride(
+              'This duel was automatically voided after 1 minute without a response.',
+            )
+          } else {
+            setDuelOutcomeVoidedMessageOverride(
+              `${resolveOpponentDisplayName(currentDuel, currentDuelSeat)} left the battle and the battle has now been voided.`,
+            )
+          }
         } else {
           setDuelOutcomeVoidedMessageOverride(null)
         }
@@ -703,7 +667,7 @@ export function useHomepageModules({
     if (currentDuel) {
       duelOutcomeDismissedKeyRef.current = null
     }
-  }, [currentDuel, currentDuelSeat, actorUserId])
+  }, [currentDuel, currentDuelSeat, actorUserId, persistDismissedDuelOutcomeKey])
 
   useEffect(() => {
     if (currentDuel?.status !== 'finalizing') {
@@ -755,6 +719,7 @@ export function useHomepageModules({
   }, [
     currentDuel?.id,
     currentDuel?.status,
+    currentDuel?.result_conflict_count,
     hasCurrentActorSubmittedResult,
     hasOpponentSubmittedResult,
     isDuelResultMessageSticky,
@@ -762,7 +727,25 @@ export function useHomepageModules({
   ])
 
   useEffect(() => {
-    if (!isDuelRoleEligible || !authToken) {
+    if (!isDuelStreamEnabled || !isDuelRoleEligible || !authToken) {
+      return
+    }
+
+    return openHomepageDuelStream(authToken, {
+      onState: (payload) => {
+        setCurrentDuel(payload.data ?? null)
+      },
+    })
+  }, [authToken, isDuelRoleEligible, isDuelStreamEnabled])
+
+  useEffect(() => {
+    if (
+      isDuelStreamEnabled ||
+      !isDuelActivePollingEnabled ||
+      !isDuelRoleEligible ||
+      !authToken ||
+      !isStartDuelModalOpen
+    ) {
       return
     }
 
@@ -777,20 +760,27 @@ export function useHomepageModules({
     }
 
     syncCurrentDuel()
-    const intervalId = window.setInterval(syncCurrentDuel, DUEL_POLL_INTERVAL_MS)
+    const intervalId = window.setInterval(syncCurrentDuel, DUEL_ACTIVE_POLL_INTERVAL_MS)
 
     return () => {
       cancelled = true
       window.clearInterval(intervalId)
     }
-  }, [authToken, isDuelRoleEligible, refreshCurrentDuelSnapshot])
+  }, [
+    authToken,
+    isDuelActivePollingEnabled,
+    isDuelRoleEligible,
+    isDuelStreamEnabled,
+    isStartDuelModalOpen,
+    refreshCurrentDuelSnapshot,
+  ])
 
   useEffect(() => {
     if (!currentDuel || INACTIVE_DUEL_STATUSES.has(currentDuel.status)) {
       setOpponentInviteCode('')
       clearDuelInviteSubmitState()
     }
-  }, [currentDuel?.id, currentDuel?.status])
+  }, [currentDuel])
 
   useEffect(() => {
     if (!currentDuel || currentDuel.status !== 'ongoing') {
@@ -804,7 +794,7 @@ export function useHomepageModules({
     }, 1000)
 
     return () => window.clearInterval(intervalId)
-  }, [currentDuel?.id, currentDuel?.status, currentDuel?.started_at])
+  }, [currentDuel])
 
   useEffect(() => {
     return () => {
@@ -832,7 +822,7 @@ export function useHomepageModules({
   }
 
   function getStartDuelDisabledReason() {
-    if (role === 'admin' || role === 'moderator') {
+    if (isAdminOrModeratorRole(role)) {
       return 'This role cannot start Duel actions.'
     }
 
@@ -937,7 +927,7 @@ export function useHomepageModules({
   function handleStartDuelModalOpenChange(open: boolean) {
     setIsStartDuelModalOpen(open)
 
-    if (open && !currentDuel) {
+    if (open) {
       void refreshCurrentDuelSnapshot({ silent: true })
       return
     }
@@ -979,7 +969,7 @@ export function useHomepageModules({
       }
     }
 
-    if (role === 'admin' || role === 'moderator') {
+    if (isAdminOrModeratorRole(role)) {
       const result: StartDuelResult = {
         kind: 'restricted',
         message: 'This role is restricted from Duel actions.',
@@ -992,6 +982,18 @@ export function useHomepageModules({
     if (currentDuel && ACTIVE_DUEL_STATUSES.has(currentDuel.status)) {
       const seat = resolveDuelSeat(currentDuel, actorDisplayName, actorUserId)
       setInviteSubmitMessage(getActiveDuelStatusMessage(currentDuel, seat))
+      setInviteSubmitMessageTone('muted')
+
+      return {
+        kind: 'opened',
+        message: 'Resuming current duel state.',
+      }
+    }
+
+    const latestDuel = await refreshCurrentDuelSnapshot({ silent: true })
+    if (latestDuel && ACTIVE_DUEL_STATUSES.has(latestDuel.status)) {
+      const seat = resolveDuelSeat(latestDuel, actorDisplayName, actorUserId)
+      setInviteSubmitMessage(getActiveDuelStatusMessage(latestDuel, seat))
       setInviteSubmitMessageTone('muted')
 
       return {
@@ -1072,6 +1074,8 @@ export function useHomepageModules({
     }
   }
 
+  handleStartDuelRef.current = handleStartDuel
+
   useEffect(() => {
     const isProgressMode = currentDuel?.status === 'ready' || currentDuel?.status === 'ongoing'
     if (
@@ -1079,8 +1083,7 @@ export function useHomepageModules({
       isProgressMode ||
       isStartDuelLoading ||
       startDuelActionInFlightRef.current ||
-      role === 'admin' ||
-      role === 'moderator' ||
+      isAdminOrModeratorRole(role) ||
       !authToken ||
       inviteCode ||
       inviteErrorMessage
@@ -1092,14 +1095,15 @@ export function useHomepageModules({
       return
     }
 
-    void handleStartDuel()
+    void handleStartDuelRef.current?.()
   }, [
     isStartDuelModalOpen,
     isStartDuelLoading,
     inviteCode,
     inviteErrorMessage,
-    currentDuel?.id,
-    currentDuel?.status,
+    authToken,
+    role,
+    currentDuel,
   ])
 
   async function handleSubmitOpponentInviteCode() {
@@ -1465,70 +1469,23 @@ export function useHomepageModules({
       data: prev.data.map((item) => (item.id === id ? { ...item, isRead: true } : item)),
     }))
     setNotificationUnreadCount((count) => Math.max(0, count - 1))
-
-    try {
-      await markHomepageNotificationRead(id, authToken)
-    } catch {
-      // Keep optimistic update to avoid UI flicker if the request fails.
-    }
   }
 
   async function handleMarkAllNotificationsRead() {
-    const unreadBefore = notificationsState.data.filter((item) => !item.isRead).length
     setNotificationsState((prev) => ({
       ...prev,
       data: prev.data.map((item) => ({ ...item, isRead: true })),
     }))
     setNotificationUnreadCount(0)
-
-    try {
-      await markHomepageNotificationsReadAll(authToken)
-    } catch {
-      setNotificationUnreadCount((count) => Math.max(count, unreadBefore))
-    }
   }
 
   function loadNotifications(force = false) {
-    if (role === 'guest') {
-      return
-    }
-
-    if (
-      !force &&
-      (notificationsState.status === 'loading' ||
-        notificationsState.status === 'success')
-    ) {
-      return
-    }
-
-    const controller = new AbortController()
+    void force
     setNotificationsState((prev) => ({
       ...prev,
-      status: 'loading',
+      status: 'idle',
       errorMessage: undefined,
     }))
-
-    void fetchHomepageNotifications(authToken, controller.signal)
-      .then((notificationsResult) => {
-        startTransition(() => {
-          setNotificationsState({
-            status: 'success',
-            data: notificationsResult.data,
-            source: notificationsResult.source,
-          })
-        })
-      })
-      .catch((error: unknown) => {
-        startTransition(() => {
-          setNotificationsState({
-            status: 'error',
-            data: [],
-            source: 'api',
-            errorMessage:
-              error instanceof Error ? error.message : 'Unable to load notifications.',
-          })
-        })
-      })
   }
 
   function handleNotificationsMenuOpenChange(isOpen: boolean) {
@@ -1613,7 +1570,6 @@ export function useHomepageModules({
     duelOutcomeReportMessage,
     duelOutcomeReportMessageTone,
     isDuelOutcomeReportLoading,
-    isDuelSnapshotLoading,
     isStartDuelProgressMode:
       currentDuel?.status === 'ready' || currentDuel?.status === 'ongoing',
     duelProgressPrimaryLabel,

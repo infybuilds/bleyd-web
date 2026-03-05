@@ -25,6 +25,14 @@ import { cn } from '../../../utils/cn'
 import { NotificationsPanel } from './NotificationsPanel'
 import type { HomeNotificationItem } from '../types/homepage'
 import type { HomeRole } from '../types/homepage'
+import {
+  canShowNotificationsForRole,
+  canShowPointsPanelForRole,
+  isAdminRole,
+  isDuelEligibleRole,
+  isGuestRole,
+  resolveHomeHrefByRole,
+} from '../policies/homeRolePolicy'
 
 function NavPill({
   label,
@@ -51,7 +59,13 @@ function NavPill({
 
   if (href && !disabled) {
     return (
-      <Link to={href} aria-current={active ? 'page' : undefined} className={classes}>
+      <Link
+        to={href}
+        discover="none"
+        prefetch="none"
+        aria-current={active ? 'page' : undefined}
+        className={classes}
+      >
         <span>{label}</span>
         {mobile && active ? <span className="text-xs text-bleyd-accent">Current</span> : null}
       </Link>
@@ -108,25 +122,25 @@ export function HomeHeader({
   onMarkAllNotificationsRead,
 }: HomeHeaderProps) {
   const location = useLocation()
-  const canShowPoints = role !== 'guest' && typeof points === 'number'
-  const isStartDuelRoleEligible = role === 'player' || role === 'organizer'
-  const shouldShowNotifications = role !== 'guest' && role !== 'admin'
+  const canShowPoints = canShowPointsPanelForRole(role) && typeof points === 'number'
+  const isStartDuelRoleEligible = isDuelEligibleRole(role)
+  const shouldShowNotifications = canShowNotificationsForRole(role)
   const ctaDisabled = Boolean(startDuelDisabledReason) || isStartDuelLoading
-  const homeHref =
-    role === 'guest'
-      ? routePaths.home
-      : role === 'admin'
-        ? routePaths.admin
-        : routePaths.dashboard
+  const homeHref = resolveHomeHrefByRole(role)
   const navItems =
-    role === 'guest'
+    isGuestRole(role)
       ? []
-      : role === 'admin'
+      : isAdminRole(role)
         ? ([
             {
               label: 'Admin',
               href: routePaths.admin,
               matches: [routePaths.admin],
+            },
+            {
+              label: 'Profile',
+              href: routePaths.profile,
+              matches: [routePaths.profile],
             },
           ] as const)
       : ([
@@ -144,6 +158,11 @@ export function HomeHeader({
             label: 'Tournaments',
             href: routePaths.tournaments,
             matches: [routePaths.tournaments, routePaths.events],
+          },
+          {
+            label: 'Profile',
+            href: routePaths.profile,
+            matches: [routePaths.profile],
           },
         ] as const)
   const normalizedNavItems = navItems.map((item) => ({
@@ -243,7 +262,7 @@ export function HomeHeader({
                   </div>
                 ) : null}
 
-                {role === 'guest' ? (
+                {isGuestRole(role) ? (
                   <div className="space-y-2 border-t border-white/10 pt-4">
                     <SheetClose asChild>
                       <Link
@@ -326,7 +345,7 @@ export function HomeHeader({
             </Button>
           ) : null}
 
-          {role !== 'guest' && role !== 'admin' ? (
+          {canShowPointsPanelForRole(role) ? (
             <div
               className={cn(
                 'hidden items-center gap-1.5 rounded-sm border border-bleyd-accent/20 bg-bleyd-accent/6 px-2 py-1 xl:flex',
@@ -374,7 +393,7 @@ export function HomeHeader({
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
-          {role === 'guest' ? (
+          {isGuestRole(role) ? (
             <div className="hidden items-center gap-1.5 sm:flex">
               <Link
                 to={routePaths.login}

@@ -1,39 +1,1542 @@
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, CalendarDays, Play, SquarePen, Trophy, UserRound, X } from 'lucide-react'
 
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { routePaths } from '../routes/route-paths'
+import { Badge } from '../components/ui/badge'
+import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
+import { apiRequest } from '../services/http/client'
+import { useAppSelector } from '../store/hooks'
+import { cn } from '../utils/cn'
+
+type DetailTab = 'bracket' | 'stations' | 'players' | 'confirmations'
+
+type DataEnvelope<T> = {
+  data: T
+}
+
+type TournamentResource = {
+  id: number | string
+  organizer_user_id?: number | null
+  winner_player_id?: number | null
+  slug?: string | null
+  title?: string | null
+  status?: string | null
+  starts_at?: string | null
+  players_count?: number | null
+  format?: {
+    id?: number | null
+    name?: string | null
+  } | null
+  type?: {
+    id?: number | null
+    name?: string | null
+  } | null
+  registration?: {
+    require_check_in?: boolean
+    check_in_admin_only?: boolean
+    check_in_duration?: number | null
+  } | null
+  viewer_player?: {
+    id?: number | null
+    status?: string | null
+    checked_in_at?: string | null
+  } | null
+}
+
+type TournamentRoundResource = {
+  id: number
+  round_number: number
+  group_name?: string | null
+  bracket?: 'upper' | 'lower' | null
+  bracket_type?: string | null
+  group_number?: number | null
+  matches_count?: number | null
+}
+
+type TournamentMatchParticipant = {
+  id: number
+  user_id?: number | null
+  status?: string | null
+}
+
+type TournamentMatchResource = {
+  id: number
+  round_id?: number | null
+  station_id?: number | null
+  participant1_id?: number | null
+  participant2_id?: number | null
+  winner_player_id?: number | null
+  result?: 'p1' | 'p2' | 'draw' | 'bye' | null
+  participant1_score?: number | null
+  participant2_score?: number | null
+  next_match_id?: number | null
+  loser_next_match_id?: number | null
+  match_number?: number | null
+  placement_match_for?: number | null
+  is_bye?: boolean
+  status?: 'pending' | 'ongoing' | 'completed' | null
+  scheduled_at?: string | null
+  finished_at?: string | null
+  round?: {
+    id: number
+    round_number?: number | null
+    bracket?: 'upper' | 'lower' | null
+    bracket_type?: string | null
+    group_number?: number | null
+  } | null
+  station?: {
+    id: number
+    name?: string | null
+    is_active?: boolean
+  } | null
+  participant1?: TournamentMatchParticipant | null
+  participant2?: TournamentMatchParticipant | null
+}
+
+type MatchReportResult = 'p1' | 'p2' | 'draw' | 'bye'
+type MatchModalTab = 'details' | 'report'
+
+type EliminationPodiumEntry = {
+  rank: 1 | 2 | 3
+  playerId: number | null
+}
+
+type TournamentStationResource = {
+  id: number
+  name?: string | null
+  is_active?: boolean
+}
+
+type TournamentPlayerResource = {
+  id: number
+  user_id?: number | null
+  seed?: number | null
+  status?: string | null
+  wins?: number | null
+  losses?: number | null
+  draws?: number | null
+  score?: number | string | null
+  group_number?: number | null
+  final_rank?: number | null
+  checked_in_at?: string | null
+  user?: {
+    id: number
+    username?: string | null
+    name?: string | null
+  } | null
+}
+
+type TournamentStandingsResponse = {
+  tournament_id: number
+  mode?: string | null
+  columns?: string[]
+  scoring?: Record<string, unknown>
+  ranking_mode?: string | null
+  standings?: Array<Record<string, unknown>>
+}
+
+type TournamentStartResponse = {
+  tournament?: TournamentResource
+  rounds?: TournamentRoundResource[]
+  matches?: TournamentMatchResource[]
+  meta?: Record<string, unknown>
+}
+
+type TournamentJoinResponse = {
+  id: number
+  status?: string | null
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) {
+    return 'TBA'
+  }
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return value
+  }
+
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
+function normalizeFormatKey(raw?: string | null) {
+  if (!raw) {
+    return ''
+  }
+
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/[-\s]+/g, '_')
+}
+
+function formatLabelFromKey(raw?: string | null) {
+  const key = normalizeFormatKey(raw)
+  if (!key) {
+    return 'Unknown'
+  }
+
+  return key
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() + part.slice(1))
+    .join(' ')
+}
+
+function resolveApiErrorMessage(error: unknown) {
+  if (error instanceof Error) {
+    const raw = error.message?.trim()
+    if (!raw) {
+      return 'Unable to process request right now.'
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as
+        | { message?: string; errors?: Record<string, string[] | string> }
+        | null
+      if (parsed?.errors) {
+        const firstError = Object.values(parsed.errors)
+          .flatMap((entry) => (Array.isArray(entry) ? entry : [entry]))
+          .map((entry) => String(entry).trim())
+          .find(Boolean)
+        if (firstError) {
+          return firstError
+        }
+      }
+
+      if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+        return parsed.message.trim()
+      }
+    } catch {
+      // Keep raw error message when parsing fails.
+    }
+
+    return raw
+  }
+
+  return 'Unable to process request right now.'
+}
+
+function parseScore(value: string) {
+  const trimmed = value.trim()
+  if (!trimmed) {
+    return null
+  }
+
+  const parsed = Number.parseInt(trimmed, 10)
+  if (Number.isNaN(parsed) || parsed < 0) {
+    return null
+  }
+
+  return parsed
+}
 
 export function TournamentDetailPage() {
   const { idOrSlug } = useParams<{ idOrSlug: string }>()
+  const authSession = useAppSelector((state) => state.auth)
+  const [activeTab, setActiveTab] = useState<DetailTab>('bracket')
+  const [isLoading, setIsLoading] = useState(true)
+  const [isLoadingStandings, setIsLoadingStandings] = useState(false)
+  const [isStartingTournament, setIsStartingTournament] = useState(false)
+  const [isRegisteringTournament, setIsRegisteringTournament] = useState(false)
+  const [confirmingPlayerId, setConfirmingPlayerId] = useState<number | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [standingsErrorMessage, setStandingsErrorMessage] = useState<string | null>(null)
+  const [startErrorMessage, setStartErrorMessage] = useState<string | null>(null)
+  const [registerErrorMessage, setRegisterErrorMessage] = useState<string | null>(null)
+  const [confirmErrorMessage, setConfirmErrorMessage] = useState<string | null>(null)
+  const [tournament, setTournament] = useState<TournamentResource | null>(null)
+  const [rounds, setRounds] = useState<TournamentRoundResource[]>([])
+  const [matches, setMatches] = useState<TournamentMatchResource[]>([])
+  const [stations, setStations] = useState<TournamentStationResource[]>([])
+  const [players, setPlayers] = useState<TournamentPlayerResource[]>([])
+  const [standings, setStandings] = useState<TournamentStandingsResponse | null>(null)
+  const [selectedMatchId, setSelectedMatchId] = useState<number | null>(null)
+  const [matchModalTab, setMatchModalTab] = useState<MatchModalTab>('details')
+  const [reportResult, setReportResult] = useState<Extract<MatchReportResult, 'p1' | 'p2'>>('p1')
+  const [reportWinnerId, setReportWinnerId] = useState<number | null>(null)
+  const [participant1ScoreInput, setParticipant1ScoreInput] = useState('')
+  const [participant2ScoreInput, setParticipant2ScoreInput] = useState('')
+  const [reportErrorMessage, setReportErrorMessage] = useState<string | null>(null)
+  const [reportingMatchId, setReportingMatchId] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!idOrSlug) {
+      setErrorMessage('Tournament ID is missing.')
+      setIsLoading(false)
+      return
+    }
+
+    const controller = new AbortController()
+
+    void (async () => {
+      setIsLoading(true)
+      setErrorMessage(null)
+      setStandings(null)
+      setStandingsErrorMessage(null)
+      setRegisterErrorMessage(null)
+      setConfirmErrorMessage(null)
+
+      try {
+        const tournamentResponse = await apiRequest<DataEnvelope<TournamentResource>>(
+          `/tournaments/${idOrSlug}`,
+          {
+            signal: controller.signal,
+            token: authSession.token,
+          },
+        )
+
+        const nextTournament = tournamentResponse.data
+        setTournament(nextTournament)
+
+        const organizerId = nextTournament?.organizer_user_id ?? null
+        const isOrganizerOwner = Boolean(
+          authSession.isAuthenticated &&
+            authSession.userId &&
+            organizerId &&
+            authSession.userId === organizerId,
+        )
+        const viewerStatus = normalizeFormatKey(nextTournament?.viewer_player?.status)
+        const canViewTournamentData = isOrganizerOwner || viewerStatus === 'active'
+
+        if (!canViewTournamentData) {
+          setRounds([])
+          setMatches([])
+          setStations([])
+          setPlayers([])
+          return
+        }
+
+        const [roundsResponse, matchesResponse, stationsResponse, playersResponse] =
+          await Promise.all([
+            apiRequest<DataEnvelope<TournamentRoundResource[]>>(
+              `/tournaments/${idOrSlug}/rounds?per_page=100`,
+              {
+                signal: controller.signal,
+                token: authSession.token,
+              },
+            ),
+            apiRequest<DataEnvelope<TournamentMatchResource[]>>(
+              `/tournaments/${idOrSlug}/matches?per_page=300`,
+              {
+                signal: controller.signal,
+                token: authSession.token,
+              },
+            ),
+            apiRequest<DataEnvelope<TournamentStationResource[]>>(
+              `/tournaments/${idOrSlug}/stations?per_page=100`,
+              {
+                signal: controller.signal,
+                token: authSession.token,
+              },
+            ),
+            apiRequest<DataEnvelope<TournamentPlayerResource[]>>(
+              `/tournaments/${idOrSlug}/players?per_page=300`,
+              {
+                signal: controller.signal,
+                token: authSession.token,
+              },
+            ),
+          ])
+
+        setRounds(roundsResponse.data ?? [])
+        setMatches(matchesResponse.data ?? [])
+        setStations(stationsResponse.data ?? [])
+        setPlayers(playersResponse.data ?? [])
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setErrorMessage(resolveApiErrorMessage(error))
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false)
+        }
+      }
+    })()
+
+    return () => {
+      controller.abort()
+    }
+  }, [authSession.isAuthenticated, authSession.token, authSession.userId, idOrSlug, reloadKey])
+
+  const formatKey = useMemo(() => {
+    const explicitFormat = normalizeFormatKey(tournament?.format?.name)
+    if (explicitFormat) {
+      return explicitFormat
+    }
+
+    const typeFromRounds = rounds
+      .map((item) => normalizeFormatKey(item.bracket_type))
+      .find(Boolean)
+
+    if (typeFromRounds) {
+      return typeFromRounds
+    }
+
+    const typeFromMatches = matches
+      .map((item) => normalizeFormatKey(item.round?.bracket_type))
+      .find(Boolean)
+
+    return typeFromMatches || ''
+  }, [matches, rounds, tournament?.format?.name])
+
+  const canLoadStandings = formatKey === 'swiss' || formatKey === 'round_robin'
+  const viewerPlayerStatusKey = normalizeFormatKey(tournament?.viewer_player?.status)
+  const isOrganizerOwner = Boolean(
+    authSession.isAuthenticated &&
+      authSession.userId &&
+      tournament?.organizer_user_id &&
+      authSession.userId === tournament.organizer_user_id,
+  )
+  const canViewTournamentData = Boolean(isOrganizerOwner || viewerPlayerStatusKey === 'active')
+  const isWaitingForConfirmation = !isOrganizerOwner && viewerPlayerStatusKey === 'pending'
+  const canRegisterToTournament = Boolean(
+    authSession.isAuthenticated &&
+      authSession.capabilities.can_access_member_surface &&
+      !isOrganizerOwner &&
+      !tournament?.viewer_player?.id,
+  )
+
+  useEffect(() => {
+    if (!idOrSlug || !canViewTournamentData || !canLoadStandings || standings || isLoading) {
+      return
+    }
+
+    const controller = new AbortController()
+    setIsLoadingStandings(true)
+    setStandingsErrorMessage(null)
+
+    void (async () => {
+      try {
+        const response = await apiRequest<DataEnvelope<TournamentStandingsResponse>>(
+          `/tournaments/${idOrSlug}/standings`,
+          {
+            signal: controller.signal,
+            token: authSession.token,
+          },
+        )
+
+        setStandings(response.data)
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setStandingsErrorMessage(resolveApiErrorMessage(error))
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingStandings(false)
+        }
+      }
+    })()
+
+    return () => {
+      controller.abort()
+    }
+  }, [authSession.token, canLoadStandings, canViewTournamentData, idOrSlug, isLoading, standings])
+
+  const playerNameById = useMemo(() => {
+    const mapping = new Map<number, string>()
+
+    players.forEach((player) => {
+      const fallback = player.user_id ? `Player #${player.user_id}` : `Player #${player.id}`
+      const label = player.user?.username || player.user?.name || fallback
+      mapping.set(player.id, label)
+    })
+
+    return mapping
+  }, [players])
+
+  const matchesGroupedByRound = useMemo(() => {
+    const mapping = new Map<number, TournamentMatchResource[]>()
+
+    matches.forEach((match) => {
+      const roundId = match.round_id ?? match.round?.id ?? 0
+      const bucket = mapping.get(roundId) ?? []
+      bucket.push(match)
+      mapping.set(roundId, bucket)
+    })
+
+    mapping.forEach((bucket) => {
+      bucket.sort((a, b) => {
+        const byMatchNumber = (a.match_number ?? Number.MAX_SAFE_INTEGER) - (b.match_number ?? Number.MAX_SAFE_INTEGER)
+        if (byMatchNumber !== 0) {
+          return byMatchNumber
+        }
+
+        return a.id - b.id
+      })
+    })
+
+    return mapping
+  }, [matches])
+
+  const orderedRounds = useMemo(() => {
+    return [...rounds].sort((a, b) => {
+      if (a.round_number !== b.round_number) {
+        return a.round_number - b.round_number
+      }
+
+      return a.id - b.id
+    })
+  }, [rounds])
+
+  const isSingleElimination = formatKey === 'single_elimination'
+  const isDoubleElimination = formatKey === 'double_elimination'
+  const isEliminationFormat = isSingleElimination || isDoubleElimination
+
+  const selectedMatch = useMemo(() => {
+    if (!selectedMatchId) {
+      return null
+    }
+
+    return matches.find((entry) => entry.id === selectedMatchId) ?? null
+  }, [matches, selectedMatchId])
+
+  const playerStatsById = useMemo(() => {
+    const mapping = new Map<number, string>()
+    players.forEach((player) => {
+      mapping.set(player.id, `${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`)
+    })
+    return mapping
+  }, [players])
+
+  const doubleEliminationLanes = useMemo(() => {
+    const winners: TournamentRoundResource[] = []
+    const losers: TournamentRoundResource[] = []
+    const finals: TournamentRoundResource[] = []
+
+    orderedRounds.forEach((round) => {
+      const side = normalizeFormatKey(round.bracket)
+      if (side === 'upper') {
+        winners.push(round)
+        return
+      }
+
+      if (side === 'lower') {
+        losers.push(round)
+        return
+      }
+
+      finals.push(round)
+    })
+
+    return { winners, losers, finals }
+  }, [orderedRounds])
+
+  const eliminationPodium = useMemo<EliminationPodiumEntry[]>(() => {
+    const fallback: EliminationPodiumEntry[] = [
+      { rank: 1, playerId: null },
+      { rank: 2, playerId: null },
+      { rank: 3, playerId: null },
+    ]
+
+    const byFinalRank = [...players]
+      .filter((player) => player.final_rank && [1, 2, 3].includes(player.final_rank))
+      .sort((a, b) => (a.final_rank ?? Number.MAX_SAFE_INTEGER) - (b.final_rank ?? Number.MAX_SAFE_INTEGER))
+
+    if (byFinalRank.length > 0) {
+      return fallback.map((entry) => ({
+        ...entry,
+        playerId: byFinalRank.find((player) => player.final_rank === entry.rank)?.id ?? null,
+      }))
+    }
+
+    const finalCandidates = [...matches].filter((match) => !match.placement_match_for)
+    finalCandidates.sort((a, b) => {
+      const roundA = a.round?.round_number ?? 0
+      const roundB = b.round?.round_number ?? 0
+      if (roundA !== roundB) {
+        return roundB - roundA
+      }
+
+      return b.id - a.id
+    })
+
+    const finalMatch = finalCandidates.find((match) => normalizeFormatKey(match.status) === 'completed') ?? null
+    const championFromFinal = finalMatch?.winner_player_id ?? null
+    const championPlayerId = tournament?.winner_player_id ?? championFromFinal
+    const runnerUpPlayerId =
+      finalMatch && championFromFinal
+        ? (finalMatch.participant1_id === championFromFinal
+            ? finalMatch.participant2_id
+            : finalMatch.participant1_id) ?? null
+        : null
+
+    const thirdPlaceMatch =
+      matches.find(
+        (match) =>
+          match.placement_match_for === 3 && normalizeFormatKey(match.status) === 'completed' && match.winner_player_id,
+      ) ?? null
+
+    return [
+      { rank: 1, playerId: championPlayerId ?? null },
+      { rank: 2, playerId: runnerUpPlayerId ?? null },
+      { rank: 3, playerId: thirdPlaceMatch?.winner_player_id ?? null },
+    ]
+  }, [matches, players, tournament?.winner_player_id])
+
+  const playersCount = tournament?.players_count ?? players.length
+  const typeLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
+  const statusLabel = tournament?.status ? formatLabelFromKey(tournament.status) : 'Draft'
+  const isTournamentOngoing = normalizeFormatKey(tournament?.status) === 'ongoing'
+  const canStartTournament = Boolean(
+    isOrganizerOwner &&
+      authSession.token &&
+      !isTournamentOngoing &&
+      normalizeFormatKey(tournament?.status) !== 'completed' &&
+      normalizeFormatKey(tournament?.status) !== 'cancelled',
+  )
+
+  const tabs: Array<{ id: DetailTab; label: string }> = [
+    { id: 'bracket', label: 'Bracket' },
+    { id: 'stations', label: 'Stations' },
+    { id: 'players', label: 'Players' },
+  ]
+
+  if (isOrganizerOwner) {
+    tabs.push({ id: 'confirmations', label: 'Confirmations' })
+  }
+
+  useEffect(() => {
+    if (activeTab === 'confirmations' && !isOrganizerOwner) {
+      setActiveTab('bracket')
+    }
+  }, [activeTab, isOrganizerOwner])
+
+  useEffect(() => {
+    if (!selectedMatchId) {
+      return
+    }
+
+    const stillExists = matches.some((match) => match.id === selectedMatchId)
+    if (!stillExists) {
+      setSelectedMatchId(null)
+      setReportErrorMessage(null)
+    }
+  }, [matches, selectedMatchId])
+
+  function resolveMatchParticipantName(match: TournamentMatchResource, side: 1 | 2) {
+    const participantId = side === 1 ? match.participant1_id : match.participant2_id
+    if (!participantId) {
+      return side === 1 ? 'TBD (P1)' : 'TBD (P2)'
+    }
+
+    return playerNameById.get(participantId) ?? `Player #${participantId}`
+  }
+
+  function canEditMatch(match: TournamentMatchResource) {
+    if (!isOrganizerOwner || !isTournamentOngoing) {
+      return false
+    }
+
+    if (!match.participant1_id || !match.participant2_id) {
+      return false
+    }
+
+    return normalizeFormatKey(match.status) !== 'completed'
+  }
+
+  function openMatchReportModal(match: TournamentMatchResource) {
+    const participant1Id = match.participant1_id ?? null
+    const participant2Id = match.participant2_id ?? null
+    const winnerId = match.winner_player_id ?? participant1Id ?? participant2Id
+    const nextResult: Extract<MatchReportResult, 'p1' | 'p2'> =
+      winnerId && participant2Id && winnerId === participant2Id ? 'p2' : 'p1'
+
+    setSelectedMatchId(match.id)
+    setMatchModalTab('details')
+    setReportResult(nextResult)
+    setReportWinnerId(winnerId)
+    setParticipant1ScoreInput(
+      match.participant1_score === null || match.participant1_score === undefined
+        ? ''
+        : String(match.participant1_score),
+    )
+    setParticipant2ScoreInput(
+      match.participant2_score === null || match.participant2_score === undefined
+        ? ''
+        : String(match.participant2_score),
+    )
+    setReportErrorMessage(null)
+  }
+
+  function closeMatchReportModal() {
+    if (reportingMatchId !== null) {
+      return
+    }
+
+    setSelectedMatchId(null)
+    setReportErrorMessage(null)
+  }
+
+  async function handleReportMatchResult() {
+    if (!idOrSlug || !authSession.token || !selectedMatch || reportingMatchId !== null) {
+      return
+    }
+
+    const participant1Score = parseScore(participant1ScoreInput)
+    const participant2Score = parseScore(participant2ScoreInput)
+    if (participant1Score === null || participant2Score === null) {
+      setReportErrorMessage('Enter valid non-negative scores for both participants.')
+      return
+    }
+
+    const expectedWinnerPlayerId =
+      reportResult === 'p1' ? selectedMatch.participant1_id ?? null : selectedMatch.participant2_id ?? null
+    const winnerPlayerId = reportWinnerId
+    if (!winnerPlayerId || !expectedWinnerPlayerId || winnerPlayerId !== expectedWinnerPlayerId) {
+      setReportErrorMessage('Winner could not be resolved for this match.')
+      return
+    }
+
+    setReportingMatchId(selectedMatch.id)
+    setReportErrorMessage(null)
+
+    try {
+      const response = await apiRequest<DataEnvelope<TournamentMatchResource>>(
+        `/tournaments/${idOrSlug}/matches/${selectedMatch.id}/report-result`,
+        {
+          method: 'POST',
+          token: authSession.token,
+          body: {
+            result: reportResult,
+            winner_player_id: winnerPlayerId,
+            participant1_score: participant1Score,
+            participant2_score: participant2Score,
+          },
+        },
+      )
+
+      const updatedMatch = response.data
+      setMatches((current) =>
+        current.map((match) => (match.id === updatedMatch.id ? { ...match, ...updatedMatch } : match)),
+      )
+
+      const [matchesResponse, playersResponse] = await Promise.all([
+        apiRequest<DataEnvelope<TournamentMatchResource[]>>(`/tournaments/${idOrSlug}/matches?per_page=300`, {
+          token: authSession.token,
+        }),
+        apiRequest<DataEnvelope<TournamentPlayerResource[]>>(`/tournaments/${idOrSlug}/players?per_page=300`, {
+          token: authSession.token,
+        }),
+      ])
+
+      setMatches(matchesResponse.data ?? [])
+      setPlayers(playersResponse.data ?? [])
+      setSelectedMatchId(null)
+    } catch (error) {
+      setReportErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setReportingMatchId(null)
+    }
+  }
+
+  function renderMatchNode(match: TournamentMatchResource) {
+    const winnerId = match.winner_player_id ?? null
+    const p1Id = match.participant1_id ?? null
+    const p2Id = match.participant2_id ?? null
+    const p1IsWinner = winnerId !== null && p1Id === winnerId
+    const p2IsWinner = winnerId !== null && p2Id === winnerId
+    const canEdit = canEditMatch(match)
+    const isReportingThisMatch = reportingMatchId === match.id
+
+    return (
+      <div
+        key={match.id}
+        className="rounded-sm border border-white/12 bg-[#2d2d2f]/65 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.02)]"
+      >
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/65">
+            Match {match.match_number ?? match.id}
+          </p>
+          <div className="flex items-center gap-1">
+            <Badge>{isReportingThisMatch ? 'Saving' : formatLabelFromKey(match.status)}</Badge>
+            {canEdit ? (
+              <button
+                type="button"
+                onClick={() => openMatchReportModal(match)}
+                disabled={reportingMatchId !== null}
+                className="inline-flex size-6 items-center justify-center rounded-sm border border-white/20 bg-black/25 text-white/70 transition hover:border-bleyd-accent/70 hover:text-bleyd-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label={`Edit result for match ${match.match_number ?? match.id}`}
+              >
+                <SquarePen className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className={cn('flex items-center justify-between gap-2 rounded-[3px] bg-black/35 px-2 py-1', p1IsWinner && 'ring-1 ring-bleyd-accent/45')}>
+          <p className={cn('truncate text-xs text-white/82', p1IsWinner && 'text-bleyd-accent')}>
+            {resolveMatchParticipantName(match, 1)}
+          </p>
+          <p className="text-xs font-semibold text-white/85">
+            {match.participant1_score ?? '-'}
+          </p>
+        </div>
+        <div className={cn('mt-1 flex items-center justify-between gap-2 rounded-[3px] bg-black/35 px-2 py-1', p2IsWinner && 'ring-1 ring-bleyd-accent/45')}>
+          <p className={cn('truncate text-xs text-white/82', p2IsWinner && 'text-bleyd-accent')}>
+            {resolveMatchParticipantName(match, 2)}
+          </p>
+          <p className="text-xs font-semibold text-white/85">
+            {match.participant2_score ?? '-'}
+          </p>
+        </div>
+        {match.placement_match_for ? (
+          <p className="mt-1 text-[10px] uppercase tracking-[0.12em] text-white/52">
+            Placement #{match.placement_match_for}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  function renderRoundColumns(roundItems: TournamentRoundResource[], laneLabel?: string) {
+    if (roundItems.length === 0) {
+      return (
+        <CardInset className="border-white/10 px-4 py-6 text-center text-sm text-white/65">
+          No rounds available for this bracket lane yet.
+        </CardInset>
+      )
+    }
+
+    return (
+      <CardInset className="border-white/10">
+        {laneLabel ? (
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/78">
+            {laneLabel}
+          </p>
+        ) : null}
+        <div className="overflow-x-auto pb-1">
+          <div className="inline-flex min-w-full items-start gap-3">
+            {roundItems.map((round) => {
+              const roundMatches = matchesGroupedByRound.get(round.id) ?? []
+
+              return (
+                <div key={round.id} className="w-[235px] shrink-0">
+                  <div className="mb-2 rounded-sm border border-white/10 bg-black/25 px-2 py-1.5 text-center">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-white/80">
+                      Round {round.round_number}
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    {roundMatches.length === 0 ? (
+                      <div className="rounded-sm border border-white/10 bg-black/20 px-2 py-4 text-center text-xs text-white/50">
+                        Waiting for matches
+                      </div>
+                    ) : (
+                      roundMatches.map((match) => renderMatchNode(match))
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </CardInset>
+    )
+  }
+
+  function renderFinalResultsStrip() {
+    if (!isEliminationFormat) {
+      return null
+    }
+
+    const rankTone: Record<1 | 2 | 3, string> = {
+      1: 'border-[#c89f31]/60',
+      2: 'border-[#9a9ab2]/60',
+      3: 'border-[#c06a38]/60',
+    }
+
+    return (
+      <CardInset className="border-white/10">
+        <p className="mb-2 text-sm font-semibold uppercase tracking-[0.14em] text-white">
+          Final Results
+        </p>
+        <div className="grid gap-2 md:grid-cols-3">
+          {eliminationPodium.map((entry) => {
+            const label = entry.playerId ? (playerNameById.get(entry.playerId) ?? `Player #${entry.playerId}`) : 'TBD'
+            const record = entry.playerId ? (playerStatsById.get(entry.playerId) ?? '-') : '-'
+
+            return (
+              <div key={entry.rank} className={cn('rounded-sm border bg-black/25 px-3 py-2', rankTone[entry.rank])}>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/58">
+                  {entry.rank === 1 ? '1st' : entry.rank === 2 ? '2nd' : '3rd'}
+                </p>
+                <p className="truncate text-sm font-semibold text-white/88">{label}</p>
+                <p className="text-xs text-white/62">{record}</p>
+              </div>
+            )
+          })}
+        </div>
+      </CardInset>
+    )
+  }
+
+  function renderEliminationBracketTab() {
+    if (isSingleElimination) {
+      return (
+        <div className="space-y-3">
+          {renderFinalResultsStrip()}
+          {renderRoundColumns(orderedRounds)}
+        </div>
+      )
+    }
+
+    const winnersRounds = doubleEliminationLanes.winners.length
+      ? doubleEliminationLanes.winners
+      : orderedRounds.filter((round) => normalizeFormatKey(round.bracket) !== 'lower')
+
+    return (
+      <div className="space-y-3">
+        {renderFinalResultsStrip()}
+        {renderRoundColumns(winnersRounds, 'Winners Bracket')}
+        {renderRoundColumns(doubleEliminationLanes.losers, 'Losers Bracket')}
+        {doubleEliminationLanes.finals.length > 0
+          ? renderRoundColumns(doubleEliminationLanes.finals, 'Finals')
+          : null}
+      </div>
+    )
+  }
+
+  function renderBracketTab() {
+    if (matches.length === 0 && rounds.length === 0) {
+      return (
+        <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+          Bracket data is not generated yet for this tournament.
+        </CardInset>
+      )
+    }
+
+    if (isEliminationFormat) {
+      return renderEliminationBracketTab()
+    }
+
+    return (
+      <div className="space-y-4">
+        <CardInset className="border-bleyd-accent/15">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="accent">{typeLabel}</Badge>
+            <Badge>Rounds: {rounds.length}</Badge>
+            <Badge>Matches: {matches.length}</Badge>
+          </div>
+        </CardInset>
+
+        {canLoadStandings ? (
+          <CardInset className="border-white/10">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/82">
+                Standings
+              </p>
+              {isLoadingStandings ? <Badge>Loading</Badge> : null}
+            </div>
+            {standingsErrorMessage ? (
+              <p className="text-sm text-[#f2b36f]">{standingsErrorMessage}</p>
+            ) : standings?.columns?.length ? (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+                  <thead>
+                    <tr>
+                      {standings.columns.map((column) => (
+                        <th key={column} className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">
+                          {column.replace(/_/g, ' ')}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/6">
+                    {(standings.standings ?? []).map((row, index) => (
+                      <tr key={`${row.participant_id ?? index}`}>
+                        {standings.columns?.map((column) => {
+                          const value = row[column]
+                          const participant =
+                            column === 'participant' && typeof value === 'object' && value !== null
+                              ? (value as Record<string, unknown>).username ??
+                                (value as Record<string, unknown>).name ??
+                                `Player #${String((value as Record<string, unknown>).id ?? '?')}`
+                              : value
+
+                          return (
+                            <td key={`${column}-${index}`} className="whitespace-nowrap px-2 py-2 text-white/80">
+                              {participant === null || participant === undefined || participant === ''
+                                ? '-'
+                                : String(participant)}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-sm text-white/65">Standings will appear once matches are reported.</p>
+            )}
+          </CardInset>
+        ) : null}
+
+        <div className="space-y-3">
+          {orderedRounds.map((round) => {
+            const roundMatches = matchesGroupedByRound.get(round.id) ?? []
+            const bracketTypeLabel = formatLabelFromKey(round.bracket_type)
+            const bracketSideLabel = round.bracket ? formatLabelFromKey(round.bracket) : null
+
+            return (
+              <CardInset key={round.id} className="border-white/10">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                    Round {round.round_number}
+                  </p>
+                  <Badge>{bracketTypeLabel}</Badge>
+                  {bracketSideLabel ? <Badge>{bracketSideLabel}</Badge> : null}
+                  {round.group_number ? <Badge>Group {round.group_number}</Badge> : null}
+                </div>
+
+                {roundMatches.length === 0 ? (
+                  <p className="text-sm text-white/60">No matches assigned in this round yet.</p>
+                ) : (
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {roundMatches.map((match) => renderMatchNode(match))}
+                  </div>
+                )}
+              </CardInset>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  async function handleStartTournament() {
+    if (!idOrSlug || !authSession.token || !canStartTournament || isStartingTournament) {
+      return
+    }
+
+    setIsStartingTournament(true)
+    setStartErrorMessage(null)
+
+    try {
+      const response = await apiRequest<DataEnvelope<TournamentStartResponse>>(
+        `/tournaments/${idOrSlug}/start`,
+        {
+          method: 'POST',
+          token: authSession.token,
+        },
+      )
+
+      if (response.data?.tournament) {
+        setTournament(response.data.tournament)
+      }
+
+      if (response.data?.rounds) {
+        setRounds(response.data.rounds)
+      }
+
+      if (response.data?.matches) {
+        setMatches(response.data.matches)
+      }
+
+      setActiveTab('bracket')
+      setReloadKey((current) => current + 1)
+    } catch (error) {
+      setStartErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setIsStartingTournament(false)
+    }
+  }
+
+  async function handleRegisterTournament() {
+    if (!idOrSlug || !authSession.token || !canRegisterToTournament || isRegisteringTournament) {
+      return
+    }
+
+    setIsRegisteringTournament(true)
+    setRegisterErrorMessage(null)
+    setConfirmErrorMessage(null)
+
+    try {
+      const response = await apiRequest<DataEnvelope<TournamentJoinResponse>>(
+        `/tournaments/${idOrSlug}/players`,
+        {
+          method: 'POST',
+          token: authSession.token,
+          body: {},
+        },
+      )
+
+      const nextStatus = response.data?.status?.trim().toLowerCase()
+      const fallbackStatus = tournament?.registration?.require_check_in ? 'pending' : 'active'
+
+      setTournament((current) =>
+        current
+          ? {
+              ...current,
+              viewer_player: {
+                id: typeof response.data?.id === 'number' ? response.data.id : current.viewer_player?.id ?? null,
+                status: nextStatus || fallbackStatus,
+                checked_in_at: current.viewer_player?.checked_in_at ?? null,
+              },
+            }
+          : current,
+      )
+
+      setReloadKey((current) => current + 1)
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setIsRegisteringTournament(false)
+    }
+  }
+
+  async function handleConfirmPendingPlayer(player: TournamentPlayerResource) {
+    if (!idOrSlug || !authSession.token || !isOrganizerOwner || confirmingPlayerId === player.id) {
+      return
+    }
+
+    setConfirmingPlayerId(player.id)
+    setConfirmErrorMessage(null)
+
+    try {
+      const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+        `/tournaments/${idOrSlug}/players/${player.id}`,
+        {
+          method: 'PATCH',
+          token: authSession.token,
+          body: {
+            status: 'active',
+          },
+        },
+      )
+
+      const updatedPlayer = response.data
+      setPlayers((current) =>
+        current.map((entry) => (entry.id === player.id ? { ...entry, ...updatedPlayer } : entry)),
+      )
+    } catch (error) {
+      setConfirmErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setConfirmingPlayerId(null)
+    }
+  }
+
+  function renderStationsTab() {
+    if (stations.length === 0) {
+      return (
+        <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+          No stations configured for this tournament yet.
+        </CardInset>
+      )
+    }
+
+    const stationMatchCount = new Map<number, number>()
+    matches.forEach((match) => {
+      if (!match.station_id) {
+        return
+      }
+
+      stationMatchCount.set(match.station_id, (stationMatchCount.get(match.station_id) ?? 0) + 1)
+    })
+
+    return (
+      <div className="grid gap-3 md:grid-cols-2">
+        {stations.map((station) => {
+          const usage = stationMatchCount.get(station.id) ?? 0
+          return (
+            <CardInset key={station.id} className="border-white/10">
+              <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                {station.name || `Station #${station.id}`}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Badge tone={station.is_active ? 'accent' : 'warning'}>
+                  {station.is_active ? 'Active' : 'Inactive'}
+                </Badge>
+                <Badge>Matches: {usage}</Badge>
+              </div>
+            </CardInset>
+          )
+        })}
+      </div>
+    )
+  }
+
+  function renderPlayersTab() {
+    if (players.length === 0) {
+      return (
+        <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+          No players joined this tournament yet.
+        </CardInset>
+      )
+    }
+
+    return (
+      <CardInset className="border-white/10 p-0">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+            <thead>
+              <tr>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Player</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Status</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Seed</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">W-L-D</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Score</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Check-In</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/6">
+              {players.map((player) => (
+                <tr key={player.id}>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/82">
+                    {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {formatLabelFromKey(player.status)}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {player.seed ?? '-'}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {`${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {player.score ?? '-'}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {player.checked_in_at ? 'Checked In' : 'Not Checked In'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardInset>
+    )
+  }
+
+  function renderConfirmationsTab() {
+    const pendingPlayers = players.filter((player) => normalizeFormatKey(player.status) === 'pending')
+
+    if (pendingPlayers.length === 0) {
+      return (
+        <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+          No pending player confirmations.
+        </CardInset>
+      )
+    }
+
+    return (
+      <div className="space-y-2">
+        {pendingPlayers.map((player) => (
+          <CardInset key={player.id} className="border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                  {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
+                </p>
+                <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleConfirmPendingPlayer(player)}
+                disabled={confirmingPlayerId === player.id}
+                className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/65 bg-bleyd-accent/15 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {confirmingPlayerId === player.id ? 'Confirming...' : 'Accept'}
+              </button>
+            </div>
+          </CardInset>
+        ))}
+      </div>
+    )
+  }
 
   return (
     <MainLayout>
       <div className="mx-auto w-full max-w-[1600px] px-2 py-3 sm:px-3 sm:py-4">
         <SiteNavbar />
-        <main className="mx-auto mt-3 flex min-h-[70vh] max-w-3xl items-center justify-center px-4 py-10">
-          <section className="w-full rounded-2xl border border-bleyd-accent/35 bg-black/55 p-6 text-white shadow-[0_0_0_1px_rgba(100,198,194,0.08)]">
-            <h1 className="font-display text-2xl uppercase tracking-[0.16em]">
-              Tournament Detail
-            </h1>
-            <p className="mt-3 text-sm text-white/75">
-              Placeholder route for homepage `Open` action. Requested tournament:
-            </p>
-            <p className="mt-2 rounded-lg border border-bleyd-accent/20 bg-bleyd-accent/5 px-3 py-2 font-mono text-sm text-bleyd-accent">
-              {idOrSlug ?? 'unknown'}
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2">
+
+        <main className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-1">
               <Link
-                to={routePaths.dashboard}
-                className="inline-flex h-10 items-center rounded-lg border border-bleyd-accent/45 bg-bleyd-accent/10 px-4 text-sm text-bleyd-accent hover:bg-bleyd-accent/15"
+                to={routePaths.tournaments}
+                className="inline-flex items-center gap-1 text-xs text-white/70 transition hover:text-white"
               >
-                Back to Home
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                Back
               </Link>
-              <span className="inline-flex h-10 items-center rounded-lg border border-white/10 bg-white/5 px-4 text-xs uppercase tracking-[0.12em] text-white/70">
-                Detail Page In Progress
-              </span>
+              <h1 className="font-display text-xl uppercase tracking-[0.12em] text-white sm:text-2xl">
+                {tournament?.title || 'Tournament'}
+              </h1>
+              <div className="flex flex-wrap items-center gap-2 text-sm text-white/78">
+                <span className="inline-flex items-center gap-1">
+                  <UserRound className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
+                  Players: {playersCount}
+                </span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1">
+                  <Trophy className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
+                  Type: {typeLabel}
+                </span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1">
+                  <CalendarDays className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
+                  {formatDateTime(tournament?.starts_at)}
+                </span>
+              </div>
             </div>
-          </section>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="muted">{statusLabel}</Badge>
+              {isOrganizerOwner ? (
+                <button
+                  type="button"
+                  onClick={() => void handleStartTournament()}
+                  disabled={!canStartTournament || isStartingTournament}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-transparent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white/88 transition disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Play className="size-3.5" aria-hidden="true" />
+                  {isStartingTournament ? 'Starting...' : isTournamentOngoing ? 'Started' : 'Start'}
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {startErrorMessage ? <p className="text-xs text-[#f2b36f]">{startErrorMessage}</p> : null}
+          {registerErrorMessage ? <p className="text-xs text-[#f2b36f]">{registerErrorMessage}</p> : null}
+          {confirmErrorMessage ? <p className="text-xs text-[#f2b36f]">{confirmErrorMessage}</p> : null}
+
+          {isLoading ? (
+            <Card className="border-white/10 bg-black/30">
+              <CardContent className="py-10 text-center text-sm text-white/65">
+                Loading tournament details...
+              </CardContent>
+            </Card>
+          ) : errorMessage ? (
+            <Card className="border-[#f2b36f]/40 bg-black/30">
+              <CardContent className="py-10 text-center text-sm text-[#f2b36f]">
+                {errorMessage}
+              </CardContent>
+            </Card>
+          ) : !canViewTournamentData ? (
+            <Card className="border-white/10 bg-black/30">
+              <CardContent className="space-y-4 py-10 text-center">
+                <p className="text-sm text-white/75">
+                  {isWaitingForConfirmation
+                    ? 'Your registration is pending organizer confirmation.'
+                    : 'Register first to view this tournament bracket, stations, and player list.'}
+                </p>
+                {canRegisterToTournament ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleRegisterTournament()}
+                    disabled={isRegisteringTournament}
+                    className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isRegisteringTournament ? 'Registering...' : 'Register'}
+                  </button>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : (
+            <section className="grid gap-3 lg:grid-cols-[180px_1fr]">
+              <Card className="border-white/10 bg-black/30">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-xs">View</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-1">
+                  {tabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={cn(
+                        'flex h-9 w-full items-center rounded-sm border px-3 text-left text-sm transition',
+                        activeTab === tab.id
+                          ? 'border-bleyd-accent/45 bg-bleyd-accent/20 text-white'
+                          : 'border-white/10 bg-black/25 text-white/78 hover:border-white/20 hover:text-white',
+                      )}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </CardContent>
+              </Card>
+
+              <Card className="border-white/10 bg-black/30">
+                <CardHeader className="pb-2">
+                  <CardTitle>{tabs.find((tab) => tab.id === activeTab)?.label || 'Bracket'}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {activeTab === 'bracket' ? renderBracketTab() : null}
+                  {activeTab === 'stations' ? renderStationsTab() : null}
+                  {activeTab === 'players' ? renderPlayersTab() : null}
+                  {activeTab === 'confirmations' ? renderConfirmationsTab() : null}
+                </CardContent>
+              </Card>
+            </section>
+          )}
+
+          {selectedMatch ? (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-3 py-4"
+              role="dialog"
+              aria-modal="true"
+            >
+              <div className="w-full max-w-2xl rounded-md border border-white/12 bg-[#353537] p-4 shadow-[0_20px_60px_rgba(0,0,0,0.45)]">
+                <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMatchModalTab('details')}
+                      className={cn(
+                        'border-b-2 px-1 py-1 text-sm font-semibold transition',
+                        matchModalTab === 'details'
+                          ? 'border-[#f47d31] text-white'
+                          : 'border-transparent text-white/65 hover:text-white/85',
+                      )}
+                    >
+                      Match details
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMatchModalTab('report')}
+                      className={cn(
+                        'border-b-2 px-1 py-1 text-sm font-semibold transition',
+                        matchModalTab === 'report'
+                          ? 'border-[#f47d31] text-white'
+                          : 'border-transparent text-white/65 hover:text-white/85',
+                      )}
+                    >
+                      Report scores
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeMatchReportModal}
+                    disabled={reportingMatchId !== null}
+                    className="inline-flex size-7 items-center justify-center rounded-sm border border-white/15 text-white/72 transition hover:border-white/35 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    aria-label="Close match report modal"
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {matchModalTab === 'details' ? (
+                  <div className="space-y-3">
+                    <CardInset className="border-white/10 bg-black/20">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/70">
+                          Match {selectedMatch.match_number ?? selectedMatch.id}
+                        </p>
+                        <Badge>{formatLabelFromKey(selectedMatch.status)}</Badge>
+                      </div>
+                      <div className="mt-2 space-y-1 text-sm text-white/82">
+                        <p>{resolveMatchParticipantName(selectedMatch, 1)}</p>
+                        <p>{resolveMatchParticipantName(selectedMatch, 2)}</p>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2 text-xs text-white/60">
+                        {selectedMatch.station?.name ? <span>Station: {selectedMatch.station.name}</span> : null}
+                        {selectedMatch.round?.round_number ? <span>Round: {selectedMatch.round.round_number}</span> : null}
+                        {selectedMatch.round?.bracket ? (
+                          <span>Bracket: {formatLabelFromKey(selectedMatch.round.bracket)}</span>
+                        ) : null}
+                      </div>
+                    </CardInset>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <CardInset className="border-white/10 bg-black/20">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/74">
+                        Enter scores
+                      </p>
+                      <div className="grid gap-2 md:grid-cols-[1fr_100px]">
+                        <label className="text-sm text-white/82">{resolveMatchParticipantName(selectedMatch, 1)}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={participant1ScoreInput}
+                          onChange={(event) => setParticipant1ScoreInput(event.target.value)}
+                          className="h-9 rounded-sm border border-white/12 bg-black/35 px-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                        />
+                        <label className="text-sm text-white/82">{resolveMatchParticipantName(selectedMatch, 2)}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={participant2ScoreInput}
+                          onChange={(event) => setParticipant2ScoreInput(event.target.value)}
+                          className="h-9 rounded-sm border border-white/12 bg-black/35 px-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                        />
+                      </div>
+                    </CardInset>
+
+                    <CardInset className="border-white/10 bg-black/20">
+                      <p className="mb-2 text-center text-2xl font-semibold italic text-white">Verify the winner</p>
+                      <div className="mx-auto flex max-w-[240px] overflow-hidden rounded-full border border-white/15 bg-black/25">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReportResult('p1')
+                            setReportWinnerId(selectedMatch.participant1_id ?? null)
+                          }}
+                          className={cn(
+                            'h-9 flex-1 text-xs font-semibold uppercase tracking-[0.12em] transition',
+                            reportWinnerId === (selectedMatch.participant1_id ?? null)
+                              ? 'bg-white/18 text-white'
+                              : 'text-white/70 hover:bg-white/10',
+                          )}
+                        >
+                          {resolveMatchParticipantName(selectedMatch, 1)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReportResult('p2')
+                            setReportWinnerId(selectedMatch.participant2_id ?? null)
+                          }}
+                          className={cn(
+                            'h-9 flex-1 text-xs font-semibold uppercase tracking-[0.12em] transition',
+                            reportWinnerId === (selectedMatch.participant2_id ?? null)
+                              ? 'bg-white/18 text-white'
+                              : 'text-white/70 hover:bg-white/10',
+                          )}
+                        >
+                          {resolveMatchParticipantName(selectedMatch, 2)}
+                        </button>
+                      </div>
+                    </CardInset>
+
+                    <p className="text-center text-xs text-white/60">
+                      Draw is disabled for elimination match reporting.
+                    </p>
+                    {reportErrorMessage ? (
+                      <p className="text-center text-sm text-[#f2b36f]">{reportErrorMessage}</p>
+                    ) : null}
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => void handleReportMatchResult()}
+                        disabled={reportingMatchId !== null}
+                        className="inline-flex h-10 min-w-44 items-center justify-center rounded-full border border-[#f47d31]/70 bg-[#f47d31] px-5 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-[#ff8a42] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f47d31]/60 disabled:cursor-not-allowed disabled:opacity-65"
+                      >
+                        {reportingMatchId !== null ? 'Submitting...' : 'Submit Scores'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : null}
         </main>
       </div>
     </MainLayout>

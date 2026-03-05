@@ -24,8 +24,6 @@ type StartDuelModalProps = {
   onOpponentInviteCodeChange: (value: string) => void
   onSubmitInviteCode: () => void
   isSubmittingInviteCode: boolean
-  isRefreshingDuelStatus: boolean
-  onRefreshDuelStatus: () => void
   submitMessage: string | null
   submitMessageTone: 'accent' | 'warning' | 'muted'
   isProgressMode: boolean
@@ -51,8 +49,6 @@ export function StartDuelModal({
   onOpponentInviteCodeChange,
   onSubmitInviteCode,
   isSubmittingInviteCode,
-  isRefreshingDuelStatus,
-  onRefreshDuelStatus,
   submitMessage,
   submitMessageTone,
   isProgressMode,
@@ -303,25 +299,14 @@ export function StartDuelModal({
                   className="h-11 rounded-none border-bleyd-accent/45 bg-white/95 text-center text-[20px] font-semibold tracking-[0.12em] text-black uppercase placeholder:text-black/40 focus-visible:ring-bleyd-accent/50"
                 />
                 <div className="flex justify-center">
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="muted"
-                      onClick={onRefreshDuelStatus}
-                      disabled={isRefreshingDuelStatus || isInviteLoading}
-                      className="h-8 rounded-sm px-3 text-[10px] uppercase tracking-[0.14em]"
-                    >
-                      {isRefreshingDuelStatus ? 'Checking...' : 'Check Status'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={onSubmitInviteCode}
-                      disabled={isSubmittingInviteCode || isInviteLoading}
-                      className="h-8 rounded-sm px-4 text-[10px] uppercase tracking-[0.14em]"
-                    >
-                      {isSubmittingInviteCode ? 'Inviting...' : 'Invite'}
-                    </Button>
-                  </div>
+                  <Button
+                    size="sm"
+                    onClick={onSubmitInviteCode}
+                    disabled={isSubmittingInviteCode || isInviteLoading}
+                    className="h-8 rounded-sm px-4 text-[10px] uppercase tracking-[0.14em]"
+                  >
+                    {isSubmittingInviteCode ? 'Inviting...' : 'Invite'}
+                  </Button>
                 </div>
               </section>
             </div>

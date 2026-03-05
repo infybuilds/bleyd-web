@@ -56,6 +56,25 @@ export type IncidentReportItem = {
   updated_at: string | null
 }
 
+export type OrganizerGrantItem = {
+  id: number
+  user_id: number
+  source_request_id: number | null
+  status: 'active' | 'inactive' | 'revoked'
+  valid_until: string | null
+  last_renewed_at: string | null
+  created_at: string | null
+  updated_at: string | null
+  is_active_now: boolean
+  user?: {
+    id: number
+    name?: string | null
+    username?: string | null
+    email?: string | null
+    profile_image_url?: string | null
+  } | null
+}
+
 type DataEnvelope<T> = {
   data: T
 }
@@ -66,6 +85,10 @@ type OrganizerRequestCollectionResponse = {
 
 type IncidentReportCollectionResponse = {
   data: IncidentReportItem[]
+}
+
+type OrganizerGrantCollectionResponse = {
+  data: OrganizerGrantItem[]
 }
 
 function resolveApiErrorMessage(error: unknown, fallback: string) {
@@ -141,6 +164,24 @@ export async function fetchBattleIncidentReports() {
     return response.data.data ?? []
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load incident reports.'))
+  }
+}
+
+export async function fetchOrganizerGrantAccounts() {
+  try {
+    const response = await apiAxios.get<OrganizerGrantCollectionResponse>(
+      '/admin/organizer-grants',
+      {
+        params: {
+          active_only: 1,
+          per_page: 100,
+        },
+      },
+    )
+
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load organizer grants.'))
   }
 }
 

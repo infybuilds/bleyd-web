@@ -13,10 +13,11 @@ import { TournamentSection } from './TournamentSection'
 import { SiteFooter } from '../../../components/layouts/SiteFooter'
 import { newsItems } from '../data/mockHomepageData'
 import { useHomepageModules } from '../hooks/useHomepageModules'
-import { fetchAuthProfile, logoutUser } from '../../auth/services/authService'
+import { logoutUser } from '../../auth/services/authService'
 import { routePaths } from '../../../routes/route-paths'
 import { useAppDispatch, useAppSelector } from '../../../store/hooks'
-import { signOut, syncProfileSuccess } from '../../../store/slices/authSlice'
+import { signOut } from '../../../store/slices/authSlice'
+import { isGuestRole } from '../policies/homeRolePolicy'
 
 export function HomepageShell() {
   const dispatch = useAppDispatch()
@@ -24,8 +25,13 @@ export function HomepageShell() {
   const authSession = useAppSelector((state) => state.auth)
   const topBladersSectionRef = useRef<HTMLDivElement | null>(null)
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
-  const [actorUserId, setActorUserId] = useState<number | null>(null)
+  const isHomepageTopBladersApiEnabled =
+    String(import.meta.env.VITE_ENABLE_HOMEPAGE_TOP_BLADERS_API ?? 'false').toLowerCase() === 'true'
   const [shouldLoadTopBladers, setShouldLoadTopBladers] = useState(() => {
+    if (!isHomepageTopBladersApiEnabled) {
+      return false
+    }
+
     if (typeof window === 'undefined') {
       return true
     }
@@ -43,6 +49,7 @@ export function HomepageShell() {
 
   const role = authSession.isAuthenticated ? authSession.role : envRole
   const authToken = authSession.isAuthenticated ? authSession.token : envAuthToken
+  const actorUserId = authSession.isAuthenticated ? authSession.userId : null
 
   const {
     viewer,
@@ -86,12 +93,10 @@ export function HomepageShell() {
     duelOutcomeReportMessage,
     duelOutcomeReportMessageTone,
     isDuelOutcomeReportLoading,
-    isDuelSnapshotLoading,
     duelFeedbackMessage,
     duelFeedbackTone,
     getStartDuelDisabledReason,
     handleStartDuel,
-    refreshCurrentDuelSnapshot,
     handleStartDuelModalOpenChange,
     handleIncomingDuelPopupOpenChange,
     handleOpponentInviteCodeChange,
@@ -112,7 +117,7 @@ export function HomepageShell() {
     retryTopBladers,
   } = useHomepageModules({
     role,
-    authToken: role === 'guest' ? null : authToken,
+    authToken: isGuestRole(role) ? null : authToken,
     preferredRankingBoardId: import.meta.env.VITE_HOMEPAGE_RANKING_BOARD_ID,
     shouldLoadTopBladers,
     actorDisplayName: authSession.displayName,
@@ -120,7 +125,7 @@ export function HomepageShell() {
   })
 
   useEffect(() => {
-    if (shouldLoadTopBladers) {
+    if (!isHomepageTopBladersApiEnabled || shouldLoadTopBladers) {
       return
     }
 
@@ -142,33 +147,7 @@ export function HomepageShell() {
     observer.observe(node)
 
     return () => observer.disconnect()
-  }, [shouldLoadTopBladers])
-
-  useEffect(() => {
-    if (!authSession.isAuthenticated || !authSession.token) {
-      setActorUserId(null)
-      return
-    }
-
-    let ignore = false
-
-    void fetchAuthProfile()
-      .then((result) => {
-        if (ignore) {
-          return
-        }
-
-        setActorUserId(result.user.id)
-        dispatch(syncProfileSuccess({ user: result.user }))
-      })
-      .catch(() => {
-        // 401 is handled centrally by axios interceptors; non-401 failures should not block dashboard render.
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [authSession.isAuthenticated, authSession.token, dispatch])
+  }, [isHomepageTopBladersApiEnabled, shouldLoadTopBladers])
 
   async function onStartDuel() {
     await handleStartDuel()
@@ -226,8 +205,6 @@ export function HomepageShell() {
           onOpponentInviteCodeChange={handleOpponentInviteCodeChange}
           onSubmitInviteCode={handleSubmitOpponentInviteCode}
           isSubmittingInviteCode={isInviteSubmitLoading}
-          isRefreshingDuelStatus={isDuelSnapshotLoading}
-          onRefreshDuelStatus={() => void refreshCurrentDuelSnapshot()}
           submitMessage={inviteSubmitMessage}
           submitMessageTone={inviteSubmitMessageTone}
           isProgressMode={isStartDuelProgressMode}

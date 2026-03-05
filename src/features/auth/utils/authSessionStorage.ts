@@ -1,11 +1,19 @@
+import {
+  deriveAuthCapabilitiesFromRole,
+  normalizeAuthCapabilities,
+  type AuthCapabilities,
+} from '../types/authCapabilities'
+
 export const AUTH_STORAGE_KEY = 'bleyd.auth-session.v1'
 
 export type PersistedAuthSession = {
   version: 1
   role: 'player' | 'organizer' | 'admin' | 'moderator'
+  userId: number | null
   displayName: string
   points: number | null
   token: string | null
+  capabilities: AuthCapabilities
 }
 
 export type AuthPersistenceMode = 'session' | 'local'
@@ -67,12 +75,19 @@ export function readStoredAuthSession():
         session: {
           version: 1,
           role: parsed.role,
+          userId: typeof parsed.userId === 'number' && parsed.userId > 0 ? parsed.userId : null,
           displayName:
             typeof parsed.displayName === 'string' && parsed.displayName.trim()
               ? parsed.displayName.trim()
               : 'Bleyd User',
           points: typeof parsed.points === 'number' ? parsed.points : null,
           token: typeof parsed.token === 'string' && parsed.token.trim() ? parsed.token.trim() : null,
+          capabilities: normalizeAuthCapabilities(
+            typeof parsed.capabilities === 'object' && parsed.capabilities !== null
+              ? (parsed.capabilities as Partial<AuthCapabilities>)
+              : deriveAuthCapabilitiesFromRole(parsed.role),
+            parsed.role,
+          ),
         },
       }
     } catch {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, Check, Shield, UserCog, Users, X } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Check, Shield, UserCog, Users, X } from 'lucide-react'
 
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
@@ -9,11 +9,13 @@ import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../componen
 import {
   fetchBattleIncidentReports,
   fetchAdminOverview,
+  fetchOrganizerGrantAccounts,
   fetchPendingOrganizerRequests,
   resolveIncidentReport,
   reviewOrganizerRequest,
   type AdminOverview,
   type IncidentReportItem,
+  type OrganizerGrantItem,
   type OrganizerRequestItem,
 } from '../features/admin/services/adminService'
 import { cn } from '../utils/cn'
@@ -44,12 +46,35 @@ function formatDateTime(value?: string | null) {
   }).format(parsed)
 }
 
+function formatDateOnly(value?: string | null) {
+  if (!value) {
+    return 'N/A'
+  }
+
+  const normalized = value.slice(0, 10)
+  const parsed = new Date(`${normalized}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) {
+    return value
+  }
+
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parsed)
+}
+
 export function AdminPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeSection = searchParams.get('section') === 'reports' ? 'reports' : 'requests'
+  const requestedSection = searchParams.get('section')
+  const activeSection =
+    requestedSection === 'reports' || requestedSection === 'organizers'
+      ? requestedSection
+      : 'requests'
   const [overview, setOverview] = useState<AdminOverview>(defaultOverview)
   const [requests, setRequests] = useState<OrganizerRequestItem[]>([])
   const [reports, setReports] = useState<IncidentReportItem[]>([])
+  const [organizerGrants, setOrganizerGrants] = useState<OrganizerGrantItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [actioningRequestId, setActioningRequestId] = useState<number | null>(null)
@@ -61,15 +86,17 @@ export function AdminPage() {
     setErrorMessage(null)
 
     try {
-      const [overviewData, requestData, reportData] = await Promise.all([
+      const [overviewData, requestData, reportData, organizerGrantData] = await Promise.all([
         fetchAdminOverview(),
         fetchPendingOrganizerRequests(),
         fetchBattleIncidentReports(),
+        fetchOrganizerGrantAccounts(),
       ])
 
       setOverview(overviewData)
       setRequests(requestData)
       setReports(reportData)
+      setOrganizerGrants(organizerGrantData)
     } catch (error) {
       if (error instanceof Error) {
         setErrorMessage(error.message)
@@ -163,7 +190,7 @@ export function AdminPage() {
     }
   }
 
-  function selectSection(section: 'requests' | 'reports') {
+  function selectSection(section: 'requests' | 'reports' | 'organizers') {
     const nextParams = new URLSearchParams(searchParams)
     nextParams.set('section', section)
     setSearchParams(nextParams, { replace: true })
@@ -266,6 +293,18 @@ export function AdminPage() {
                         >
                           Reports
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => selectSection('organizers')}
+                          className={cn(
+                            'inline-flex h-9 w-full items-center justify-start rounded-sm border px-3 text-xs font-semibold uppercase tracking-[0.12em] transition',
+                            activeSection === 'organizers'
+                              ? 'border-bleyd-accent/40 bg-bleyd-accent/12 text-bleyd-accent'
+                              : 'border-transparent bg-black/20 text-white/75 hover:border-white/12 hover:bg-white/7',
+                          )}
+                        >
+                          Organizers
+                        </button>
                       </div>
                     </CardInset>
                   </div>
@@ -351,7 +390,7 @@ export function AdminPage() {
                           </div>
                         )}
                       </CardInset>
-                    ) : (
+                    ) : activeSection === 'reports' ? (
                       <CardInset className="border-white/10 bg-black/25 p-0">
                         <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">
                           <div className="flex items-center gap-2">
@@ -440,9 +479,70 @@ export function AdminPage() {
                           </div>
                         )}
                       </CardInset>
+                    ) : (
+                      <CardInset className="border-white/10 bg-black/25 p-0">
+                        <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">
+                          <div className="flex items-center gap-2">
+                            <CalendarClock className="size-4 text-bleyd-accent" aria-hidden="true" />
+                            <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-white">
+                              Organizer Accounts
+                            </h3>
+                          </div>
+                        </div>
+
+                        {isLoading ? (
+                          <div className="px-4 py-5 text-sm text-white/72">Loading organizer accounts...</div>
+                        ) : errorMessage ? (
+                          <div className="px-4 py-5 text-sm text-[#f2b36f]">{errorMessage}</div>
+                        ) : organizerGrants.length === 0 ? (
+                          <div className="px-4 py-5 text-sm text-white/66">No active organizer grants.</div>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="min-w-full divide-y divide-white/8">
+                              <thead>
+                                <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
+                                  <th className="px-3 py-2.5 sm:px-4">Organizer</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Email</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Status</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Valid Until</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Last Renewed</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-white/6">
+                                {organizerGrants.map((grant) => (
+                                  <tr key={grant.id}>
+                                    <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
+                                      {grant.user?.username || grant.user?.name || `User #${grant.user_id}`}
+                                    </td>
+                                    <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
+                                      {grant.user?.email || 'N/A'}
+                                    </td>
+                                    <td className="px-3 py-3 text-sm sm:px-4">
+                                      <span className={cn(
+                                        'inline-flex rounded-sm border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em]',
+                                        grant.is_active_now
+                                          ? 'border-bleyd-accent/50 bg-bleyd-accent/12 text-bleyd-accent'
+                                          : 'border-white/20 bg-white/8 text-white/70',
+                                      )}>
+                                        {grant.is_active_now ? 'Active' : grant.status}
+                                      </span>
+                                    </td>
+                                    <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
+                                      {formatDateOnly(grant.valid_until)}
+                                    </td>
+                                    <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
+                                      {formatDateTime(grant.last_renewed_at)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </CardInset>
                     )}
                     <p className="mt-2 text-xs text-white/55">
-                      Need full report details? Use the incident API or add detail route later.
+                      Need deeper audit data? Use the related admin API endpoints.
                     </p>
                   </div>
                 </div>

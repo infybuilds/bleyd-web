@@ -1,6 +1,8 @@
 import axios, { type AxiosError } from 'axios'
 
 import { apiAxios } from '../../../services/http/axiosClient'
+import { resolveApiAssetUrl } from '../../../utils/asset-url'
+import type { AuthCapabilities } from '../types/authCapabilities'
 
 type LocationEnvelope<T> = {
   data: T[]
@@ -55,7 +57,11 @@ export type AuthUser = {
   username: string
   first_name?: string | null
   last_name?: string | null
+  gender?: 'male' | 'female' | 'do_not_specify' | null
+  profile_image_path?: string | null
+  profile_image_url?: string | null
   roles?: string[]
+  capabilities?: Partial<AuthCapabilities>
   email_verified_at?: string | null
   address?: {
     region_id?: number | null
@@ -83,6 +89,23 @@ export type AuthProfileResponse = {
   user: AuthUser
 }
 
+export type UpdateProfilePayload = {
+  first_name?: string
+  last_name?: string
+  username?: string
+  gender?: 'male' | 'female' | 'do_not_specify'
+  region_id?: number
+  province_id?: number
+  city_id?: number
+  profile_image?: File | null
+  remove_profile_image?: boolean
+}
+
+export type UpdateProfileResponse = {
+  message: string
+  user: AuthUser
+}
+
 export type ResendVerificationResponse = {
   message: string
 }
@@ -100,6 +123,11 @@ let authProfileInFlight: Promise<AuthProfileResponse> | null = null
 let authProfileCached:
   | { fetchedAt: number; value: AuthProfileResponse }
   | null = null
+
+export function invalidateAuthProfileCache() {
+  authProfileCached = null
+  authProfileInFlight = null
+}
 
 export class AuthApiError extends Error {
   status: number
@@ -182,6 +210,13 @@ function toAuthApiError(
   return new Error(fallbackMessage)
 }
 
+function normalizeAuthUser(user: AuthUser): AuthUser {
+  return {
+    ...user,
+    profile_image_url: resolveApiAssetUrl(user.profile_image_url ?? null),
+  }
+}
+
 export async function fetchRegions(signal?: AbortSignal) {
   try {
     const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
@@ -262,11 +297,15 @@ export async function fetchAuthProfile() {
   authProfileInFlight = (async () => {
     try {
       const response = await apiAxios.get<AuthProfileResponse>('/auth/profile')
+      const normalizedResponse: AuthProfileResponse = {
+        user: normalizeAuthUser(response.data.user),
+      }
+
       authProfileCached = {
         fetchedAt: Date.now(),
-        value: response.data,
+        value: normalizedResponse,
       }
-      return response.data
+      return normalizedResponse
     } catch (error) {
       throw toAuthApiError(error, 'Unable to load your profile.')
     } finally {
@@ -275,6 +314,52 @@ export async function fetchAuthProfile() {
   })()
 
   return authProfileInFlight
+}
+
+function appendIfPresent(formData: FormData, key: string, value: string | number | boolean | null | undefined) {
+  if (value === undefined || value === null) {
+    return
+  }
+
+  formData.append(key, String(value))
+}
+
+export async function updateAuthProfile(payload: UpdateProfilePayload) {
+  const formData = new FormData()
+
+  appendIfPresent(formData, 'first_name', payload.first_name)
+  appendIfPresent(formData, 'last_name', payload.last_name)
+  appendIfPresent(formData, 'username', payload.username)
+  appendIfPresent(formData, 'gender', payload.gender)
+  appendIfPresent(formData, 'region_id', payload.region_id)
+  appendIfPresent(formData, 'province_id', payload.province_id)
+  appendIfPresent(formData, 'city_id', payload.city_id)
+
+  if (payload.profile_image instanceof File) {
+    formData.append('profile_image', payload.profile_image)
+  }
+
+  if (payload.remove_profile_image === true) {
+    formData.append('remove_profile_image', '1')
+  }
+
+  try {
+    const response = await apiAxios.patch<UpdateProfileResponse>('/auth/profile', formData)
+    const normalizedUser = normalizeAuthUser(response.data.user)
+    const nextProfile = { user: normalizedUser }
+
+    authProfileCached = {
+      fetchedAt: Date.now(),
+      value: nextProfile,
+    }
+
+    return {
+      ...response.data,
+      user: normalizedUser,
+    }
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to update your profile.')
+  }
 }
 
 export async function logoutUser() {

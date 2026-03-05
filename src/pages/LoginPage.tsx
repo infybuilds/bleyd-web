@@ -218,9 +218,7 @@ export function LoginPage() {
         }),
       )
 
-      const isAdmin = (result.user.roles ?? [])
-        .map((role) => String(role).toLowerCase())
-        .includes('admin')
+      const isAdmin = result.user.capabilities?.can_access_admin_panel === true
 
       if (isAdmin) {
         navigate(routePaths.admin, { replace: true })

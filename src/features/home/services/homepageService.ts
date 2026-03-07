@@ -1,4 +1,5 @@
 import { apiRequest, getApiBaseUrl } from '../../../services/http/client'
+import { resolveApiAssetUrl } from '../../../utils/asset-url'
 import type {
   HomeNotificationItem,
   TopBlader,
@@ -14,6 +15,9 @@ type TournamentResource = {
   slug?: string | null
   title?: string | null
   starts_at?: string | null
+  banner_url?: string | null
+  format?: { name?: string | null } | null
+  type?: { name?: string | null } | null
   organizer?: { username?: string | null; name?: string | null } | null
   organizer_user?: { username?: string | null; name?: string | null } | null
   city?: string | null
@@ -171,6 +175,34 @@ function formatDateLabel(value?: string | null) {
   }).format(date)
 }
 
+function formatTimeLabel(value?: string | null) {
+  if (!value) {
+    return 'TBA'
+  }
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return 'TBA'
+  }
+
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
+function formatTournamentLabel(value?: string | null) {
+  const trimmed = value?.trim()
+  if (!trimmed) {
+    return 'TBA'
+  }
+
+  return trimmed
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
 function formatTimeAgo(value?: string | null) {
   if (!value) {
     return 'Recently'
@@ -210,6 +242,9 @@ function toTournamentListItem(resource: TournamentResource): TournamentListItem 
     title: resource.title ?? 'Untitled Tournament',
     city,
     dateLabel: formatDateLabel(resource.starts_at),
+    timeLabel: formatTimeLabel(resource.starts_at),
+    formatLabel: formatTournamentLabel(resource.format?.name ?? resource.type?.name),
+    bannerUrl: resolveApiAssetUrl(resource.banner_url ?? null),
     organizer:
       organizer?.username ??
       organizer?.name ??

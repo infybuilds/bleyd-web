@@ -11,6 +11,9 @@ export type TournamentListItem = {
   title: string
   city: string
   dateLabel: string
+  timeLabel?: string
+  formatLabel?: string
+  bannerUrl?: string | null
   organizer: string
 }
 

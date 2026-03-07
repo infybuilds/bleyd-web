@@ -11,7 +11,7 @@ import { apiRequest } from '../services/http/client'
 import { useAppSelector } from '../store/hooks'
 import { cn } from '../utils/cn'
 
-type DetailTab = 'bracket' | 'stations' | 'players' | 'confirmations'
+type DetailTab = 'bracket' | 'standings' | 'stations' | 'players' | 'confirmations'
 
 type DataEnvelope<T> = {
   data: T
@@ -44,6 +44,9 @@ type TournamentResource = {
     status?: string | null
     checked_in_at?: string | null
   } | null
+  viewer_can_open?: boolean | null
+  viewer_requires_check_in?: boolean | null
+  viewer_waiting_for_admin_check_in?: boolean | null
 }
 
 type TournamentRoundResource = {
@@ -150,6 +153,12 @@ type TournamentJoinResponse = {
   status?: string | null
 }
 
+type TournamentPlayerCheckInResponse = {
+  id: number
+  status?: string | null
+  checked_in_at?: string | null
+}
+
 function formatDateTime(value?: string | null) {
   if (!value) {
     return 'TBA'
@@ -164,6 +173,22 @@ function formatDateTime(value?: string | null) {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
+function formatTimeOnly(value?: string | Date | null) {
+  if (!value) {
+    return 'TBA'
+  }
+
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return String(value)
+  }
+
+  return new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: '2-digit',
   }).format(date)
@@ -241,6 +266,27 @@ function parseScore(value: string) {
   return parsed
 }
 
+function canViewerOpenTournamentData(options: {
+  isOrganizerOwner: boolean
+  viewerStatus: string
+  requireCheckIn: boolean
+  checkedInAt?: string | null
+}) {
+  if (options.isOrganizerOwner) {
+    return true
+  }
+
+  if (options.viewerStatus !== 'active') {
+    return false
+  }
+
+  if (!options.requireCheckIn) {
+    return true
+  }
+
+  return Boolean(options.checkedInAt)
+}
+
 export function TournamentDetailPage() {
   const { idOrSlug } = useParams<{ idOrSlug: string }>()
   const authSession = useAppSelector((state) => state.auth)
@@ -249,6 +295,7 @@ export function TournamentDetailPage() {
   const [isLoadingStandings, setIsLoadingStandings] = useState(false)
   const [isStartingTournament, setIsStartingTournament] = useState(false)
   const [isRegisteringTournament, setIsRegisteringTournament] = useState(false)
+  const [isCheckingInTournament, setIsCheckingInTournament] = useState(false)
   const [confirmingPlayerId, setConfirmingPlayerId] = useState<number | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -263,7 +310,7 @@ export function TournamentDetailPage() {
   const [players, setPlayers] = useState<TournamentPlayerResource[]>([])
   const [standings, setStandings] = useState<TournamentStandingsResponse | null>(null)
   const [selectedMatchId, setSelectedMatchId] = useState<number | null>(null)
-  const [matchModalTab, setMatchModalTab] = useState<MatchModalTab>('details')
+  const [matchModalTab, setMatchModalTab] = useState<MatchModalTab>('report')
   const [reportResult, setReportResult] = useState<Extract<MatchReportResult, 'p1' | 'p2'>>('p1')
   const [reportWinnerId, setReportWinnerId] = useState<number | null>(null)
   const [participant1ScoreInput, setParticipant1ScoreInput] = useState('')
@@ -308,7 +355,17 @@ export function TournamentDetailPage() {
             authSession.userId === organizerId,
         )
         const viewerStatus = normalizeFormatKey(nextTournament?.viewer_player?.status)
-        const canViewTournamentData = isOrganizerOwner || viewerStatus === 'active'
+        const requireCheckIn = nextTournament?.registration?.require_check_in === true
+        const checkedInAt = nextTournament?.viewer_player?.checked_in_at ?? null
+        const canViewTournamentData =
+          typeof nextTournament?.viewer_can_open === 'boolean'
+            ? nextTournament.viewer_can_open
+            : canViewerOpenTournamentData({
+                isOrganizerOwner,
+                viewerStatus,
+                requireCheckIn,
+                checkedInAt,
+              })
 
         if (!canViewTournamentData) {
           setRounds([])
@@ -395,14 +452,78 @@ export function TournamentDetailPage() {
 
   const canLoadStandings = formatKey === 'swiss' || formatKey === 'round_robin'
   const viewerPlayerStatusKey = normalizeFormatKey(tournament?.viewer_player?.status)
+  const viewerPlayerCheckedInAt = tournament?.viewer_player?.checked_in_at ?? null
+  const requiresCheckIn = tournament?.registration?.require_check_in === true
+  const checkInDurationMinutes = tournament?.registration?.check_in_duration ?? null
+  const checkInAdminOnly = tournament?.registration?.check_in_admin_only === true
+  const tournamentStartsAtDate = useMemo(() => {
+    if (!tournament?.starts_at) {
+      return null
+    }
+
+    const parsed = new Date(tournament.starts_at)
+    if (Number.isNaN(parsed.getTime())) {
+      return null
+    }
+
+    return parsed
+  }, [tournament?.starts_at])
+  const checkInOpensAtDate = useMemo(() => {
+    if (!requiresCheckIn || !tournamentStartsAtDate || !checkInDurationMinutes || checkInDurationMinutes < 1) {
+      return null
+    }
+
+    return new Date(tournamentStartsAtDate.getTime() - checkInDurationMinutes * 60 * 1000)
+  }, [checkInDurationMinutes, requiresCheckIn, tournamentStartsAtDate])
+  const hasCheckInWindowOpened = checkInOpensAtDate ? new Date() >= checkInOpensAtDate : true
+  const hasTournamentStarted = tournamentStartsAtDate ? new Date() >= tournamentStartsAtDate : false
+  const checkInOpensAtLabel = checkInOpensAtDate ? formatTimeOnly(checkInOpensAtDate) : null
+  const viewerCanOpenFromApi =
+    typeof tournament?.viewer_can_open === 'boolean' ? tournament.viewer_can_open : null
+  const viewerRequiresCheckInFromApi =
+    typeof tournament?.viewer_requires_check_in === 'boolean'
+      ? tournament.viewer_requires_check_in
+      : null
+  const viewerWaitingForAdminCheckInFromApi =
+    typeof tournament?.viewer_waiting_for_admin_check_in === 'boolean'
+      ? tournament.viewer_waiting_for_admin_check_in
+      : null
   const isOrganizerOwner = Boolean(
     authSession.isAuthenticated &&
       authSession.userId &&
       tournament?.organizer_user_id &&
       authSession.userId === tournament.organizer_user_id,
   )
-  const canViewTournamentData = Boolean(isOrganizerOwner || viewerPlayerStatusKey === 'active')
-  const isWaitingForConfirmation = !isOrganizerOwner && viewerPlayerStatusKey === 'pending'
+  const canViewTournamentData =
+    viewerCanOpenFromApi ??
+    canViewerOpenTournamentData({
+      isOrganizerOwner,
+      viewerStatus: viewerPlayerStatusKey,
+      requireCheckIn: requiresCheckIn,
+      checkedInAt: viewerPlayerCheckedInAt,
+    })
+  const inferredWaitingForConfirmation =
+    !isOrganizerOwner &&
+    checkInAdminOnly &&
+    (viewerPlayerStatusKey === 'pending' ||
+      (viewerPlayerStatusKey === 'active' && requiresCheckIn && !viewerPlayerCheckedInAt))
+  const isWaitingForConfirmation =
+    viewerWaitingForAdminCheckInFromApi ?? inferredWaitingForConfirmation
+  const inferredRequiresCheckIn =
+    !isOrganizerOwner &&
+    requiresCheckIn &&
+    !viewerPlayerCheckedInAt &&
+    (viewerPlayerStatusKey === 'pending' || viewerPlayerStatusKey === 'active')
+  const requiresViewerCheckIn = viewerRequiresCheckInFromApi ?? inferredRequiresCheckIn
+  const canSelfCheckIn = Boolean(
+    authSession.isAuthenticated &&
+      authSession.token &&
+      !isOrganizerOwner &&
+      tournament?.viewer_player?.id &&
+      requiresViewerCheckIn &&
+      !isWaitingForConfirmation,
+  )
+  const canSelfCheckInNow = canSelfCheckIn && hasCheckInWindowOpened && !hasTournamentStarted
   const canRegisterToTournament = Boolean(
     authSession.isAuthenticated &&
       authSession.capabilities.can_access_member_surface &&
@@ -506,14 +627,6 @@ export function TournamentDetailPage() {
     return matches.find((entry) => entry.id === selectedMatchId) ?? null
   }, [matches, selectedMatchId])
 
-  const playerStatsById = useMemo(() => {
-    const mapping = new Map<number, string>()
-    players.forEach((player) => {
-      mapping.set(player.id, `${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`)
-    })
-    return mapping
-  }, [players])
-
   const doubleEliminationLanes = useMemo(() => {
     const winners: TournamentRoundResource[] = []
     const losers: TournamentRoundResource[] = []
@@ -589,6 +702,77 @@ export function TournamentDetailPage() {
     ]
   }, [matches, players, tournament?.winner_player_id])
 
+  const eliminationStandingsRows = useMemo(() => {
+    if (!isEliminationFormat) {
+      return []
+    }
+
+    const inferredRankByPlayerId = new Map<number, number>()
+    eliminationPodium.forEach((entry) => {
+      if (entry.playerId) {
+        inferredRankByPlayerId.set(entry.playerId, entry.rank)
+      }
+    })
+
+    const rows = players.map((player) => {
+      const scoreValue =
+        typeof player.score === 'number'
+          ? player.score
+          : typeof player.score === 'string'
+            ? Number.parseFloat(player.score)
+            : Number.NaN
+
+      return {
+        id: player.id,
+        rank: player.final_rank ?? inferredRankByPlayerId.get(player.id) ?? null,
+        name: player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`,
+        record: `${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`,
+        wins: player.wins ?? 0,
+        losses: player.losses ?? 0,
+        draws: player.draws ?? 0,
+        scoreLabel: player.score ?? '-',
+        scoreValue: Number.isNaN(scoreValue) ? null : scoreValue,
+        status: formatLabelFromKey(player.status),
+        seed: player.seed ?? null,
+        checkedInAt: player.checked_in_at ?? null,
+      }
+    })
+
+    rows.sort((a, b) => {
+      const rankA = a.rank ?? Number.MAX_SAFE_INTEGER
+      const rankB = b.rank ?? Number.MAX_SAFE_INTEGER
+      if (rankA !== rankB) {
+        return rankA - rankB
+      }
+
+      if (a.wins !== b.wins) {
+        return b.wins - a.wins
+      }
+
+      if (a.losses !== b.losses) {
+        return a.losses - b.losses
+      }
+
+      if (a.draws !== b.draws) {
+        return b.draws - a.draws
+      }
+
+      if ((a.scoreValue ?? Number.NEGATIVE_INFINITY) !== (b.scoreValue ?? Number.NEGATIVE_INFINITY)) {
+        return (b.scoreValue ?? Number.NEGATIVE_INFINITY) - (a.scoreValue ?? Number.NEGATIVE_INFINITY)
+      }
+
+      const seedA = a.seed ?? Number.MAX_SAFE_INTEGER
+      const seedB = b.seed ?? Number.MAX_SAFE_INTEGER
+      if (seedA !== seedB) {
+        return seedA - seedB
+      }
+
+      return a.id - b.id
+    })
+
+    return rows
+  }, [eliminationPodium, isEliminationFormat, players])
+
   const playersCount = tournament?.players_count ?? players.length
   const typeLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
   const statusLabel = tournament?.status ? formatLabelFromKey(tournament.status) : 'Draft'
@@ -603,6 +787,7 @@ export function TournamentDetailPage() {
 
   const tabs: Array<{ id: DetailTab; label: string }> = [
     { id: 'bracket', label: 'Bracket' },
+    { id: 'standings', label: 'Standings' },
     { id: 'stations', label: 'Stations' },
     { id: 'players', label: 'Players' },
   ]
@@ -638,6 +823,28 @@ export function TournamentDetailPage() {
     return playerNameById.get(participantId) ?? `Player #${participantId}`
   }
 
+  function resolveMatchStatusKey(match: TournamentMatchResource) {
+    const apiStatus = normalizeFormatKey(match.status)
+    const hasWinner = Boolean(match.winner_player_id)
+    const hasResult = Boolean(match.result)
+    const hasFinishedAt = Boolean(match.finished_at)
+    const hasScores =
+      match.participant1_score !== null &&
+      match.participant1_score !== undefined &&
+      match.participant2_score !== null &&
+      match.participant2_score !== undefined
+
+    if (hasWinner || hasResult || hasFinishedAt || hasScores) {
+      return 'completed'
+    }
+
+    if (apiStatus) {
+      return apiStatus
+    }
+
+    return 'pending'
+  }
+
   function canEditMatch(match: TournamentMatchResource) {
     if (!isOrganizerOwner || !isTournamentOngoing) {
       return false
@@ -647,7 +854,7 @@ export function TournamentDetailPage() {
       return false
     }
 
-    return normalizeFormatKey(match.status) !== 'completed'
+    return true
   }
 
   function openMatchReportModal(match: TournamentMatchResource) {
@@ -658,7 +865,7 @@ export function TournamentDetailPage() {
       winnerId && participant2Id && winnerId === participant2Id ? 'p2' : 'p1'
 
     setSelectedMatchId(match.id)
-    setMatchModalTab('details')
+    setMatchModalTab('report')
     setReportResult(nextResult)
     setReportWinnerId(winnerId)
     setParticipant1ScoreInput(
@@ -764,7 +971,7 @@ export function TournamentDetailPage() {
             Match {match.match_number ?? match.id}
           </p>
           <div className="flex items-center gap-1">
-            <Badge>{isReportingThisMatch ? 'Saving' : formatLabelFromKey(match.status)}</Badge>
+            <Badge>{isReportingThisMatch ? 'Saving' : formatLabelFromKey(resolveMatchStatusKey(match))}</Badge>
             {canEdit ? (
               <button
                 type="button"
@@ -804,7 +1011,137 @@ export function TournamentDetailPage() {
     )
   }
 
-  function renderRoundColumns(roundItems: TournamentRoundResource[], laneLabel?: string) {
+  function renderBracketTreeMatchNode(
+    match: TournamentMatchResource,
+    options: {
+      displayMatchNumber?: number | null
+      showIncomingConnector: boolean
+      showOutgoingConnector: boolean
+      showMergeVertical: boolean
+      verticalHeight: number
+    },
+  ) {
+    const winnerId = match.winner_player_id ?? null
+    const p1Id = match.participant1_id ?? null
+    const p2Id = match.participant2_id ?? null
+    const p1IsWinner = winnerId !== null && p1Id === winnerId
+    const p2IsWinner = winnerId !== null && p2Id === winnerId
+    const canEdit = canEditMatch(match)
+    const isReportingThisMatch = reportingMatchId === match.id
+
+    function renderBracketPlayerRow(row: {
+      seedLabel: string
+      name: string
+      isWinner: boolean
+      isEmpty?: boolean
+      score: string
+    }) {
+      const rowIsEmpty = row.isEmpty === true
+      return (
+        <div className="flex h-7 items-stretch overflow-hidden rounded-[1px]">
+          <div className="flex w-7 shrink-0 items-center justify-center bg-[#17382d] text-[10px] leading-none text-white/90">
+            {rowIsEmpty ? '' : row.seedLabel}
+          </div>
+          <div
+            className={cn(
+              'flex min-w-0 flex-1 items-center px-2.5',
+              rowIsEmpty ? 'bg-[#1f4336]/85' : 'bg-[#2f5f4f]',
+            )}
+          >
+            <p
+              className={cn(
+                'truncate font-mono text-[10px] leading-none text-white/92 sm:text-[11px]',
+                rowIsEmpty && 'text-white/0',
+              )}
+            >
+              {rowIsEmpty ? 'BYE' : row.name}
+            </p>
+          </div>
+          <div
+            className={cn(
+              'flex w-8 shrink-0 items-center justify-center text-[10px] font-semibold leading-none',
+              row.isWinner ? 'bg-[#12e2cc] text-[#03272d]' : 'bg-[#1b4538] text-white/85',
+            )}
+          >
+            {row.score}
+          </div>
+        </div>
+      )
+    }
+
+    const p1SeedLabel = p1Id ? String(players.find((player) => player.id === p1Id)?.seed ?? '') : ''
+    const p2SeedLabel = p2Id ? String(players.find((player) => player.id === p2Id)?.seed ?? '') : ''
+    const p1Name = p1Id ? resolveMatchParticipantName(match, 1) : 'TBD'
+    const p2Name = p2Id ? resolveMatchParticipantName(match, 2) : (match.is_bye ? '' : 'TBD')
+    const p1Score = match.participant1_score === null || match.participant1_score === undefined ? '-' : String(match.participant1_score)
+    const p2Score = match.participant2_score === null || match.participant2_score === undefined ? '-' : String(match.participant2_score)
+
+    const resolvedDisplayMatchNumber = options.displayMatchNumber ?? match.match_number ?? match.id
+
+    return (
+      <div className="relative h-[60px]">
+        <span className="absolute -left-3 top-1/2 -translate-y-1/2 font-mono text-[13px] leading-none text-white/65">
+          {resolvedDisplayMatchNumber}
+        </span>
+
+        <div className="relative space-y-1">
+          {renderBracketPlayerRow({
+            seedLabel: p1SeedLabel,
+            name: p1Name,
+            isWinner: p1IsWinner,
+            isEmpty: !p1Id,
+            score: p1Score,
+          })}
+          {renderBracketPlayerRow({
+            seedLabel: p2SeedLabel,
+            name: p2Name,
+            isWinner: p2IsWinner,
+            isEmpty: !p2Id && Boolean(match.is_bye),
+            score: p2Score,
+          })}
+        </div>
+
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={() => openMatchReportModal(match)}
+            disabled={reportingMatchId !== null}
+            className="absolute right-1 top-1/2 z-20 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded-sm border border-white/20 bg-black/40 text-white/72 transition hover:border-bleyd-accent/70 hover:text-bleyd-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label={`Edit result for match ${resolvedDisplayMatchNumber}`}
+          >
+            <SquarePen className="size-2.5" aria-hidden="true" />
+          </button>
+        ) : null}
+
+        {isReportingThisMatch ? (
+          <span className="absolute right-0 top-[calc(100%+2px)] text-[10px] uppercase tracking-[0.12em] text-bleyd-accent/80">
+            Saving
+          </span>
+        ) : null}
+
+        {options.showOutgoingConnector ? (
+          <div className="pointer-events-none absolute left-[calc(100%+6px)] top-1/2 h-px w-[12px] -translate-y-1/2 bg-white/72" />
+        ) : null}
+        {options.showMergeVertical ? (
+          <div
+            className="pointer-events-none absolute left-[calc(100%+18px)] top-1/2 w-px bg-white/72"
+            style={{ height: `${options.verticalHeight}px` }}
+          />
+        ) : null}
+        {options.showMergeVertical ? (
+          <div
+            className="pointer-events-none absolute left-[calc(100%+18px)] h-px w-[14px] bg-white/72"
+            style={{ top: `calc(50% + ${options.verticalHeight / 2}px)` }}
+          />
+        ) : null}
+        {options.showIncomingConnector ? (
+          <div className="pointer-events-none absolute -left-[38px] top-1/2 h-px w-[20px] -translate-y-1/2 bg-white/72" />
+        ) : null}
+      </div>
+    )
+  }
+
+  function renderEliminationRoundColumns(roundItems: TournamentRoundResource[], laneLabel?: string) {
     if (roundItems.length === 0) {
       return (
         <CardInset className="border-white/10 px-4 py-6 text-center text-sm text-white/65">
@@ -812,6 +1149,109 @@ export function TournamentDetailPage() {
         </CardInset>
       )
     }
+
+    const matchHeightPx = 60
+    const baseGapPx = 8
+    const roundMatchMap = new Map<number, TournamentMatchResource[]>()
+    const isPrimarySingleEliminationLane = isSingleElimination && !laneLabel
+
+    function getRoundMatchesForDisplay(
+      list: TournamentMatchResource[],
+      roundIndex: number,
+      totalRounds: number,
+    ) {
+      const isFinalRound = roundIndex === totalRounds - 1
+
+      return [...list].sort((a, b) => {
+        if (isPrimarySingleEliminationLane && isFinalRound) {
+          const aIsPlacement = Boolean(a.placement_match_for)
+          const bIsPlacement = Boolean(b.placement_match_for)
+          if (aIsPlacement !== bIsPlacement) {
+            return aIsPlacement ? 1 : -1
+          }
+
+          if (aIsPlacement && bIsPlacement) {
+            return (a.placement_match_for ?? Number.MAX_SAFE_INTEGER) - (b.placement_match_for ?? Number.MAX_SAFE_INTEGER)
+          }
+        }
+
+        const byMatchNumber = (a.match_number ?? Number.MAX_SAFE_INTEGER) - (b.match_number ?? Number.MAX_SAFE_INTEGER)
+        if (byMatchNumber !== 0) {
+          return byMatchNumber
+        }
+
+        return a.id - b.id
+      })
+    }
+
+    const displayMatchNumberById = new Map<number, number>()
+    let displayCursor = 1
+
+    roundItems.forEach((round) => {
+      const roundIndex = roundItems.findIndex((entry) => entry.id === round.id)
+      const roundMatches = getRoundMatchesForDisplay(
+        matchesGroupedByRound.get(round.id) ?? [],
+        roundIndex,
+        roundItems.length,
+      )
+      roundMatchMap.set(round.id, roundMatches)
+
+      roundMatches.forEach((match) => {
+        displayMatchNumberById.set(match.id, displayCursor++)
+      })
+    })
+
+    const groupedByTargetMatch = new Map<number, TournamentMatchResource[]>()
+    const hasOutgoingEdge = new Set<number>()
+    const visibleMatchIds = new Set<number>(displayMatchNumberById.keys())
+    const visibleMatchById = new Map<number, TournamentMatchResource>()
+    roundItems.forEach((round) => {
+      const roundMatches = roundMatchMap.get(round.id) ?? []
+      roundMatches.forEach((match) => {
+        visibleMatchById.set(match.id, match)
+      })
+    })
+
+    roundItems.forEach((round) => {
+      const roundMatches = roundMatchMap.get(round.id) ?? []
+      roundMatches.forEach((match) => {
+        const rawTargets = isSingleElimination
+          ? [match.next_match_id]
+          : [match.next_match_id, match.loser_next_match_id]
+
+        const targets = rawTargets.filter(
+          (targetId): targetId is number =>
+            typeof targetId === 'number' &&
+            targetId > 0 &&
+            visibleMatchIds.has(targetId) &&
+            !(
+              isSingleElimination &&
+              Boolean(visibleMatchById.get(targetId)?.placement_match_for)
+            ),
+        )
+        const uniqueTargets = [...new Set(targets)]
+        if (uniqueTargets.length === 0) {
+          return
+        }
+
+        hasOutgoingEdge.add(match.id)
+        uniqueTargets.forEach((targetId) => {
+          const bucket = groupedByTargetMatch.get(targetId) ?? []
+          bucket.push(match)
+          groupedByTargetMatch.set(targetId, bucket)
+        })
+      })
+    })
+
+    const connectorMap = new Map<number, { showMergeVertical: boolean }>()
+    const incomingCountByMatch = new Map<number, number>()
+    groupedByTargetMatch.forEach((bucket, targetMatchId) => {
+      const orderedBucket = [...bucket].sort((a, b) => (a.match_number ?? a.id) - (b.match_number ?? b.id))
+      incomingCountByMatch.set(targetMatchId, orderedBucket.length)
+      orderedBucket.forEach((match, index) => {
+        connectorMap.set(match.id, { showMergeVertical: index === 0 && orderedBucket.length > 1 })
+      })
+    })
 
     return (
       <CardInset className="border-white/10">
@@ -821,24 +1261,113 @@ export function TournamentDetailPage() {
           </p>
         ) : null}
         <div className="overflow-x-auto pb-1">
-          <div className="inline-flex min-w-full items-start gap-3">
-            {roundItems.map((round) => {
-              const roundMatches = matchesGroupedByRound.get(round.id) ?? []
+          <div className="inline-flex min-w-full items-start gap-12 pl-4">
+            {roundItems.map((round, roundIndex) => {
+              const roundMatches = roundMatchMap.get(round.id) ?? []
+              const explicitRoundLabel = round.group_name?.trim()
+              let computedRoundLabel = `Round ${round.round_number}`
 
+              if (isPrimarySingleEliminationLane && !explicitRoundLabel) {
+                const roundsLeft = roundItems.length - roundIndex - 1
+                if (roundsLeft === 0) {
+                  computedRoundLabel = 'Finals'
+                } else if (roundsLeft === 1) {
+                  computedRoundLabel = 'Semifinals'
+                } else if (roundsLeft === 2) {
+                  computedRoundLabel = 'Quarterfinals'
+                } else {
+                  computedRoundLabel = `Round ${round.round_number}`
+                }
+              }
+
+              const roundLabel = explicitRoundLabel || computedRoundLabel
+              const roundGapPx = Math.max(
+                baseGapPx,
+                (matchHeightPx + baseGapPx) * (Math.pow(2, roundIndex) - 1) + baseGapPx,
+              )
+              const roundPaddingTopPx =
+                roundIndex === 0 ? 0 : ((matchHeightPx + baseGapPx) * (Math.pow(2, roundIndex) - 1)) / 2
+              const isLastRoundInLane = roundIndex === roundItems.length - 1
+              const primaryLastRoundIncomingTargetId =
+                isSingleElimination && isLastRoundInLane && roundMatches.length > 1
+                  ? [...roundMatches]
+                      .sort((a, b) => {
+                        const incomingA = incomingCountByMatch.get(a.id) ?? 0
+                        const incomingB = incomingCountByMatch.get(b.id) ?? 0
+                        if (incomingA !== incomingB) {
+                          return incomingB - incomingA
+                        }
+
+                        const aIsPlacement = Boolean(a.placement_match_for)
+                        const bIsPlacement = Boolean(b.placement_match_for)
+                        if (aIsPlacement !== bIsPlacement) {
+                          return aIsPlacement ? 1 : -1
+                        }
+
+                        const displayA = displayMatchNumberById.get(a.id) ?? Number.MAX_SAFE_INTEGER
+                        const displayB = displayMatchNumberById.get(b.id) ?? Number.MAX_SAFE_INTEGER
+                        if (displayA !== displayB) {
+                          return displayA - displayB
+                        }
+
+                        return a.id - b.id
+                      })[0]?.id ?? null
+                  : null
               return (
-                <div key={round.id} className="w-[235px] shrink-0">
-                  <div className="mb-2 rounded-sm border border-white/10 bg-black/25 px-2 py-1.5 text-center">
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-white/80">
-                      Round {round.round_number}
+                <div key={round.id} className="w-[220px] shrink-0">
+                  <div className="mb-2 px-2 py-1 text-center">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-white/72">
+                      {roundLabel}
                     </p>
                   </div>
-                  <div className="space-y-2">
+                  <div
+                    className="flex flex-col"
+                    style={{
+                      paddingTop: `${roundPaddingTopPx}px`,
+                      gap: `${roundGapPx}px`,
+                    }}
+                  >
                     {roundMatches.length === 0 ? (
                       <div className="rounded-sm border border-white/10 bg-black/20 px-2 py-4 text-center text-xs text-white/50">
                         Waiting for matches
                       </div>
                     ) : (
-                      roundMatches.map((match) => renderMatchNode(match))
+                      roundMatches.map((match) => {
+                        const incomingCount = incomingCountByMatch.get(match.id) ?? 0
+                        const isPlacementMatch = isSingleElimination && Boolean(match.placement_match_for)
+                        const isPrimaryLastRoundIncomingTarget = Boolean(
+                          primaryLastRoundIncomingTargetId &&
+                            match.id === primaryLastRoundIncomingTargetId &&
+                            isSingleElimination &&
+                            isLastRoundInLane &&
+                            roundMatches.length > 1,
+                        )
+                        const shouldShowOnlyPrimaryConnector =
+                          isSingleElimination && isLastRoundInLane && roundMatches.length > 1
+                        const hasSingleIncomingPath = isSingleElimination
+                          ? incomingCount === 1
+                          : incomingCount >= 1
+                        const showIncomingConnector =
+                          hasSingleIncomingPath &&
+                          !isPlacementMatch &&
+                          (!shouldShowOnlyPrimaryConnector || isPrimaryLastRoundIncomingTarget)
+                        const showOutgoingConnector =
+                          hasOutgoingEdge.has(match.id) && !isPlacementMatch
+                        const showMergeVertical = connectorMap.get(match.id)?.showMergeVertical === true
+                        const verticalHeight = matchHeightPx + roundGapPx
+
+                        return (
+                          <div key={match.id}>
+                            {renderBracketTreeMatchNode(match, {
+                              displayMatchNumber: displayMatchNumberById.get(match.id) ?? null,
+                              showIncomingConnector,
+                              showOutgoingConnector,
+                              showMergeVertical,
+                              verticalHeight,
+                            })}
+                          </div>
+                        )
+                      })
                     )}
                   </div>
                 </div>
@@ -869,7 +1398,6 @@ export function TournamentDetailPage() {
         <div className="grid gap-2 md:grid-cols-3">
           {eliminationPodium.map((entry) => {
             const label = entry.playerId ? (playerNameById.get(entry.playerId) ?? `Player #${entry.playerId}`) : 'TBD'
-            const record = entry.playerId ? (playerStatsById.get(entry.playerId) ?? '-') : '-'
 
             return (
               <div key={entry.rank} className={cn('rounded-sm border bg-black/25 px-3 py-2', rankTone[entry.rank])}>
@@ -877,7 +1405,6 @@ export function TournamentDetailPage() {
                   {entry.rank === 1 ? '1st' : entry.rank === 2 ? '2nd' : '3rd'}
                 </p>
                 <p className="truncate text-sm font-semibold text-white/88">{label}</p>
-                <p className="text-xs text-white/62">{record}</p>
               </div>
             )
           })}
@@ -891,7 +1418,7 @@ export function TournamentDetailPage() {
       return (
         <div className="space-y-3">
           {renderFinalResultsStrip()}
-          {renderRoundColumns(orderedRounds)}
+          {renderEliminationRoundColumns(orderedRounds)}
         </div>
       )
     }
@@ -903,10 +1430,10 @@ export function TournamentDetailPage() {
     return (
       <div className="space-y-3">
         {renderFinalResultsStrip()}
-        {renderRoundColumns(winnersRounds, 'Winners Bracket')}
-        {renderRoundColumns(doubleEliminationLanes.losers, 'Losers Bracket')}
+        {renderEliminationRoundColumns(winnersRounds, 'Winners Bracket')}
+        {renderEliminationRoundColumns(doubleEliminationLanes.losers, 'Losers Bracket')}
         {doubleEliminationLanes.finals.length > 0
-          ? renderRoundColumns(doubleEliminationLanes.finals, 'Finals')
+          ? renderEliminationRoundColumns(doubleEliminationLanes.finals, 'Finals')
           : null}
       </div>
     )
@@ -934,59 +1461,6 @@ export function TournamentDetailPage() {
             <Badge>Matches: {matches.length}</Badge>
           </div>
         </CardInset>
-
-        {canLoadStandings ? (
-          <CardInset className="border-white/10">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/82">
-                Standings
-              </p>
-              {isLoadingStandings ? <Badge>Loading</Badge> : null}
-            </div>
-            {standingsErrorMessage ? (
-              <p className="text-sm text-[#f2b36f]">{standingsErrorMessage}</p>
-            ) : standings?.columns?.length ? (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
-                  <thead>
-                    <tr>
-                      {standings.columns.map((column) => (
-                        <th key={column} className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">
-                          {column.replace(/_/g, ' ')}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/6">
-                    {(standings.standings ?? []).map((row, index) => (
-                      <tr key={`${row.participant_id ?? index}`}>
-                        {standings.columns?.map((column) => {
-                          const value = row[column]
-                          const participant =
-                            column === 'participant' && typeof value === 'object' && value !== null
-                              ? (value as Record<string, unknown>).username ??
-                                (value as Record<string, unknown>).name ??
-                                `Player #${String((value as Record<string, unknown>).id ?? '?')}`
-                              : value
-
-                          return (
-                            <td key={`${column}-${index}`} className="whitespace-nowrap px-2 py-2 text-white/80">
-                              {participant === null || participant === undefined || participant === ''
-                                ? '-'
-                                : String(participant)}
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-sm text-white/65">Standings will appear once matches are reported.</p>
-            )}
-          </CardInset>
-        ) : null}
 
         <div className="space-y-3">
           {orderedRounds.map((round) => {
@@ -1017,6 +1491,120 @@ export function TournamentDetailPage() {
           })}
         </div>
       </div>
+    )
+  }
+
+  function renderStandingsTab() {
+    if (!canLoadStandings && !isEliminationFormat) {
+      return (
+        <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+          Standings are currently available for Swiss, Round Robin, Single Elimination, and Double Elimination tournaments.
+        </CardInset>
+      )
+    }
+
+    if (isEliminationFormat) {
+      if (eliminationStandingsRows.length === 0) {
+        return (
+          <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+            Standings will appear once players are registered.
+          </CardInset>
+        )
+      }
+
+      return (
+        <CardInset className="border-white/10">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/82">
+              Standings
+            </p>
+            <Badge>{isTournamentOngoing ? 'Live' : 'Final/Current'}</Badge>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+              <thead>
+                <tr>
+                  <th className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">Rank</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">Participant</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">W-L-D</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">Score</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">Status</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">Seed</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">Check-In</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/6">
+                {eliminationStandingsRows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="whitespace-nowrap px-2 py-2 text-white/80">{row.rank ?? '-'}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-white/80">{row.name}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-white/80">{row.record}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-white/80">{row.scoreLabel}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-white/80">{row.status}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-white/80">{row.seed ?? '-'}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-white/80">
+                      {row.checkedInAt ? 'Checked In' : 'Not Checked In'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardInset>
+      )
+    }
+
+    return (
+      <CardInset className="border-white/10">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/82">
+            Standings
+          </p>
+          {isLoadingStandings ? <Badge>Loading</Badge> : null}
+        </div>
+        {standingsErrorMessage ? (
+          <p className="text-sm text-[#f2b36f]">{standingsErrorMessage}</p>
+        ) : standings?.columns?.length ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+              <thead>
+                <tr>
+                  {standings.columns.map((column) => (
+                    <th key={column} className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">
+                      {column.replace(/_/g, ' ')}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/6">
+                {(standings.standings ?? []).map((row, index) => (
+                  <tr key={`${row.participant_id ?? index}`}>
+                    {standings.columns?.map((column) => {
+                      const value = row[column]
+                      const participant =
+                        column === 'participant' && typeof value === 'object' && value !== null
+                          ? (value as Record<string, unknown>).username ??
+                            (value as Record<string, unknown>).name ??
+                            `Player #${String((value as Record<string, unknown>).id ?? '?')}`
+                          : value
+
+                      return (
+                        <td key={`${column}-${index}`} className="whitespace-nowrap px-2 py-2 text-white/80">
+                          {participant === null || participant === undefined || participant === ''
+                            ? '-'
+                            : String(participant)}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-white/65">Standings will appear once matches are reported.</p>
+        )}
+      </CardInset>
     )
   }
 
@@ -1078,12 +1666,29 @@ export function TournamentDetailPage() {
       )
 
       const nextStatus = response.data?.status?.trim().toLowerCase()
-      const fallbackStatus = tournament?.registration?.require_check_in ? 'pending' : 'active'
+      const fallbackStatus =
+        tournament?.registration?.require_check_in && tournament?.registration?.check_in_admin_only
+          ? 'pending'
+          : 'active'
 
       setTournament((current) =>
         current
           ? {
               ...current,
+              viewer_can_open:
+                (nextStatus || fallbackStatus) === 'active'
+                  ? current.registration?.require_check_in !== true ||
+                    current.viewer_player?.checked_in_at != null
+                  : false,
+              viewer_requires_check_in:
+                current.registration?.require_check_in === true &&
+                current.viewer_player?.checked_in_at == null &&
+                ((nextStatus || fallbackStatus) === 'pending' ||
+                  (nextStatus || fallbackStatus) === 'active'),
+              viewer_waiting_for_admin_check_in:
+                current.registration?.require_check_in === true &&
+                current.registration?.check_in_admin_only === true &&
+                (nextStatus || fallbackStatus) === 'pending',
               viewer_player: {
                 id: typeof response.data?.id === 'number' ? response.data.id : current.viewer_player?.id ?? null,
                 status: nextStatus || fallbackStatus,
@@ -1101,8 +1706,78 @@ export function TournamentDetailPage() {
     }
   }
 
-  async function handleConfirmPendingPlayer(player: TournamentPlayerResource) {
+  async function handleSelfCheckInTournament() {
+    if (
+      !idOrSlug ||
+      !authSession.token ||
+      !canSelfCheckInNow ||
+      !tournament?.viewer_player?.id ||
+      isCheckingInTournament
+    ) {
+      return
+    }
+
+    setIsCheckingInTournament(true)
+    setRegisterErrorMessage(null)
+    setConfirmErrorMessage(null)
+
+    try {
+      const response = await apiRequest<DataEnvelope<TournamentPlayerCheckInResponse>>(
+        `/tournaments/${idOrSlug}/players/${tournament.viewer_player.id}/check-in`,
+        {
+          method: 'POST',
+          token: authSession.token,
+          body: {},
+        },
+      )
+
+      const nextStatus = response.data?.status?.trim().toLowerCase() || 'active'
+      const checkedInAt = response.data?.checked_in_at || new Date().toISOString()
+
+      setTournament((current) =>
+        current
+          ? {
+              ...current,
+              viewer_can_open: true,
+              viewer_requires_check_in: false,
+              viewer_waiting_for_admin_check_in: false,
+              viewer_player: {
+                id: current.viewer_player?.id ?? tournament.viewer_player?.id ?? null,
+                status: nextStatus,
+                checked_in_at: checkedInAt,
+              },
+            }
+          : current,
+      )
+
+      setReloadKey((current) => current + 1)
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setIsCheckingInTournament(false)
+    }
+  }
+
+  async function handleConfirmPendingPlayer(
+    player: TournamentPlayerResource,
+    options?: { checkIn?: boolean },
+  ) {
     if (!idOrSlug || !authSession.token || !isOrganizerOwner || confirmingPlayerId === player.id) {
+      return
+    }
+
+    const shouldCheckIn = options?.checkIn === true
+    if (shouldCheckIn && !hasCheckInWindowOpened) {
+      setConfirmErrorMessage(
+        checkInOpensAtLabel
+          ? `Check-in opens at ${checkInOpensAtLabel}.`
+          : 'Check-in is not open yet.',
+      )
+      return
+    }
+
+    if (shouldCheckIn && hasTournamentStarted) {
+      setConfirmErrorMessage('Check-in is closed because the tournament has already started.')
       return
     }
 
@@ -1110,13 +1785,15 @@ export function TournamentDetailPage() {
     setConfirmErrorMessage(null)
 
     try {
+      const statusKey = normalizeFormatKey(player.status)
       const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
         `/tournaments/${idOrSlug}/players/${player.id}`,
         {
           method: 'PATCH',
           token: authSession.token,
           body: {
-            status: 'active',
+            ...(statusKey === 'pending' ? { status: 'active' } : {}),
+            ...(shouldCheckIn ? { check_in: true } : {}),
           },
         },
       )
@@ -1226,38 +1903,90 @@ export function TournamentDetailPage() {
   }
 
   function renderConfirmationsTab() {
-    const pendingPlayers = players.filter((player) => normalizeFormatKey(player.status) === 'pending')
+    const registrationPendingPlayers = players.filter(
+      (player) => normalizeFormatKey(player.status) === 'pending',
+    )
+    const checkInPendingPlayers =
+      requiresCheckIn && checkInAdminOnly
+        ? players.filter(
+            (player) =>
+              normalizeFormatKey(player.status) === 'active' && !player.checked_in_at,
+          )
+        : []
 
-    if (pendingPlayers.length === 0) {
+    if (registrationPendingPlayers.length === 0 && checkInPendingPlayers.length === 0) {
       return (
         <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
-          No pending player confirmations.
+          No pending registration or check-in confirmations.
         </CardInset>
       )
     }
 
     return (
-      <div className="space-y-2">
-        {pendingPlayers.map((player) => (
-          <CardInset key={player.id} className="border-white/10">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                  {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
-                </p>
-                <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleConfirmPendingPlayer(player)}
-                disabled={confirmingPlayerId === player.id}
-                className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/65 bg-bleyd-accent/15 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {confirmingPlayerId === player.id ? 'Confirming...' : 'Accept'}
-              </button>
-            </div>
-          </CardInset>
-        ))}
+      <div className="space-y-3">
+        {registrationPendingPlayers.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/72">
+              Registration Confirmations
+            </p>
+            {registrationPendingPlayers.map((player) => (
+              <CardInset key={player.id} className="border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                      {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
+                    </p>
+                    <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmPendingPlayer(player)}
+                    disabled={confirmingPlayerId === player.id}
+                    className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/65 bg-bleyd-accent/15 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {confirmingPlayerId === player.id ? 'Confirming...' : 'Accept registration'}
+                  </button>
+                </div>
+              </CardInset>
+            ))}
+          </div>
+        ) : null}
+
+        {checkInPendingPlayers.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/72">
+              Check-In Confirmations
+            </p>
+            {checkInPendingPlayers.map((player) => (
+              <CardInset key={player.id} className="border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                      {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
+                    </p>
+                    <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmPendingPlayer(player, { checkIn: true })}
+                    disabled={confirmingPlayerId === player.id || !hasCheckInWindowOpened || hasTournamentStarted}
+                    className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/65 bg-bleyd-accent/15 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {confirmingPlayerId === player.id
+                      ? 'Confirming...'
+                      : !hasCheckInWindowOpened
+                        ? checkInOpensAtLabel
+                          ? `Opens @ ${checkInOpensAtLabel}`
+                          : 'Not open yet'
+                        : hasTournamentStarted
+                          ? 'Check-in closed'
+                          : 'Confirm check-in'}
+                  </button>
+                </div>
+              </CardInset>
+            ))}
+          </div>
+        ) : null}
       </div>
     )
   }
@@ -1333,9 +2062,33 @@ export function TournamentDetailPage() {
               <CardContent className="space-y-4 py-10 text-center">
                 <p className="text-sm text-white/75">
                   {isWaitingForConfirmation
-                    ? 'Your registration is pending organizer confirmation.'
-                    : 'Register first to view this tournament bracket, stations, and player list.'}
+                    ? viewerPlayerStatusKey === 'pending'
+                      ? 'Your registration is pending organizer confirmation.'
+                      : !hasCheckInWindowOpened && checkInOpensAtLabel
+                        ? `Registration accepted. Opens @ ${checkInOpensAtLabel} for check-in.`
+                        : 'Registration accepted. Waiting for organizer check-in confirmation.'
+                    : canSelfCheckIn
+                      ? !hasCheckInWindowOpened && checkInOpensAtLabel
+                        ? `Check-in opens at ${checkInOpensAtLabel}.`
+                        : 'Complete check-in first to view this tournament bracket, stations, and player list.'
+                      : 'Register first to view this tournament bracket, stations, and player list.'}
                 </p>
+                {canSelfCheckIn ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleSelfCheckInTournament()}
+                    disabled={isCheckingInTournament || !canSelfCheckInNow}
+                    className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isCheckingInTournament
+                      ? 'Checking in...'
+                      : !hasCheckInWindowOpened && checkInOpensAtLabel
+                        ? `Opens @ ${checkInOpensAtLabel}`
+                        : hasTournamentStarted
+                          ? 'Check-in closed'
+                          : 'Check in'}
+                  </button>
+                ) : null}
                 {canRegisterToTournament ? (
                   <button
                     type="button"
@@ -1379,6 +2132,7 @@ export function TournamentDetailPage() {
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {activeTab === 'bracket' ? renderBracketTab() : null}
+                  {activeTab === 'standings' ? renderStandingsTab() : null}
                   {activeTab === 'stations' ? renderStationsTab() : null}
                   {activeTab === 'players' ? renderPlayersTab() : null}
                   {activeTab === 'confirmations' ? renderConfirmationsTab() : null}
@@ -1393,8 +2147,8 @@ export function TournamentDetailPage() {
               role="dialog"
               aria-modal="true"
             >
-              <div className="w-full max-w-2xl rounded-md border border-white/12 bg-[#353537] p-4 shadow-[0_20px_60px_rgba(0,0,0,0.45)]">
-                <div className="mb-3 flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+              <div className="w-full max-w-2xl rounded-md border border-bleyd-accent/35 bg-[linear-gradient(160deg,rgba(6,19,22,0.96)_0%,rgba(4,10,14,0.98)_55%,rgba(2,6,9,0.98)_100%)] p-4 shadow-[0_20px_60px_rgba(0,0,0,0.55)]">
+                <div className="mb-3 flex items-center justify-between gap-2 border-b border-bleyd-accent/25 pb-2">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -1402,7 +2156,7 @@ export function TournamentDetailPage() {
                       className={cn(
                         'border-b-2 px-1 py-1 text-sm font-semibold transition',
                         matchModalTab === 'details'
-                          ? 'border-[#f47d31] text-white'
+                          ? 'border-bleyd-accent text-bleyd-accent'
                           : 'border-transparent text-white/65 hover:text-white/85',
                       )}
                     >
@@ -1414,7 +2168,7 @@ export function TournamentDetailPage() {
                       className={cn(
                         'border-b-2 px-1 py-1 text-sm font-semibold transition',
                         matchModalTab === 'report'
-                          ? 'border-[#f47d31] text-white'
+                          ? 'border-bleyd-accent text-bleyd-accent'
                           : 'border-transparent text-white/65 hover:text-white/85',
                       )}
                     >
@@ -1425,7 +2179,7 @@ export function TournamentDetailPage() {
                     type="button"
                     onClick={closeMatchReportModal}
                     disabled={reportingMatchId !== null}
-                    className="inline-flex size-7 items-center justify-center rounded-sm border border-white/15 text-white/72 transition hover:border-white/35 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex size-7 items-center justify-center rounded-sm border border-bleyd-accent/30 bg-black/35 text-white/72 transition hover:border-bleyd-accent/65 hover:text-bleyd-accent disabled:cursor-not-allowed disabled:opacity-60"
                     aria-label="Close match report modal"
                   >
                     <X className="size-4" aria-hidden="true" />
@@ -1434,12 +2188,12 @@ export function TournamentDetailPage() {
 
                 {matchModalTab === 'details' ? (
                   <div className="space-y-3">
-                    <CardInset className="border-white/10 bg-black/20">
+                    <CardInset className="border-bleyd-accent/25 bg-black/30">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/70">
                           Match {selectedMatch.match_number ?? selectedMatch.id}
                         </p>
-                        <Badge>{formatLabelFromKey(selectedMatch.status)}</Badge>
+                        <Badge>{formatLabelFromKey(resolveMatchStatusKey(selectedMatch))}</Badge>
                       </div>
                       <div className="mt-2 space-y-1 text-sm text-white/82">
                         <p>{resolveMatchParticipantName(selectedMatch, 1)}</p>
@@ -1456,7 +2210,7 @@ export function TournamentDetailPage() {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <CardInset className="border-white/10 bg-black/20">
+                    <CardInset className="border-bleyd-accent/25 bg-black/30">
                       <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/74">
                         Enter scores
                       </p>
@@ -1480,9 +2234,9 @@ export function TournamentDetailPage() {
                       </div>
                     </CardInset>
 
-                    <CardInset className="border-white/10 bg-black/20">
-                      <p className="mb-2 text-center text-2xl font-semibold italic text-white">Verify the winner</p>
-                      <div className="mx-auto flex max-w-[240px] overflow-hidden rounded-full border border-white/15 bg-black/25">
+                    <CardInset className="border-bleyd-accent/25 bg-black/30">
+                      <p className="mb-2 text-center text-2xl font-semibold italic text-bleyd-accent">Verify the winner</p>
+                      <div className="mx-auto flex max-w-[320px] overflow-hidden rounded-md border border-bleyd-accent/35 bg-black/35">
                         <button
                           type="button"
                           onClick={() => {
@@ -1490,10 +2244,10 @@ export function TournamentDetailPage() {
                             setReportWinnerId(selectedMatch.participant1_id ?? null)
                           }}
                           className={cn(
-                            'h-9 flex-1 text-xs font-semibold uppercase tracking-[0.12em] transition',
+                            'h-9 flex-1 px-3 text-xs font-semibold uppercase tracking-[0.16em] transition',
                             reportWinnerId === (selectedMatch.participant1_id ?? null)
-                              ? 'bg-white/18 text-white'
-                              : 'text-white/70 hover:bg-white/10',
+                              ? 'bg-bleyd-accent/28 text-white'
+                              : 'text-white/70 hover:bg-bleyd-accent/12',
                           )}
                         >
                           {resolveMatchParticipantName(selectedMatch, 1)}
@@ -1505,10 +2259,10 @@ export function TournamentDetailPage() {
                             setReportWinnerId(selectedMatch.participant2_id ?? null)
                           }}
                           className={cn(
-                            'h-9 flex-1 text-xs font-semibold uppercase tracking-[0.12em] transition',
+                            'h-9 flex-1 border-l border-bleyd-accent/30 px-3 text-xs font-semibold uppercase tracking-[0.16em] transition',
                             reportWinnerId === (selectedMatch.participant2_id ?? null)
-                              ? 'bg-white/18 text-white'
-                              : 'text-white/70 hover:bg-white/10',
+                              ? 'bg-bleyd-accent/28 text-white'
+                              : 'text-white/70 hover:bg-bleyd-accent/12',
                           )}
                         >
                           {resolveMatchParticipantName(selectedMatch, 2)}
@@ -1516,7 +2270,7 @@ export function TournamentDetailPage() {
                       </div>
                     </CardInset>
 
-                    <p className="text-center text-xs text-white/60">
+                    <p className="text-center text-xs text-[#ff0101]">
                       Draw is disabled for elimination match reporting.
                     </p>
                     {reportErrorMessage ? (
@@ -1527,7 +2281,7 @@ export function TournamentDetailPage() {
                         type="button"
                         onClick={() => void handleReportMatchResult()}
                         disabled={reportingMatchId !== null}
-                        className="inline-flex h-10 min-w-44 items-center justify-center rounded-full border border-[#f47d31]/70 bg-[#f47d31] px-5 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-[#ff8a42] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f47d31]/60 disabled:cursor-not-allowed disabled:opacity-65"
+                        className="inline-flex h-10 min-w-44 items-center justify-center rounded-full border border-bleyd-accent/70 bg-bleyd-accent/25 px-5 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-bleyd-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-65"
                       >
                         {reportingMatchId !== null ? 'Submitting...' : 'Submit Scores'}
                       </button>

@@ -82,11 +82,29 @@ function resolveApiErrorMessage(error: unknown) {
   return 'Unable to create tournament right now.'
 }
 
+function appendFormField(
+  formData: FormData,
+  key: string,
+  value: string | number | boolean | null | undefined,
+) {
+  if (value === undefined || value === null) {
+    return
+  }
+
+  if (typeof value === 'boolean') {
+    formData.append(key, value ? '1' : '0')
+    return
+  }
+
+  formData.append(key, String(value))
+}
+
 export function CreateTournamentPage() {
   const navigate = useNavigate()
   const [title, setTitle] = useState('')
   const [urlSegment, setUrlSegment] = useState('')
   const [description, setDescription] = useState('')
+  const [bannerFile, setBannerFile] = useState<File | null>(null)
   const [feeType, setFeeType] = useState<FeeType>('free')
   const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null)
   const [hasParticipantCap, setHasParticipantCap] = useState(false)
@@ -333,7 +351,24 @@ export function CreateTournamentPage() {
         payload.starts_at = parsedStart.toISOString()
       }
 
-      const response = await apiAxios.post<CreateTournamentResponse>('/tournaments', payload)
+      const formData = new FormData()
+      appendFormField(formData, 'title', payload.title)
+      appendFormField(formData, 'type_name', payload.type_name)
+      appendFormField(formData, 'format_name', payload.format_name)
+      appendFormField(formData, 'has_placement_matches', payload.has_placement_matches)
+      appendFormField(formData, 'slug', payload.slug)
+      appendFormField(formData, 'description', payload.description)
+      appendFormField(formData, 'max_players', payload.max_players)
+      appendFormField(formData, 'starts_at', payload.starts_at)
+      appendFormField(formData, 'region_id', payload.region_id)
+      appendFormField(formData, 'province_id', payload.province_id)
+      appendFormField(formData, 'city_id', payload.city_id)
+
+      if (bannerFile instanceof File) {
+        formData.append('banner', bannerFile)
+      }
+
+      const response = await apiAxios.post<CreateTournamentResponse>('/tournaments', formData)
       const resource = response.data.data
       const idOrSlug = String(resource.slug || resource.id)
 
@@ -442,6 +477,27 @@ export function CreateTournamentPage() {
                     rows={5}
                     className="w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 py-2 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
                   />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                    Tournament Banner
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null
+                      setBannerFile(file)
+                    }}
+                    className="h-10 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                  />
+                  <p className="mt-1 text-[11px] text-white/50">
+                    Optional. PNG/JPG/WebP up to 5MB.
+                  </p>
+                  {bannerFile ? (
+                    <p className="mt-1 text-[11px] text-white/60">{bannerFile.name}</p>
+                  ) : null}
                 </label>
 
                 <div className="space-y-2 rounded-sm border border-white/10 bg-black/30 p-3">

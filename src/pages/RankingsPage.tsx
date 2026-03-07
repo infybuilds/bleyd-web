@@ -38,6 +38,8 @@ type RankingScoreResource = {
   user?: {
     name?: string | null
     username?: string | null
+    city?: string | null
+    province?: string | null
     profile_image_url?: string | null
   } | null
 }
@@ -80,21 +82,25 @@ function selectRankingBoard(boards: RankingBoardResource[]) {
 }
 
 function toRankingRow(item: RankingScoreResource, fallbackRank: number): RankingRow {
-  const rank = item.rank_position ?? fallbackRank
+  // Use presentation rank to avoid stale/duplicate DB rank positions
+  // when mixed with newly included zero-match players.
+  const rank = fallbackRank
   const pointsValue =
     typeof item.points === 'number' ? item.points.toString() : (item.points ?? '0')
-  const wins = item.wins ?? 0
-  const losses = item.losses ?? 0
-  const draws = item.draws ?? 0
-  const matchesPlayed = item.matches_played ?? wins + losses + draws
   const user = item.user
   const name = user?.name ?? user?.username ?? 'Unknown Blader'
+  const city = user?.city?.trim() ?? ''
+  const province = user?.province?.trim() ?? ''
+  const subtitle =
+    city && province
+      ? `${city}, ${province}`
+      : city || province || 'Location not set'
 
   return {
     id: String(item.id),
     rank,
     name,
-    subtitle: `${wins}W • ${losses}L${draws > 0 ? ` • ${draws}D` : ''} • ${matchesPlayed} Matches`,
+    subtitle,
     points: `${pointsValue} PTS`,
     imageUrl: resolveApiAssetUrl(user?.profile_image_url ?? null),
   }
@@ -177,7 +183,7 @@ export function RankingsPage() {
         setRulesetName(selectedBoard.ruleset?.name?.trim() || 'Duel Ranking')
 
         const scoresResponse = await apiRequest<DataEnvelope<RankingScoreResource[]>>(
-          `/rankings/boards/${selectedBoard.id}/scores?sort_by=points&sort_dir=desc&per_page=${MAX_RANKING_PLAYERS}`,
+          `/rankings/boards/${selectedBoard.id}/scores?sort_by=points&sort_dir=desc&include_unranked=1&per_page=${MAX_RANKING_PLAYERS}`,
           { signal: controller.signal },
         )
 

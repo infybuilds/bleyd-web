@@ -40,10 +40,10 @@ export function TournamentSection({
       contentClassName="pt-1"
     >
       <CardInset className="space-y-2 p-2">
-        <div className="hidden grid-cols-[1.4fr_1fr_1fr_0.9fr_auto] gap-3 border-b border-white/8 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/85 md:grid">
+        <div className="hidden grid-cols-[1.8fr_1fr_1fr_0.9fr_auto] gap-3 border-b border-white/8 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/85 md:grid">
           <span>Title</span>
           <span>City</span>
-          <span>Date</span>
+          <span>Start</span>
           <span>Organizer</span>
           <span className="text-right">Action</span>
         </div>
@@ -82,18 +82,36 @@ export function TournamentSection({
             {items.map((item) => (
               <div
                 key={item.id}
-                className="grid gap-2.5 rounded-sm border border-white/8 bg-black/15 px-3 py-2.5 md:grid-cols-[1.4fr_1fr_1fr_0.9fr_auto] md:items-center"
+                className="grid gap-2.5 rounded-sm border border-white/8 bg-black/15 px-3 py-2.5 md:grid-cols-[1.8fr_1fr_1fr_0.9fr_auto] md:items-center"
               >
                 <div>
-                  <div className="font-display text-sm uppercase tracking-[0.06em] text-white">
-                    {item.title}
-                  </div>
-                  <div className="mt-1 text-xs uppercase tracking-[0.1em] text-white/50 md:hidden">
-                    {item.city} • {item.dateLabel} • {item.organizer}
+                  <div className="flex items-start gap-3">
+                    <div className="hidden h-14 w-24 shrink-0 overflow-hidden rounded-sm border border-white/10 bg-black/25 md:block">
+                      {item.bannerUrl ? (
+                        <img src={item.bannerUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
+                          No Banner
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate font-display text-sm uppercase tracking-[0.06em] text-white">
+                        {item.title}
+                      </div>
+                      <div className="mt-1 text-[11px] uppercase tracking-[0.1em] text-bleyd-accent/80">
+                        {item.formatLabel ?? 'TBA'} • {item.timeLabel ?? 'TBA'}
+                      </div>
+                      <div className="mt-1 text-xs uppercase tracking-[0.1em] text-white/50 md:hidden">
+                        {item.city} • {item.dateLabel} • {item.organizer}
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div className="hidden text-sm text-white/72 md:block">{item.city}</div>
-                <div className="hidden text-sm text-white/72 md:block">{item.dateLabel}</div>
+                <div className="hidden text-sm text-white/72 md:block">
+                  {item.dateLabel} • {item.timeLabel ?? 'TBA'}
+                </div>
                 <div className="hidden text-sm text-white/72 md:block">{item.organizer}</div>
                 <div className="flex justify-start md:justify-end">
                   <Link

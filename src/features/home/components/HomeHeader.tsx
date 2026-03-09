@@ -3,12 +3,14 @@ import { Link, useLocation } from 'react-router-dom'
 import { Bell, Menu } from 'lucide-react'
 
 import bleydTextDarkMode from '../../../assets/branding/bleyd-text-dark-mode-cropped.png'
-import { Avatar } from '../../../components/ui/avatar'
+import logoOnly from '../../../assets/branding/logo-only.png'
 import { Badge } from '../../../components/ui/badge'
 import { Button } from '../../../components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../components/ui/dropdown-menu'
 import {
@@ -137,11 +139,6 @@ export function HomeHeader({
               href: routePaths.admin,
               matches: [routePaths.admin],
             },
-            {
-              label: 'Profile',
-              href: routePaths.profile,
-              matches: [routePaths.profile],
-            },
           ] as const)
       : ([
           {
@@ -158,11 +155,6 @@ export function HomeHeader({
             label: 'Tournaments',
             href: routePaths.tournaments,
             matches: [routePaths.tournaments, routePaths.events],
-          },
-          {
-            label: 'Profile',
-            href: routePaths.profile,
-            matches: [routePaths.profile],
           },
         ] as const)
   const normalizedNavItems = navItems.map((item) => ({
@@ -284,7 +276,7 @@ export function HomeHeader({
                 ) : (
                   <div className="space-y-2 border-t border-white/10 pt-4">
                     <div className="flex items-center gap-2 rounded-sm border border-white/10 bg-white/5 px-3 py-2">
-                      <Avatar name={displayName ?? 'User'} size="sm" />
+                      <img src={logoOnly} alt="Bleyd" className="size-7 shrink-0 object-contain" />
                       <div className="min-w-0">
                         <p className="truncate font-display text-xs font-semibold uppercase tracking-[0.08em] text-white/90">
                           {displayName ?? 'User'}
@@ -294,6 +286,14 @@ export function HomeHeader({
                         </p>
                       </div>
                     </div>
+                    <SheetClose asChild>
+                      <Link
+                        to={routePaths.profile}
+                        className="inline-flex h-10 w-full items-center rounded-sm border border-white/10 bg-white/5 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-white/85"
+                      >
+                        Profile
+                      </Link>
+                    </SheetClose>
                     {shouldShowNotifications ? (
                       <div className="space-y-2 rounded-sm border border-white/10 bg-white/[0.03] p-2.5">
                         <div className="flex items-center justify-between">
@@ -322,7 +322,7 @@ export function HomeHeader({
                         size="sm"
                         onClick={onLogout}
                         disabled={isLogoutLoading}
-                        className="w-full rounded-sm border-white/15 font-display text-[11px] font-semibold uppercase tracking-[0.1em]"
+                        className="w-full rounded-sm border-red-500/30 font-display text-[11px] font-semibold uppercase tracking-[0.1em] text-red-400 hover:bg-red-500/10"
                       >
                         {isLogoutLoading ? 'Logging out...' : 'Logout'}
                       </Button>
@@ -409,30 +409,49 @@ export function HomeHeader({
               </Link>
             </div>
           ) : (
-            <>
-              <div className="hidden items-center gap-2 md:flex">
-                <Avatar name={displayName ?? 'User'} size="sm" />
-                <div className="rounded-sm border border-white/10 bg-white/5 px-2 py-1 leading-none">
-                  <div className="font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-white/90">
-                    {displayName ?? 'User'}
-                  </div>
-                  <div className="mt-1 text-[10px] uppercase tracking-[0.08em] text-white/45">
-                    {role}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="hidden size-9 items-center justify-center rounded-sm border border-white/10 bg-white/5 transition hover:border-bleyd-accent/50 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 md:inline-flex"
+                  aria-label="Account menu"
+                >
+                  <img src={logoOnly} alt="Bleyd" className="size-6 object-contain" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={8} className="w-48 border-white/10 bg-black/90 text-white backdrop-blur-sm">
+                <div className="flex items-center gap-2 px-3 py-2">
+                  <img src={logoOnly} alt="Bleyd" className="size-6 shrink-0 object-contain" />
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-white/90">
+                      {displayName ?? 'User'}
+                    </p>
+                    <p className="text-[10px] uppercase tracking-[0.06em] text-white/45">{role}</p>
                   </div>
                 </div>
-                {onLogout ? (
-                  <Button
-                    variant="muted"
-                    size="sm"
-                    onClick={onLogout}
-                    disabled={isLogoutLoading}
-                    className="h-8 rounded-sm px-2.5 font-display text-[10px] uppercase tracking-[0.1em]"
+                <DropdownMenuSeparator className="bg-white/10" />
+                <DropdownMenuItem asChild>
+                  <Link
+                    to={routePaths.profile}
+                    className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
                   >
-                    {isLogoutLoading ? '...' : 'Logout'}
-                  </Button>
+                    Profile
+                  </Link>
+                </DropdownMenuItem>
+                {onLogout ? (
+                  <>
+                    <DropdownMenuSeparator className="bg-white/10" />
+                    <DropdownMenuItem
+                      onClick={onLogout}
+                      disabled={isLogoutLoading}
+                      className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-red-400 focus:text-red-300"
+                    >
+                      {isLogoutLoading ? 'Logging out...' : 'Logout'}
+                    </DropdownMenuItem>
+                  </>
                 ) : null}
-              </div>
-            </>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </div>

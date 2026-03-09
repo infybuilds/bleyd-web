@@ -27,6 +27,7 @@ type StartDuelModalProps = {
   submitMessage: string | null
   submitMessageTone: 'accent' | 'warning' | 'muted'
   isProgressMode: boolean
+  duelElapsedSeconds?: number
   duel: DuelResource | null
   currentDuelSeat: 'challenged' | 'challenger' | 'unknown'
   progressPrimaryLabel: string
@@ -52,6 +53,7 @@ export function StartDuelModal({
   submitMessage,
   submitMessageTone,
   isProgressMode,
+  duelElapsedSeconds = 0,
   duel,
   currentDuelSeat,
   progressPrimaryLabel,
@@ -229,7 +231,16 @@ export function StartDuelModal({
                     </p>
                   </div>
 
-                  <div className="mt-10 flex justify-center">
+                  <div className="mt-6 flex flex-col items-center gap-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
+                      Elapsed
+                    </p>
+                    <p className="font-display text-4xl font-semibold tracking-[0.08em] text-bleyd-accent tabular-nums">
+                      {String(Math.floor(duelElapsedSeconds / 60)).padStart(2, '0')}:{String(duelElapsedSeconds % 60).padStart(2, '0')}
+                    </p>
+                  </div>
+
+                  <div className="mt-6 flex justify-center">
                     <Button
                       onClick={onProgressPrimaryAction}
                       disabled={progressPrimaryDisabled}

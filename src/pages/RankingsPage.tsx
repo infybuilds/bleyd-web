@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Search, Trophy } from 'lucide-react'
 
-import { Avatar } from '../components/ui/avatar'
+import logoOnly from '../assets/branding/logo-only.png'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { FeatureInProgressBadge } from '../components/ui/feature-in-progress-badge'
@@ -11,7 +11,6 @@ import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { routePaths } from '../routes/route-paths'
 import { apiRequest } from '../services/http/client'
-import { resolveApiAssetUrl } from '../utils/asset-url'
 import { cn } from '../utils/cn'
 
 type DataEnvelope<T> = {
@@ -50,7 +49,6 @@ type RankingRow = {
   name: string
   subtitle: string
   points: string
-  imageUrl?: string | null
 }
 
 const MAX_RANKING_PLAYERS = 100
@@ -102,7 +100,6 @@ function toRankingRow(item: RankingScoreResource, fallbackRank: number): Ranking
     name,
     subtitle,
     points: `${pointsValue} PTS`,
-    imageUrl: resolveApiAssetUrl(user?.profile_image_url ?? null),
   }
 }
 
@@ -127,7 +124,7 @@ function RankingRowCard({ row }: { row: RankingRow }) {
       <div className="inline-flex h-8 min-w-8 items-center justify-center rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/8 px-1.5 text-xs font-semibold text-bleyd-accent">
         {row.rank}.
       </div>
-      <Avatar name={row.name} imageUrl={row.imageUrl} size="sm" />
+      <img src={logoOnly} alt="Bleyd" className="size-8 shrink-0 rounded-sm object-contain" />
       <div className="min-w-0">
         <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-white/92">
           {row.name}
@@ -236,17 +233,11 @@ export function RankingsPage() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <Trophy className="size-4 text-bleyd-accent" aria-hidden="true" />
-                      <CardTitle className="text-sm sm:text-base">Event Ranking</CardTitle>
+                      <CardTitle className="text-sm sm:text-base">Ranking</CardTitle>
                       <Badge tone="accent">Duel</Badge>
                     </div>
                     <p className="text-xs text-white/55">
                       Player standings from completed duel results.
-                    </p>
-                    <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">
-                      Ruleset: {rulesetName}
-                    </p>
-                    <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">
-                      Top {MAX_RANKING_PLAYERS} players
                     </p>
                   </div>
                   <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">

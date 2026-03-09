@@ -13,5 +13,6 @@ export default [
   route('tournaments/:idOrSlug', './routes/tournament-detail.route.tsx'),
   route('dashboard', './routes/dashboard.route.tsx'),
   route('profile', './routes/profile.route.tsx'),
+  route('my-reports', './routes/my-reports.route.tsx'),
   route('*', './routes/catch-all.route.tsx'),
 ] satisfies RouteConfig

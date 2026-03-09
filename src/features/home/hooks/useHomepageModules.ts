@@ -13,7 +13,6 @@ import {
   fetchHomepageTournaments,
   reportHomepageDuelIncident,
   requestHomepageDuelInvite,
-  startHomepageDuel,
   submitHomepageDuelResult,
   type DuelResource,
 } from '../services/homepageService'
@@ -30,6 +29,8 @@ import type {
   TopBlader,
   TournamentListItem,
 } from '../types/homepage'
+import { useAppSelector, useAppDispatch } from '../../../store/hooks'
+import { setCurrentDuel, clearCurrentDuel } from '../../../store/slices/duelSlice'
 
 type StartDuelResult =
   | { kind: 'opened'; message: string }
@@ -49,7 +50,6 @@ type HomepageModulesOptions = {
 }
 
 const DUEL_CANCEL_GRACE_SECONDS = 150
-const DUEL_RESULT_CONFLICT_MAX_ATTEMPTS = 3
 const DUEL_ACTIVE_POLL_INTERVAL_MS = 5000
 const ACTIVE_DUEL_STATUSES: ReadonlySet<DuelResource['status']> = new Set([
   'pending',
@@ -121,21 +121,14 @@ function parseDateMs(value?: string | null) {
   return Number.isNaN(timestamp) ? null : timestamp
 }
 
-function getRemainingDuelCountdownSeconds(duel: DuelResource | null, nowMs: number) {
-  if (!duel || duel.status !== 'ongoing') {
-    return 0
-  }
-
+function getElapsedDuelSeconds(duel: DuelResource | null, nowMs: number): number {
+  if (!duel || duel.status !== 'ongoing') return 0
   const startedMs = parseDateMs(duel.started_at)
-  if (startedMs === null) {
-    return 0
-  }
-
-  const elapsedSeconds = Math.max(0, Math.floor((nowMs - startedMs) / 1000))
-  return Math.max(0, DUEL_CANCEL_GRACE_SECONDS - elapsedSeconds)
+  if (startedMs === null) return 0
+  return Math.max(0, Math.floor((nowMs - startedMs) / 1000))
 }
 
-function formatCountdown(seconds: number) {
+function formatElapsed(seconds: number) {
   const safeSeconds = Math.max(0, seconds)
   const minutes = Math.floor(safeSeconds / 60)
   const remainingSeconds = safeSeconds % 60
@@ -155,12 +148,8 @@ function getActiveDuelStatusMessage(
     return 'You have an incoming duel invite. Accept or decline it first.'
   }
 
-  if (duel.status === 'ready' && seat === 'challenged') {
-    return 'Waiting for the host to start the battle.'
-  }
-
-  if (duel.status === 'ready' && seat === 'challenger') {
-    return 'Your duel is ready. Press Start Duel to begin.'
+  if (duel.status === 'ready') {
+    return 'Your duel is ready. The battle is starting.'
   }
 
   if (duel.status === 'ongoing') {
@@ -282,7 +271,8 @@ export function useHomepageModules({
     'accent' | 'warning' | 'muted'
   >('muted')
 
-  const [currentDuel, setCurrentDuel] = useState<DuelResource | null>(null)
+  const dispatch = useAppDispatch()
+  const currentDuel = useAppSelector((state) => state.duel.currentDuel)
   const [isIncomingDuelPopupOpen, setIsIncomingDuelPopupOpen] = useState(false)
   const [isIncomingDuelAcceptLoading, setIsIncomingDuelAcceptLoading] = useState(false)
   const [isIncomingDuelDeclineLoading, setIsIncomingDuelDeclineLoading] = useState(false)
@@ -330,7 +320,7 @@ export function useHomepageModules({
   const currentDuelSeat = currentDuel
     ? resolveDuelSeat(currentDuel, actorDisplayName, actorUserId)
     : 'unknown'
-  const duelSecondsRemaining = getRemainingDuelCountdownSeconds(currentDuel, duelNowMs)
+  const duelElapsedSeconds = getElapsedDuelSeconds(currentDuel, duelNowMs)
   const hasCurrentActorSubmittedResult =
     currentDuel?.status === 'finalizing' && currentDuelSeat === 'challenger'
       ? Boolean(currentDuel.challenger_validated)
@@ -384,7 +374,7 @@ export function useHomepageModules({
     silent?: boolean
   }): Promise<DuelResource | null> => {
     if (!isDuelRoleEligible || !authToken) {
-      setCurrentDuel(null)
+      dispatch(clearCurrentDuel())
       return null
     }
 
@@ -394,12 +384,16 @@ export function useHomepageModules({
       if (nextDuel && (nextDuel.status === 'game_over' || nextDuel.status === 'invalid')) {
         const terminalKey = `${nextDuel.id}:${nextDuel.status}`
         if (duelOutcomeDismissedKeyRef.current === terminalKey) {
-          setCurrentDuel(null)
+          dispatch(clearCurrentDuel())
           return null
         }
       }
 
-      setCurrentDuel(nextDuel)
+      if (nextDuel) {
+        dispatch(setCurrentDuel(nextDuel))
+      } else {
+        dispatch(clearCurrentDuel())
+      }
       if (!options?.silent) {
         setInviteSubmitMessage(nextDuel ? 'Duel status synced.' : 'No active duel found.')
         setInviteSubmitMessageTone('muted')
@@ -412,7 +406,7 @@ export function useHomepageModules({
       }
       return null
     }
-  }, [authToken, isDuelRoleEligible])
+  }, [authToken, dispatch, isDuelRoleEligible])
 
   const viewer: HomeViewer =
     isGuestRole(role)
@@ -523,11 +517,11 @@ export function useHomepageModules({
 
   useEffect(() => {
     if (!isDuelRoleEligible || !authToken) {
-      setCurrentDuel(null)
+      dispatch(clearCurrentDuel())
       setIsIncomingDuelPopupOpen(false)
       duelProgressAutoOpenKeyRef.current = null
     }
-  }, [authToken, isDuelRoleEligible, refreshCurrentDuelSnapshot])
+  }, [authToken, dispatch, isDuelRoleEligible, refreshCurrentDuelSnapshot])
 
   useEffect(() => {
     if (
@@ -547,7 +541,7 @@ export function useHomepageModules({
       currentDuel &&
       (currentDuel.status === 'ready' || currentDuel.status === 'ongoing')
     ) {
-      const autoOpenKey = `${currentDuel.id}:${currentDuel.status}`
+      const autoOpenKey = `${currentDuel.id}:progress`
       if (duelProgressAutoOpenKeyRef.current !== autoOpenKey) {
         duelProgressAutoOpenKeyRef.current = autoOpenKey
         setIsStartDuelModalOpen(true)
@@ -590,7 +584,7 @@ export function useHomepageModules({
         currentDuel.status === 'invalid' &&
         duelCompletedBattleIdRef.current === currentDuel.id
       ) {
-        setCurrentDuel(null)
+        dispatch(clearCurrentDuel())
         return
       }
 
@@ -604,7 +598,7 @@ export function useHomepageModules({
         setIsStartDuelModalOpen(false)
         setIsDuelResultModalOpen(false)
         setIsDuelOutcomeModalOpen(false)
-        setCurrentDuel(null)
+        dispatch(clearCurrentDuel())
         setDuelOutcomeVoidedMessageOverride(null)
         pushDuelFeedback(
           { kind: 'opened', message: 'You left the battle. This duel has now been voided.' },
@@ -690,18 +684,6 @@ export function useHomepageModules({
       return
     }
 
-    const conflictCount = Number(currentDuel.result_conflict_count ?? 0)
-    if (
-      conflictCount > 0 &&
-      !hasCurrentActorSubmittedResult &&
-      !hasOpponentSubmittedResult
-    ) {
-      const attemptsLeft = Math.max(0, DUEL_RESULT_CONFLICT_MAX_ATTEMPTS - conflictCount)
-      setDuelResultMessage(`You both chose the same option. Attempts left: ${attemptsLeft}.`)
-      setDuelResultMessageTone('warning')
-      return
-    }
-
     if (hasCurrentActorSubmittedResult) {
       setDuelResultMessage('Waiting for the other player to log their result.')
       setDuelResultMessageTone('accent')
@@ -719,7 +701,6 @@ export function useHomepageModules({
   }, [
     currentDuel?.id,
     currentDuel?.status,
-    currentDuel?.result_conflict_count,
     hasCurrentActorSubmittedResult,
     hasOpponentSubmittedResult,
     isDuelResultMessageSticky,
@@ -733,7 +714,11 @@ export function useHomepageModules({
 
     return openHomepageDuelStream(authToken, {
       onState: (payload) => {
-        setCurrentDuel(payload.data ?? null)
+        if (payload.data) {
+          dispatch(setCurrentDuel(payload.data))
+        } else {
+          dispatch(clearCurrentDuel())
+        }
       },
     })
   }, [authToken, isDuelRoleEligible, isDuelStreamEnabled])
@@ -744,7 +729,7 @@ export function useHomepageModules({
       !isDuelActivePollingEnabled ||
       !isDuelRoleEligible ||
       !authToken ||
-      !isStartDuelModalOpen
+      (!isStartDuelModalOpen && !isDuelResultModalOpen)
     ) {
       return
     }
@@ -772,6 +757,7 @@ export function useHomepageModules({
     isDuelRoleEligible,
     isDuelStreamEnabled,
     isStartDuelModalOpen,
+    isDuelResultModalOpen,
     refreshCurrentDuelSnapshot,
   ])
 
@@ -891,7 +877,7 @@ export function useHomepageModules({
     try {
       if (seat === 'challenger') {
         const duel = await cancelHomepageDuel(authToken, currentDuel.id)
-        setCurrentDuel(duel.data)
+        dispatch(setCurrentDuel(duel.data))
         pushDuelFeedback(
           { kind: 'opened', message: 'Duel invite cancelled.' },
           'muted',
@@ -900,7 +886,7 @@ export function useHomepageModules({
       }
 
       const duel = await declineHomepageDuel(authToken, currentDuel.id)
-      setCurrentDuel(duel.data)
+      dispatch(setCurrentDuel(duel.data))
       pushDuelFeedback(
         { kind: 'opened', message: 'Duel invite declined.' },
         'muted',
@@ -1138,7 +1124,7 @@ export function useHomepageModules({
 
     try {
       const duel = await createHomepageDuelChallenge(authToken, { invite_token: inviteToken })
-      setCurrentDuel(duel.data)
+      dispatch(setCurrentDuel(duel.data))
       setInviteSubmitMessage('Duel challenge sent. Waiting for opponent response.')
       setInviteSubmitMessageTone('accent')
     } catch (error: unknown) {
@@ -1163,10 +1149,10 @@ export function useHomepageModules({
 
     try {
       const duel = await acceptHomepageDuel(authToken, currentDuel.id)
-      setCurrentDuel(duel.data)
+      dispatch(setCurrentDuel(duel.data))
       setIsIncomingDuelPopupOpen(false)
       pushDuelFeedback(
-        { kind: 'opened', message: 'Duel accepted. Waiting for the host to start the battle.' },
+        { kind: 'opened', message: 'Duel accepted. Battle is starting.' },
         'accent',
       )
     } catch (error: unknown) {
@@ -1191,7 +1177,7 @@ export function useHomepageModules({
 
     try {
       const duel = await declineHomepageDuel(authToken, currentDuel.id)
-      setCurrentDuel(duel.data)
+      dispatch(setCurrentDuel(duel.data))
       setIsIncomingDuelPopupOpen(false)
       pushDuelFeedback(
         { kind: 'opened', message: 'Duel invite declined.' },
@@ -1210,34 +1196,16 @@ export function useHomepageModules({
     }
   }
 
-  const isCurrentDuelHost = currentDuelSeat === 'challenger'
-  const isReadyWaitingForHost =
-    currentDuel?.status === 'ready' &&
-    currentDuelSeat === 'challenged'
-  const isOngoingWaitingForHost =
-    currentDuel?.status === 'ongoing' &&
-    currentDuelSeat === 'challenged' &&
-    duelSecondsRemaining <= 0
-
   const duelProgressPrimaryLabel =
-    isReadyWaitingForHost
-      ? 'Waiting for the host to start the battle'
-      : isOngoingWaitingForHost
-      ? 'Waiting for the host to end the battle'
-      : currentDuel?.status === 'ready'
-      ? (isDuelProgressActionLoading ? 'Starting...' : 'Start Duel')
-      : currentDuel?.status === 'ongoing'
-        ? (duelSecondsRemaining > 0
-            ? formatCountdown(duelSecondsRemaining)
-            : (isDuelProgressActionLoading ? 'Ending...' : 'End Battle'))
-        : 'Duel'
+    currentDuel?.status === 'ready' || currentDuel?.status === 'ongoing'
+      ? duelElapsedSeconds < DUEL_CANCEL_GRACE_SECONDS
+        ? isDuelProgressActionLoading ? 'Cancelling...' : 'Cancel Battle'
+        : isDuelProgressActionLoading ? 'Ending...' : 'End Battle'
+      : 'Duel'
 
   const isDuelProgressPrimaryDisabled =
     !currentDuel ||
     isDuelProgressActionLoading ||
-    isReadyWaitingForHost ||
-    isOngoingWaitingForHost ||
-    (currentDuel.status === 'ongoing' && duelSecondsRemaining > 0) ||
     (currentDuel.status !== 'ready' && currentDuel.status !== 'ongoing')
   const isDuelProgressCloseConfirmationRequired =
     currentDuel?.status === 'ready' || currentDuel?.status === 'ongoing'
@@ -1257,48 +1225,26 @@ export function useHomepageModules({
     !hasOpponentSubmittedResult
 
   async function handleDuelProgressPrimaryAction() {
-    if (!currentDuel) {
-      return
-    }
-
-    if (
-      currentDuel.status === 'ongoing' &&
-      duelSecondsRemaining > 0
-    ) {
-      return
-    }
+    if (!currentDuel || currentDuel.status !== 'ongoing') return
+    if (isDuelProgressActionLoading) return
 
     setIsDuelProgressActionLoading(true)
 
     try {
-      if (currentDuel.status === 'ready') {
-        if (!isCurrentDuelHost) {
-          return
-        }
-
-        const duel = await startHomepageDuel(authToken, currentDuel.id)
-        setCurrentDuel(duel.data)
-        return
-      }
-
-      if (currentDuel.status === 'ongoing') {
-        if (!isCurrentDuelHost) {
-          return
-        }
-
+      if (duelElapsedSeconds < DUEL_CANCEL_GRACE_SECONDS) {
+        // Cancel battle
+        const duel = await cancelHomepageDuel(authToken, currentDuel.id)
+        dispatch(setCurrentDuel(duel.data))
+        pushDuelFeedback({ kind: 'opened', message: 'Battle cancelled.' }, 'muted')
+      } else {
+        // End battle
         const duel = await endHomepageDuel(authToken, currentDuel.id)
-        setCurrentDuel(duel.data)
-        pushDuelFeedback(
-          { kind: 'opened', message: 'Duel ended. Log your result.' },
-          'accent',
-        )
+        dispatch(setCurrentDuel(duel.data))
+        pushDuelFeedback({ kind: 'opened', message: 'Duel ended. Log your result.' }, 'accent')
       }
     } catch (error: unknown) {
       pushDuelFeedback(
-        {
-          kind: 'error',
-          message: toReadableApiError(error, 'Unable to update duel state.'),
-        },
+        { kind: 'error', message: toReadableApiError(error, 'Unable to update duel state.') },
         'warning',
       )
     } finally {
@@ -1321,11 +1267,11 @@ export function useHomepageModules({
 
     try {
       const duel = await cancelHomepageDuel(authToken, currentDuel.id, { voidOnClose: true })
-      setCurrentDuel(duel.data)
+      dispatch(setCurrentDuel(duel.data))
 
       if (currentDuel.status === 'ready') {
         setIsStartDuelModalOpen(false)
-        setCurrentDuel(null)
+        dispatch(clearCurrentDuel())
         pushDuelFeedback(
           { kind: 'opened', message: 'Duel closed. The battle cannot proceed.' },
           'muted',
@@ -1369,7 +1315,7 @@ export function useHomepageModules({
     try {
       const duel = await cancelHomepageDuel(authToken, currentDuel.id, { forceEnd: true })
       duelExitInitiatorBattleIdRef.current = currentDuel.id
-      setCurrentDuel(duel.data)
+      dispatch(setCurrentDuel(duel.data))
       return true
     } catch (error: unknown) {
       setDuelResultMessage(
@@ -1390,7 +1336,7 @@ export function useHomepageModules({
       if (currentDuel && (currentDuel.status === 'game_over' || currentDuel.status === 'invalid')) {
         const dismissedKey = `${currentDuel.id}:${currentDuel.status}`
         persistDismissedDuelOutcomeKey(dismissedKey)
-        setCurrentDuel(null)
+        dispatch(clearCurrentDuel())
       }
       setDuelOutcomeDisplay('unknown')
       setDuelOutcomeOpponentName('other player')
@@ -1413,7 +1359,7 @@ export function useHomepageModules({
 
     try {
       const duel = await submitHomepageDuelResult(authToken, currentDuel.id, { result })
-      setCurrentDuel(duel.data)
+      dispatch(setCurrentDuel(duel.data))
 
       if (duel.data.status === 'finalizing') {
         setDuelResultMessage('Waiting for the other player to log their result.')
@@ -1421,17 +1367,34 @@ export function useHomepageModules({
         setIsDuelResultMessageSticky(false)
       }
     } catch (error: unknown) {
-      setDuelResultMessage(
-        toReadableApiError(error, 'Unable to submit duel result right now.'),
-      )
-      setDuelResultMessageTone('warning')
-      setIsDuelResultMessageSticky(true)
+      // On conflict (both chose same result), backend resets validated flags.
+      // Reflect that immediately so buttons unlock without waiting for the poll.
+      const isConflict = (() => {
+        try {
+          if (!(error instanceof Error)) return false
+          const parsed = JSON.parse(error.message) as { errors?: Record<string, string[]> }
+          return Boolean(parsed.errors?.result_conflict_count)
+        } catch {
+          return false
+        }
+      })()
+
+      if (isConflict && currentDuel) {
+        dispatch(setCurrentDuel({ ...currentDuel, challenger_validated: false, winner_validated: false }))
+        setDuelResultMessage(null)
+      } else {
+        setDuelResultMessage(
+          toReadableApiError(error, 'Unable to submit duel result right now.'),
+        )
+        setDuelResultMessageTone('warning')
+        setIsDuelResultMessageSticky(true)
+      }
     } finally {
       setIsDuelResultSubmitLoading(false)
     }
   }
 
-  async function handleReportVoidedOpponent() {
+  async function handleReportVoidedOpponent(reason: string) {
     if (
       !duelOutcomeBattleId ||
       duelOutcomeDisplay !== 'voided' ||
@@ -1445,11 +1408,11 @@ export function useHomepageModules({
 
     try {
       const duel = await reportHomepageDuelIncident(authToken, duelOutcomeBattleId, {
-        message: 'We kept choosing the same duel result three times.',
+        message: reason,
         category: 'duel_dispute',
       })
 
-      setCurrentDuel(duel.data)
+      dispatch(setCurrentDuel(duel.data))
       setDuelOutcomeCanReportOpponent(false)
       setDuelOutcomeReportMessage(`Report submitted for ${duelOutcomeOpponentName}.`)
       setDuelOutcomeReportMessageTone('accent')
@@ -1576,7 +1539,7 @@ export function useHomepageModules({
     isDuelProgressPrimaryDisabled,
     isDuelProgressCloseConfirmationRequired,
     duelProgressCloseWarningMessage,
-    duelSecondsRemaining,
+    duelElapsedSeconds,
     duelFeedbackMessage,
     duelFeedbackTone,
     getStartDuelDisabledReason,

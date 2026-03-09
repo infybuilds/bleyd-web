@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 import { Button } from '../../../components/ui/button'
 import {
   Dialog,
@@ -14,7 +16,7 @@ type DuelOutcomeModalProps = {
   pointsDelta?: number | null
   opponentName: string
   canReportOpponent: boolean
-  onReportOpponent: () => void
+  onReportOpponent: (reason: string) => void
   isReportingOpponent: boolean
   reportMessage: string | null
   reportMessageTone: 'accent' | 'warning' | 'muted'
@@ -34,6 +36,8 @@ export function DuelOutcomeModal({
   reportMessageTone,
   voidedMessageOverride,
 }: DuelOutcomeModalProps) {
+  const [reportReason, setReportReason] = useState('')
+  const [reportReasonError, setReportReasonError] = useState<string | null>(null)
   const title =
     outcome === 'win'
       ? 'Congratulations! You won!'
@@ -99,12 +103,40 @@ export function DuelOutcomeModal({
             </p>
           ) : null}
 
-          <div className="mt-8 flex justify-center gap-3">
+          {showReportAction ? (
+            <div className="mx-auto mt-6 w-full max-w-sm space-y-2">
+              <label className="block text-left text-[11px] font-semibold uppercase tracking-[0.1em] text-white/55">
+                Reason for report <span className="text-amber-400">*</span>
+              </label>
+              <textarea
+                value={reportReason}
+                onChange={(e) => {
+                  setReportReason(e.target.value)
+                  if (reportReasonError) setReportReasonError(null)
+                }}
+                disabled={isReportingOpponent}
+                placeholder="Explain what happened..."
+                rows={3}
+                className="w-full resize-none rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50 disabled:opacity-50"
+              />
+              {reportReasonError ? (
+                <p className="text-left text-xs text-amber-300">{reportReasonError}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="mt-6 flex justify-center gap-3">
             {showReportAction ? (
               <Button
                 type="button"
                 variant="outline"
-                onClick={onReportOpponent}
+                onClick={() => {
+                  if (reportReason.trim().length < 3) {
+                    setReportReasonError('Please describe what happened (min 3 characters).')
+                    return
+                  }
+                  onReportOpponent(reportReason.trim())
+                }}
                 disabled={isReportingOpponent}
                 className="h-10 rounded-sm px-6 text-xs uppercase tracking-[0.14em]"
               >

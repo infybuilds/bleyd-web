@@ -20,7 +20,7 @@ type TournamentResource = {
   type?: { name?: string | null } | null
   organizer?: { username?: string | null; name?: string | null } | null
   organizer_user?: { username?: string | null; name?: string | null } | null
-  city?: string | null
+  city?: { name?: string | null } | string | null
   location?: { city?: string | null; name?: string | null } | null
 }
 
@@ -232,7 +232,7 @@ function formatTimeAgo(value?: string | null) {
 function toTournamentListItem(resource: TournamentResource): TournamentListItem {
   const organizer = resource.organizer ?? resource.organizer_user
   const city =
-    resource.city ??
+    (typeof resource.city === 'object' ? resource.city?.name : resource.city) ??
     resource.location?.city ??
     resource.location?.name ??
     'TBA'
@@ -252,14 +252,14 @@ function toTournamentListItem(resource: TournamentResource): TournamentListItem 
   }
 }
 
-function toTopBlader(item: RankingScoreResource): TopBlader {
+function toTopBlader(item: RankingScoreResource, index: number): TopBlader {
   const user = item.user
   const pointsValue =
     typeof item.points === 'number' ? item.points.toString() : (item.points ?? '0')
 
   return {
     id: String(item.id),
-    rank: item.rank_position ?? 0,
+    rank: item.rank_position && item.rank_position > 0 ? item.rank_position : index + 1,
     name: user?.display_name ?? user?.username ?? 'Unknown Blader',
     city: user?.profile?.city ?? user?.city ?? item.city ?? 'Unknown City',
     points: `${pointsValue} PTS`,
@@ -339,7 +339,7 @@ export async function fetchHomepageTopBladers(
     )
 
     const result = {
-      data: (scoresResponse.data ?? []).map(toTopBlader),
+      data: (scoresResponse.data ?? []).map((item, index) => toTopBlader(item, index)),
       source: 'api',
     } satisfies HomepageFetchResult<TopBlader[]>
 

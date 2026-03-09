@@ -93,6 +93,7 @@ export function HomepageShell() {
     duelOutcomeReportMessage,
     duelOutcomeReportMessageTone,
     isDuelOutcomeReportLoading,
+    duelElapsedSeconds,
     duelFeedbackMessage,
     duelFeedbackTone,
     getStartDuelDisabledReason,
@@ -210,6 +211,7 @@ export function HomepageShell() {
           isProgressMode={isStartDuelProgressMode}
           duel={currentDuel}
           currentDuelSeat={currentDuelSeat}
+          duelElapsedSeconds={duelElapsedSeconds}
           progressPrimaryLabel={duelProgressPrimaryLabel}
           progressPrimaryDisabled={isDuelProgressPrimaryDisabled}
           onProgressPrimaryAction={handleDuelProgressPrimaryAction}
@@ -246,7 +248,7 @@ export function HomepageShell() {
           pointsDelta={duelOutcomePointsDelta}
           opponentName={duelOutcomeOpponentName}
           canReportOpponent={duelOutcomeCanReportOpponent}
-          onReportOpponent={() => void handleReportVoidedOpponent()}
+          onReportOpponent={(reason) => void handleReportVoidedOpponent(reason)}
           isReportingOpponent={isDuelOutcomeReportLoading}
           reportMessage={duelOutcomeReportMessage}
           reportMessageTone={duelOutcomeReportMessageTone}

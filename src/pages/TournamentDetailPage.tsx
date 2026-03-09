@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Play, SquarePen, Trophy, UserRound, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CalendarDays, Play, SquarePen, Trash2, Trophy, UserRound, X } from 'lucide-react'
 
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { routePaths } from '../routes/route-paths'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { apiRequest } from '../services/http/client'
 import { useAppSelector } from '../store/hooks'
 import { cn } from '../utils/cn'
@@ -297,6 +298,9 @@ export function TournamentDetailPage() {
   const [isRegisteringTournament, setIsRegisteringTournament] = useState(false)
   const [isCheckingInTournament, setIsCheckingInTournament] = useState(false)
   const [confirmingPlayerId, setConfirmingPlayerId] = useState<number | null>(null)
+  const [deleteTargetPlayer, setDeleteTargetPlayer] = useState<TournamentPlayerResource | null>(null)
+  const [isDeletingPlayer, setIsDeletingPlayer] = useState(false)
+  const [deleteErrorMessage, setDeleteErrorMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [standingsErrorMessage, setStandingsErrorMessage] = useState<string | null>(null)
@@ -1809,6 +1813,28 @@ export function TournamentDetailPage() {
     }
   }
 
+  async function handleDeletePlayer() {
+    if (!idOrSlug || !authSession.token || !deleteTargetPlayer || isDeletingPlayer) {
+      return
+    }
+
+    setIsDeletingPlayer(true)
+    setDeleteErrorMessage(null)
+
+    try {
+      await apiRequest(`/tournaments/${idOrSlug}/players/${deleteTargetPlayer.id}`, {
+        method: 'DELETE',
+        token: authSession.token,
+      })
+      setPlayers((current) => current.filter((p) => p.id !== deleteTargetPlayer.id))
+      setDeleteTargetPlayer(null)
+    } catch (error) {
+      setDeleteErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setIsDeletingPlayer(false)
+    }
+  }
+
   function renderStationsTab() {
     if (stations.length === 0) {
       return (
@@ -1859,46 +1885,122 @@ export function TournamentDetailPage() {
     }
 
     return (
-      <CardInset className="border-white/10 p-0">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
-            <thead>
-              <tr>
-                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Player</th>
-                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Status</th>
-                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Seed</th>
-                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">W-L-D</th>
-                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Score</th>
-                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Check-In</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/6">
-              {players.map((player) => (
-                <tr key={player.id}>
-                  <td className="whitespace-nowrap px-2.5 py-2 text-white/82">
-                    {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
-                    {formatLabelFromKey(player.status)}
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
-                    {player.seed ?? '-'}
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
-                    {`${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`}
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
-                    {player.score ?? '-'}
-                  </td>
-                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
-                    {player.checked_in_at ? 'Checked In' : 'Not Checked In'}
-                  </td>
+      <>
+        <CardInset className="border-white/10 p-0">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+              <thead>
+                <tr>
+                  <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Player</th>
+                  <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Status</th>
+                  <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Seed</th>
+                  <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">W-L-D</th>
+                  <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Score</th>
+                  <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">Check-In</th>
+                  {isOrganizerOwner ? (
+                    <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]" />
+                  ) : null}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </CardInset>
+              </thead>
+              <tbody className="divide-y divide-white/6">
+                {players.map((player) => (
+                  <tr key={player.id}>
+                    <td className="whitespace-nowrap px-2.5 py-2 text-white/82">
+                      {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                      {formatLabelFromKey(player.status)}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                      {player.seed ?? '-'}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                      {`${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                      {player.score ?? '-'}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                      {player.checked_in_at ? 'Checked In' : 'Not Checked In'}
+                    </td>
+                    {isOrganizerOwner ? (
+                      <td className="whitespace-nowrap px-2.5 py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteErrorMessage(null)
+                            setDeleteTargetPlayer(player)
+                          }}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
+                          aria-label={`Remove ${player.user?.username ?? 'player'}`}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </button>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardInset>
+
+        <Dialog
+          open={deleteTargetPlayer !== null}
+          onOpenChange={(open) => {
+            if (!open && !isDeletingPlayer) {
+              setDeleteTargetPlayer(null)
+              setDeleteErrorMessage(null)
+            }
+          }}
+        >
+          <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-md" aria-describedby={undefined}>
+            <DialogHeader>
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="size-5 text-amber-400" aria-hidden="true" />
+                <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                  Remove Player
+                </DialogTitle>
+              </div>
+            </DialogHeader>
+
+            <p className="text-sm text-white/75">
+              Are you sure you want to remove{' '}
+              <span className="font-semibold text-white">
+                {deleteTargetPlayer?.user?.username ?? deleteTargetPlayer?.user?.name ?? `Player #${deleteTargetPlayer?.id}`}
+              </span>{' '}
+              from this tournament? This action cannot be undone.
+            </p>
+
+            {deleteErrorMessage ? (
+              <p className="text-xs text-[#f2b36f]">{deleteErrorMessage}</p>
+            ) : null}
+
+            <DialogFooter>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTargetPlayer(null)
+                  setDeleteErrorMessage(null)
+                }}
+                disabled={isDeletingPlayer}
+                className="inline-flex h-9 items-center justify-center rounded-sm border border-white/20 bg-black/20 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeletePlayer()}
+                disabled={isDeletingPlayer}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-red-500/60 bg-red-500/80 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                {isDeletingPlayer ? 'Removing...' : 'Remove Player'}
+              </button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </>
     )
   }
 

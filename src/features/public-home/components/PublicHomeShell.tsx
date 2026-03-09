@@ -452,17 +452,7 @@ export function PublicHomeShell() {
         <section className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
           <div className="overflow-hidden rounded-md border border-bleyd-accent/24 bg-[#02080a]">
             <div className="relative">
-              <div className="pointer-events-none absolute inset-0">
-                <img
-                  src="/bleyd-bg-how-it-works.jpg"
-                  alt=""
-                  aria-hidden="true"
-                  width={1920}
-                  height={900}
-                  className="h-full w-full object-cover opacity-24 saturate-110"
-                />
-              </div>
-              <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(96deg,rgba(2,6,8,0.96)_0%,rgba(2,8,10,0.9)_44%,rgba(2,8,10,0.74)_62%,rgba(2,8,10,0.52)_100%)]" />
+              <div className="pointer-events-none absolute inset-0 [background-image:linear-gradient(rgba(100,198,194,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(100,198,194,0.05)_1px,transparent_1px)] [background-size:40px_40px]" />
               <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_14%_14%,rgba(100,198,194,0.2),transparent_34%),radial-gradient(circle_at_86%_22%,rgba(100,198,194,0.1),transparent_30%)]" />
 
               <div className="relative z-10 px-4 py-8 pb-12 sm:px-6 sm:py-10 sm:pb-12 lg:px-8">
@@ -508,14 +498,6 @@ export function PublicHomeShell() {
                 </div>
               </div>
 
-              <a
-                href="https://thetoyinsider.com/"
-                target="_blank"
-                rel="noreferrer noopener"
-                className="absolute bottom-3 right-4 z-20 text-[10px] text-white/52 underline-offset-2 transition hover:text-white/78 hover:underline"
-              >
-                Background source: The Toy Insider
-              </a>
             </div>
           </div>
 

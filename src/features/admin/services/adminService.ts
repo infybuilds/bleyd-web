@@ -56,6 +56,43 @@ export type IncidentReportItem = {
   updated_at: string | null
 }
 
+export type IncidentReportComment = {
+  id: number
+  report_id: number
+  author_user_id: number | null
+  comment: string
+  is_internal: boolean
+  created_at: string | null
+  author_user?: {
+    id: number
+    username?: string | null
+    name?: string | null
+  } | null
+}
+
+export type RankingBoardItem = {
+  id: number
+  name?: string | null
+  is_active?: boolean
+  season_key?: string | null
+}
+
+export type PlayerItem = {
+  id: number
+  user_id: number
+  rank_position: number | null
+  points: string | number | null
+  wins: number | null
+  losses: number | null
+  matches_played: number | null
+  user?: {
+    id: number
+    name?: string | null
+    username?: string | null
+    suspended_at?: string | null
+  } | null
+}
+
 export type OrganizerGrantItem = {
   id: number
   user_id: number
@@ -87,8 +124,16 @@ type IncidentReportCollectionResponse = {
   data: IncidentReportItem[]
 }
 
+type IncidentReportCommentCollectionResponse = {
+  data: IncidentReportComment[]
+}
+
 type OrganizerGrantCollectionResponse = {
   data: OrganizerGrantItem[]
+}
+
+type PlayerCollectionResponse = {
+  data: PlayerItem[]
 }
 
 function resolveApiErrorMessage(error: unknown, fallback: string) {
@@ -149,21 +194,40 @@ export async function reviewOrganizerRequest(
   }
 }
 
-export async function fetchBattleIncidentReports() {
+export async function fetchBattleIncidentReports(statuses?: string[]) {
   try {
+    const params: Record<string, unknown> = {
+      source_type: 'battle',
+      per_page: 50,
+    }
+
+    // When a single specific status is requested, send it as a filter param.
+    // For the default "actionable" view (open + under_review), fetch all and
+    // filter client-side since the API only supports a single status value.
+    if (statuses && statuses.length === 1) {
+      params.status = statuses[0]
+    }
+
     const response = await apiAxios.get<IncidentReportCollectionResponse>(
       '/incidents/reports',
-      {
-        params: {
-          source_type: 'battle',
-          per_page: 25,
-        },
-      },
+      { params },
     )
 
     return response.data.data ?? []
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load incident reports.'))
+  }
+}
+
+export async function fetchReportComments(reportId: number): Promise<IncidentReportComment[]> {
+  try {
+    const response = await apiAxios.get<IncidentReportCommentCollectionResponse>(
+      `/incidents/reports/${reportId}/comments`,
+      { params: { per_page: 50 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load report comments.'))
   }
 }
 
@@ -182,6 +246,58 @@ export async function fetchOrganizerGrantAccounts() {
     return response.data.data ?? []
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load organizer grants.'))
+  }
+}
+
+export async function updateAdminPlayer(scoreId: number, points: number) {
+  try {
+    const response = await apiAxios.patch<DataEnvelope<PlayerItem>>(
+      `/admin/rankings/scores/${scoreId}`,
+      { points },
+    )
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to update player.'))
+  }
+}
+
+export async function suspendAdminPlayer(userId: number, reason?: string) {
+  try {
+    await apiAxios.post(`/admin/users/${userId}/suspend`, { reason: reason ?? null })
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to suspend player.'))
+  }
+}
+
+export async function unsuspendAdminPlayer(userId: number) {
+  try {
+    await apiAxios.post(`/admin/users/${userId}/unsuspend`)
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to lift suspension.'))
+  }
+}
+
+export async function fetchAdminRankingBoards() {
+  try {
+    const response = await apiAxios.get<DataEnvelope<RankingBoardItem[]>>(
+      '/rankings/boards',
+      { params: { is_active: 1, per_page: 50 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load ranking boards.'))
+  }
+}
+
+export async function fetchAdminPlayers(boardId: number) {
+  try {
+    const response = await apiAxios.get<PlayerCollectionResponse>(
+      `/rankings/boards/${boardId}/scores`,
+      { params: { sort_by: 'rank_position', sort_dir: 'asc', per_page: 100 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load players.'))
   }
 }
 

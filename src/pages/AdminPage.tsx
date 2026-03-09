@@ -1,22 +1,32 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, CalendarClock, Check, Shield, UserCog, Users, X } from 'lucide-react'
+import { AlertTriangle, Ban, CalendarClock, Check, MessageSquare, Pencil, Shield, ShieldCheck, Swords, UserCog, Users, X } from 'lucide-react'
 
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import {
   fetchBattleIncidentReports,
   fetchAdminOverview,
+  fetchAdminPlayers,
+  fetchAdminRankingBoards,
   fetchOrganizerGrantAccounts,
   fetchPendingOrganizerRequests,
+  fetchReportComments,
   resolveIncidentReport,
   reviewOrganizerRequest,
+  updateAdminPlayer,
+  suspendAdminPlayer,
+  unsuspendAdminPlayer,
   type AdminOverview,
+  type IncidentReportComment,
   type IncidentReportItem,
   type OrganizerGrantItem,
   type OrganizerRequestItem,
+  type PlayerItem,
+  type RankingBoardItem,
 } from '../features/admin/services/adminService'
 import { cn } from '../utils/cn'
 
@@ -68,35 +78,72 @@ export function AdminPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedSection = searchParams.get('section')
   const activeSection =
-    requestedSection === 'reports' || requestedSection === 'organizers'
+    requestedSection === 'reports' || requestedSection === 'organizers' || requestedSection === 'players'
       ? requestedSection
       : 'requests'
   const [overview, setOverview] = useState<AdminOverview>(defaultOverview)
   const [requests, setRequests] = useState<OrganizerRequestItem[]>([])
   const [reports, setReports] = useState<IncidentReportItem[]>([])
   const [organizerGrants, setOrganizerGrants] = useState<OrganizerGrantItem[]>([])
+  const [rankingBoards, setRankingBoards] = useState<RankingBoardItem[]>([])
+  const [selectedBoardId, setSelectedBoardId] = useState<number | null>(null)
+  const [players, setPlayers] = useState<PlayerItem[]>([])
+  const [editTargetPlayer, setEditTargetPlayer] = useState<PlayerItem | null>(null)
+  const [editPoints, setEditPoints] = useState('')
+  const [isEditingPlayer, setIsEditingPlayer] = useState(false)
+  const [editErrorMessage, setEditErrorMessage] = useState<string | null>(null)
+  const [suspendTargetPlayer, setSuspendTargetPlayer] = useState<PlayerItem | null>(null)
+  const [suspendReason, setSuspendReason] = useState('')
+  const [isSuspendingPlayer, setIsSuspendingPlayer] = useState(false)
+  const [suspendErrorMessage, setSuspendErrorMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [isBoardLoading, setIsBoardLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [actioningRequestId, setActioningRequestId] = useState<number | null>(null)
-  const [actioningReportId, setActioningReportId] = useState<number | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
+
+  // FE-03: Decision dialog state
+  const [decisionTargetReport, setDecisionTargetReport] = useState<IncidentReportItem | null>(null)
+  const [decisionNote, setDecisionNote] = useState('')
+  const [decisionPenaltyPoints, setDecisionPenaltyPoints] = useState('')
+  const [decisionSeverity, setDecisionSeverity] = useState('')
+  const [decisionAction, setDecisionAction] = useState<'resolved' | 'rejected' | null>(null)
+  const [isSubmittingDecision, setIsSubmittingDecision] = useState(false)
+  const [decisionErrorMessage, setDecisionErrorMessage] = useState<string | null>(null)
+
+  // FE-04: Status filter state
+  const [reportStatusFilter, setReportStatusFilter] = useState<'actionable' | 'resolved' | 'rejected' | 'all'>('actionable')
+
+  // FE-07: Comments state
+  const [reportComments, setReportComments] = useState<Record<number, IncidentReportComment[]>>({})
+  const [loadingCommentIds, setLoadingCommentIds] = useState<Set<number>>(new Set())
+  const [expandedReportId, setExpandedReportId] = useState<number | null>(null)
 
   async function loadAdminData() {
     setIsLoading(true)
     setErrorMessage(null)
 
     try {
-      const [overviewData, requestData, reportData, organizerGrantData] = await Promise.all([
+      const [overviewData, requestData, reportData, organizerGrantData, boardsData] = await Promise.all([
         fetchAdminOverview(),
         fetchPendingOrganizerRequests(),
         fetchBattleIncidentReports(),
         fetchOrganizerGrantAccounts(),
+        fetchAdminRankingBoards(),
       ])
 
       setOverview(overviewData)
       setRequests(requestData)
       setReports(reportData)
       setOrganizerGrants(organizerGrantData)
+      setRankingBoards(boardsData)
+
+      const firstBoard = boardsData[0]
+      if (firstBoard) {
+        setSelectedBoardId(firstBoard.id)
+        const playerData = await fetchAdminPlayers(firstBoard.id)
+        setPlayers(playerData)
+      }
     } catch (error) {
       if (error instanceof Error) {
         setErrorMessage(error.message)
@@ -149,48 +196,176 @@ export function AdminPage() {
     }
   }
 
-  async function handleReportDecision(reportId: number, decision: 'resolved' | 'rejected') {
-    if (actioningReportId !== null) {
+  function openDecisionDialog(report: IncidentReportItem, action: 'resolved' | 'rejected') {
+    setDecisionTargetReport(report)
+    setDecisionAction(action)
+    setDecisionNote('')
+    setDecisionPenaltyPoints('')
+    setDecisionSeverity(report.severity ?? '')
+    setDecisionErrorMessage(null)
+  }
+
+  async function handleSubmitDecision() {
+    if (!decisionTargetReport || !decisionAction || isSubmittingDecision) return
+
+    if (decisionNote.trim().length < 3) {
+      setDecisionErrorMessage('Decision note must be at least 3 characters.')
       return
     }
 
-    setActioningReportId(reportId)
-    setFeedbackMessage(null)
+    setIsSubmittingDecision(true)
+    setDecisionErrorMessage(null)
 
     try {
-      const decisionLabel = decision === 'resolved' ? 'resolved' : 'rejected'
-      await resolveIncidentReport(reportId, {
-        decision,
-        decision_note: `Incident ${decisionLabel} by admin panel review.`,
-      })
+      const payload: Parameters<typeof resolveIncidentReport>[1] = {
+        decision: decisionAction,
+        decision_note: decisionNote.trim(),
+      }
+
+      if (decisionSeverity) {
+        payload.severity = decisionSeverity as 'low' | 'medium' | 'high' | 'critical'
+      }
+
+      const parsedPoints = parseFloat(decisionPenaltyPoints)
+      if (
+        decisionAction === 'resolved' &&
+        decisionPenaltyPoints.trim() !== '' &&
+        !Number.isNaN(parsedPoints)
+      ) {
+        payload.penalty_points = parsedPoints
+      }
+
+      await resolveIncidentReport(decisionTargetReport.id, payload)
 
       setReports((current) =>
-        current.map((report) =>
-          report.id === reportId
-            ? {
-                ...report,
-                status: decision === 'resolved' ? 'resolved' : 'rejected',
-              }
-            : report,
+        current.map((r) =>
+          r.id === decisionTargetReport.id ? { ...r, status: decisionAction } : r,
         ),
       )
       setFeedbackMessage(
-        decision === 'resolved'
+        decisionAction === 'resolved'
           ? 'Incident report resolved.'
           : 'Incident report rejected.',
       )
+      setDecisionTargetReport(null)
+      setDecisionAction(null)
+      setDecisionNote('')
+      setDecisionPenaltyPoints('')
+      setDecisionSeverity('')
     } catch (error) {
-      if (error instanceof Error) {
-        setFeedbackMessage(error.message)
-      } else {
-        setFeedbackMessage('Unable to submit report decision.')
-      }
+      setDecisionErrorMessage(
+        error instanceof Error ? error.message : 'Unable to submit report decision.',
+      )
     } finally {
-      setActioningReportId(null)
+      setIsSubmittingDecision(false)
     }
   }
 
-  function selectSection(section: 'requests' | 'reports' | 'organizers') {
+  async function handleToggleComments(reportId: number) {
+    if (expandedReportId === reportId) {
+      setExpandedReportId(null)
+      return
+    }
+
+    if (reportComments[reportId] !== undefined) {
+      setExpandedReportId(reportId)
+      return
+    }
+
+    setLoadingCommentIds((prev) => new Set(prev).add(reportId))
+    setExpandedReportId(reportId)
+
+    try {
+      const comments = await fetchReportComments(reportId)
+      setReportComments((prev) => ({ ...prev, [reportId]: comments }))
+    } catch {
+      setReportComments((prev) => ({ ...prev, [reportId]: [] }))
+    } finally {
+      setLoadingCommentIds((prev) => {
+        const next = new Set(prev)
+        next.delete(reportId)
+        return next
+      })
+    }
+  }
+
+  async function handleBoardChange(boardId: number) {
+    setSelectedBoardId(boardId)
+    setIsBoardLoading(true)
+    try {
+      const playerData = await fetchAdminPlayers(boardId)
+      setPlayers(playerData)
+    } catch (error) {
+      setFeedbackMessage(error instanceof Error ? error.message : 'Unable to load players.')
+    } finally {
+      setIsBoardLoading(false)
+    }
+  }
+
+  async function handleEditPlayer() {
+    if (!editTargetPlayer || isEditingPlayer) return
+    const parsed = parseFloat(editPoints)
+    if (Number.isNaN(parsed) || parsed < 0) {
+      setEditErrorMessage('Enter a valid points value.')
+      return
+    }
+
+    setIsEditingPlayer(true)
+    setEditErrorMessage(null)
+
+    try {
+      const updated = await updateAdminPlayer(editTargetPlayer.id, parsed)
+      setPlayers((current) =>
+        current.map((p) => (p.id === editTargetPlayer.id ? { ...p, ...updated } : p)),
+      )
+      setEditTargetPlayer(null)
+      setEditPoints('')
+    } catch (error) {
+      setEditErrorMessage(error instanceof Error ? error.message : 'Unable to update player.')
+    } finally {
+      setIsEditingPlayer(false)
+    }
+  }
+
+  async function handleSuspendPlayer() {
+    if (!suspendTargetPlayer?.user_id || isSuspendingPlayer) return
+
+    setIsSuspendingPlayer(true)
+    setSuspendErrorMessage(null)
+
+    try {
+      await suspendAdminPlayer(suspendTargetPlayer.user_id, suspendReason || undefined)
+      setPlayers((current) =>
+        current.map((p) =>
+          p.id === suspendTargetPlayer.id
+            ? { ...p, user: { ...p.user, suspended_at: new Date().toISOString() } }
+            : p,
+        ),
+      )
+      setSuspendTargetPlayer(null)
+      setSuspendReason('')
+    } catch (error) {
+      setSuspendErrorMessage(error instanceof Error ? error.message : 'Unable to suspend player.')
+    } finally {
+      setIsSuspendingPlayer(false)
+    }
+  }
+
+  async function handleUnsuspendPlayer(player: PlayerItem) {
+    if (!player.user_id) return
+    try {
+      await unsuspendAdminPlayer(player.user_id)
+      setPlayers((current) =>
+        current.map((p) =>
+          p.id === player.id ? { ...p, user: { ...p.user, suspended_at: null } } : p,
+        ),
+      )
+    } catch (error) {
+      setFeedbackMessage(error instanceof Error ? error.message : 'Unable to lift suspension.')
+    }
+  }
+
+  function selectSection(section: 'requests' | 'reports' | 'organizers' | 'players') {
     const nextParams = new URLSearchParams(searchParams)
     nextParams.set('section', section)
     setSearchParams(nextParams, { replace: true })
@@ -214,9 +389,26 @@ export function AdminPage() {
         label: 'Active Organizer Grants',
         value: overview.organizer_grants_active,
       },
+      {
+        label: 'Open Reports',
+        value: reports.filter((r) => r.status === 'open' || r.status === 'under_review').length,
+      },
     ],
-    [overview],
+    [overview, reports],
   )
+
+  const filteredReports = useMemo(() => {
+    if (reportStatusFilter === 'actionable') {
+      return reports.filter((r) => r.status === 'open' || r.status === 'under_review')
+    }
+    if (reportStatusFilter === 'resolved') {
+      return reports.filter((r) => r.status === 'resolved')
+    }
+    if (reportStatusFilter === 'rejected') {
+      return reports.filter((r) => r.status === 'rejected')
+    }
+    return reports
+  }, [reports, reportStatusFilter])
 
   return (
     <MainLayout>
@@ -252,7 +444,7 @@ export function AdminPage() {
               </CardHeader>
 
               <CardContent className="space-y-3 pt-3">
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
                   {statCards.map((card) => (
                     <CardInset key={card.label} className="border-bleyd-accent/18 bg-black/30">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/62">
@@ -304,6 +496,18 @@ export function AdminPage() {
                           )}
                         >
                           Organizers
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectSection('players')}
+                          className={cn(
+                            'inline-flex h-9 w-full items-center justify-start rounded-sm border px-3 text-xs font-semibold uppercase tracking-[0.12em] transition',
+                            activeSection === 'players'
+                              ? 'border-bleyd-accent/40 bg-bleyd-accent/12 text-bleyd-accent'
+                              : 'border-transparent bg-black/20 text-white/75 hover:border-white/12 hover:bg-white/7',
+                          )}
+                        >
+                          Players
                         </button>
                       </div>
                     </CardInset>
@@ -393,11 +597,39 @@ export function AdminPage() {
                     ) : activeSection === 'reports' ? (
                       <CardInset className="border-white/10 bg-black/25 p-0">
                         <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">
-                          <div className="flex items-center gap-2">
-                            <AlertTriangle className="size-4 text-bleyd-accent" aria-hidden="true" />
-                            <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-white">
-                              Duel Incident Reports
-                            </h3>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <AlertTriangle className="size-4 text-bleyd-accent" aria-hidden="true" />
+                              <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-white">
+                                Duel Incident Reports
+                              </h3>
+                            </div>
+
+                            {/* FE-04: Status filter bar */}
+                            <div className="flex items-center gap-1">
+                              {(
+                                [
+                                  { key: 'actionable', label: 'Actionable' },
+                                  { key: 'resolved', label: 'Resolved' },
+                                  { key: 'rejected', label: 'Rejected' },
+                                  { key: 'all', label: 'All' },
+                                ] as const
+                              ).map(({ key, label }) => (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() => setReportStatusFilter(key)}
+                                  className={cn(
+                                    'inline-flex h-7 items-center rounded-sm border px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] transition',
+                                    reportStatusFilter === key
+                                      ? 'border-bleyd-accent/40 bg-bleyd-accent/12 text-bleyd-accent'
+                                      : 'border-transparent bg-black/20 text-white/75 hover:border-white/12 hover:bg-white/7',
+                                  )}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
                           </div>
                         </div>
 
@@ -405,70 +637,431 @@ export function AdminPage() {
                           <div className="px-4 py-5 text-sm text-white/72">Loading report queue...</div>
                         ) : errorMessage ? (
                           <div className="px-4 py-5 text-sm text-[#f2b36f]">{errorMessage}</div>
-                        ) : reports.length === 0 ? (
-                          <div className="px-4 py-5 text-sm text-white/66">No duel incident reports.</div>
+                        ) : filteredReports.length === 0 ? (
+                          <div className="px-4 py-5 text-sm text-white/66">No reports match this filter.</div>
                         ) : (
+                          <>
+                            <div className="overflow-x-auto">
+                              <table className="min-w-full divide-y divide-white/8">
+                                <thead>
+                                  <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
+                                    <th className="px-3 py-2.5 sm:px-4">Reported User</th>
+                                    <th className="px-3 py-2.5 sm:px-4">Reporter</th>
+                                    <th className="px-3 py-2.5 sm:px-4">Reason</th>
+                                    <th className="px-3 py-2.5 sm:px-4">Status</th>
+                                    <th className="px-3 py-2.5 sm:px-4">Strikes</th>
+                                    <th className="px-3 py-2.5 sm:px-4">Severity / Category</th>
+                                    <th className="px-3 py-2.5 sm:px-4">Created</th>
+                                    <th className="px-3 py-2.5 text-right sm:px-4">Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-white/6">
+                                  {filteredReports.map((report) => (
+                                    <Fragment key={report.id}>
+                                      <tr>
+                                        {/* Reported User */}
+                                        <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
+                                          {report.reported_user?.username
+                                            || report.reported_user?.name
+                                            || `User #${report.reported_user_id ?? 'N/A'}`}
+                                        </td>
+
+                                        {/* Reporter */}
+                                        <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
+                                          {report.reporter_user?.username
+                                            || report.reporter_user?.name
+                                            || (report.reporter_is_anonymous
+                                              ? 'Anonymous'
+                                              : `User #${report.reporter_user_id ?? 'N/A'}`)}
+                                        </td>
+
+                                        {/* FE-05: Reason column */}
+                                        <td
+                                          className="max-w-[160px] px-3 py-3 text-sm text-white/70 sm:px-4"
+                                          title={report.details ?? ''}
+                                        >
+                                          {report.details
+                                            ? report.details.length > 80
+                                              ? `${report.details.slice(0, 80)}…`
+                                              : report.details
+                                            : '—'}
+                                        </td>
+
+                                        {/* Status */}
+                                        <td className="px-3 py-3 text-sm text-white/70 capitalize sm:px-4">
+                                          {report.status.replace('_', ' ')}
+                                        </td>
+
+                                        {/* FE-06: Strikes column */}
+                                        <td className="px-3 py-3 text-sm sm:px-4">
+                                          {(report.reported_user_strike_count ?? 0) >= 2 ? (
+                                            <span className="inline-flex rounded-sm border border-red-500/40 bg-red-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-red-400">
+                                              &#9889; {report.reported_user_strike_count ?? 0}
+                                            </span>
+                                          ) : (
+                                            <span className="text-white/70">
+                                              {report.reported_user_strike_count ?? 0}
+                                            </span>
+                                          )}
+                                        </td>
+
+                                        {/* FE-05: Severity + Category */}
+                                        <td className="px-3 py-3 text-sm sm:px-4">
+                                          <div className="flex flex-wrap items-center gap-1">
+                                            <span className="capitalize text-white/70">{report.severity}</span>
+                                            {report.category ? (
+                                              <span className="inline-flex rounded-sm border border-white/20 bg-white/8 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/70">
+                                                {report.category}
+                                              </span>
+                                            ) : null}
+                                          </div>
+                                        </td>
+
+                                        {/* Created */}
+                                        <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
+                                          {formatDateTime(report.created_at)}
+                                        </td>
+
+                                        {/* Actions */}
+                                        <td className="px-3 py-3 sm:px-4">
+                                          <div className="flex items-center justify-end gap-1.5">
+                                            {/* FE-07: Comments toggle */}
+                                            <button
+                                              type="button"
+                                              onClick={() => void handleToggleComments(report.id)}
+                                              title="View comments"
+                                              className={cn(
+                                                'inline-flex h-8 w-8 items-center justify-center rounded-sm border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70',
+                                                expandedReportId === report.id
+                                                  ? 'border-bleyd-accent/50 bg-bleyd-accent/12 text-bleyd-accent'
+                                                  : 'border-white/15 bg-black/20 text-white/60 hover:border-white/30 hover:text-white/80',
+                                              )}
+                                              aria-label="Toggle comments"
+                                            >
+                                              <MessageSquare className="size-3.5" aria-hidden="true" />
+                                            </button>
+
+                                            {/* FE-03: Decision buttons */}
+                                            {report.status === 'open' || report.status === 'under_review' ? (
+                                              <>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => openDecisionDialog(report, 'resolved')}
+                                                  className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                                                >
+                                                  Resolve
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => openDecisionDialog(report, 'rejected')}
+                                                  className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-white/20 bg-black/20 px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                                                >
+                                                  Reject
+                                                </button>
+                                              </>
+                                            ) : (
+                                              <span className="text-xs text-white/50">No action</span>
+                                            )}
+                                          </div>
+                                        </td>
+                                      </tr>
+
+                                      {/* FE-07: Expanded comments row */}
+                                      {expandedReportId === report.id ? (
+                                        <tr key={`comments-${report.id}`}>
+                                          <td
+                                            colSpan={8}
+                                            className="bg-black/20 px-4 py-3"
+                                          >
+                                            {loadingCommentIds.has(report.id) ? (
+                                              <p className="text-xs text-white/55">Loading comments...</p>
+                                            ) : !reportComments[report.id] || reportComments[report.id].length === 0 ? (
+                                              <p className="text-xs text-white/55">No responses yet.</p>
+                                            ) : (
+                                              <div className="space-y-2">
+                                                {reportComments[report.id].map((comment) => (
+                                                  <div
+                                                    key={comment.id}
+                                                    className="flex items-start gap-2"
+                                                  >
+                                                    <div className="flex-1">
+                                                      <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="text-[11px] font-semibold text-white/80">
+                                                          {comment.author_user?.username
+                                                            || comment.author_user?.name
+                                                            || `User #${comment.author_user_id ?? 'N/A'}`}
+                                                        </span>
+                                                        <span className="text-[10px] text-white/45">
+                                                          {formatDateTime(comment.created_at)}
+                                                        </span>
+                                                        {comment.is_internal ? (
+                                                          <span className="inline-flex rounded-sm border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-400">
+                                                            Internal
+                                                          </span>
+                                                        ) : (
+                                                          <span className="inline-flex rounded-sm border border-white/20 bg-white/8 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/60">
+                                                            Response
+                                                          </span>
+                                                        )}
+                                                      </div>
+                                                      <p className="mt-0.5 text-xs text-white/70">{comment.comment}</p>
+                                                    </div>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ) : null}
+                                    </Fragment>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            {/* FE-03: Report Decision Dialog */}
+                            <Dialog
+                              open={decisionTargetReport !== null}
+                              onOpenChange={(open) => {
+                                if (!open && !isSubmittingDecision) {
+                                  setDecisionTargetReport(null)
+                                  setDecisionAction(null)
+                                  setDecisionNote('')
+                                  setDecisionPenaltyPoints('')
+                                  setDecisionSeverity('')
+                                  setDecisionErrorMessage(null)
+                                }
+                              }}
+                            >
+                              <DialogContent
+                                className="border-white/12 bg-[#0e1117] text-white sm:max-w-md"
+                                aria-describedby={undefined}
+                              >
+                                <DialogHeader>
+                                  <div className="flex items-center gap-2">
+                                    <AlertTriangle className="size-5 text-amber-400" aria-hidden="true" />
+                                    <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                                      Decide Report —{' '}
+                                      {decisionTargetReport?.reported_user?.username
+                                        ?? decisionTargetReport?.reported_user?.name
+                                        ?? `User #${decisionTargetReport?.reported_user_id ?? 'N/A'}`}
+                                    </DialogTitle>
+                                  </div>
+                                </DialogHeader>
+
+                                <div className="space-y-3">
+                                  {/* Decision note */}
+                                  <div className="space-y-1.5">
+                                    <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">
+                                      Decision Note <span className="text-[#f2b36f]">*</span>
+                                    </label>
+                                    <textarea
+                                      rows={3}
+                                      value={decisionNote}
+                                      onChange={(e) => setDecisionNote(e.target.value)}
+                                      placeholder="Describe the decision rationale (min 3 characters)"
+                                      className="w-full resize-none rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50"
+                                    />
+                                  </div>
+
+                                  {/* Severity select */}
+                                  <div className="space-y-1.5">
+                                    <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">
+                                      Severity (optional)
+                                    </label>
+                                    <select
+                                      value={decisionSeverity}
+                                      onChange={(e) => setDecisionSeverity(e.target.value)}
+                                      className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50"
+                                    >
+                                      <option value="">— keep current —</option>
+                                      <option value="low">Low</option>
+                                      <option value="medium">Medium</option>
+                                      <option value="high">High</option>
+                                      <option value="critical">Critical</option>
+                                    </select>
+                                  </div>
+
+                                  {/* Penalty points — only for resolved */}
+                                  {decisionAction === 'resolved' ? (
+                                    <div className="space-y-1.5">
+                                      <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">
+                                        Penalty Points to Deduct (optional)
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        max="1000"
+                                        step="1"
+                                        value={decisionPenaltyPoints}
+                                        onChange={(e) => setDecisionPenaltyPoints(e.target.value)}
+                                        placeholder="Leave blank for no penalty"
+                                        className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50"
+                                      />
+                                      <p className="text-[10px] text-white/45">Leave blank for no penalty</p>
+                                    </div>
+                                  ) : null}
+
+                                  {decisionErrorMessage ? (
+                                    <p className="text-xs text-[#f2b36f]">{decisionErrorMessage}</p>
+                                  ) : null}
+                                </div>
+
+                                <DialogFooter>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDecisionTargetReport(null)
+                                      setDecisionAction(null)
+                                      setDecisionNote('')
+                                      setDecisionPenaltyPoints('')
+                                      setDecisionSeverity('')
+                                      setDecisionErrorMessage(null)
+                                    }}
+                                    disabled={isSubmittingDecision}
+                                    className="inline-flex h-9 items-center justify-center rounded-sm border border-white/20 bg-black/20 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-60"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSubmitDecision()}
+                                    disabled={isSubmittingDecision}
+                                    className={cn(
+                                      'inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border px-4 text-xs font-semibold uppercase tracking-[0.1em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60',
+                                      decisionAction === 'resolved'
+                                        ? 'border-bleyd-accent/70 bg-bleyd-accent/90 text-black hover:bg-[#7bd7d3]'
+                                        : 'border-white/20 bg-black/20 text-white hover:border-white/35 hover:bg-white/8',
+                                    )}
+                                  >
+                                    {isSubmittingDecision
+                                      ? 'Submitting...'
+                                      : decisionAction === 'resolved'
+                                        ? 'Confirm Resolve'
+                                        : 'Confirm Reject'}
+                                  </button>
+                                </DialogFooter>
+                              </DialogContent>
+                            </Dialog>
+                          </>
+                        )}
+                      </CardInset>
+                    ) : activeSection === 'players' ? (
+                      <CardInset className="border-white/10 bg-black/25 p-0">
+                        <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">
+                          <div className="flex items-center gap-2">
+                            <Swords className="size-4 text-bleyd-accent" aria-hidden="true" />
+                            <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-white">
+                              Player Management
+                            </h3>
+                          </div>
+                        </div>
+
+                        {rankingBoards.length > 1 ? (
+                          <div className="flex items-center gap-2 border-b border-white/8 px-3 py-2 sm:px-4">
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/50">Board:</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {rankingBoards.map((board) => (
+                                <button
+                                  key={board.id}
+                                  type="button"
+                                  onClick={() => void handleBoardChange(board.id)}
+                                  className={cn(
+                                    'inline-flex h-7 items-center rounded-sm border px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] transition',
+                                    selectedBoardId === board.id
+                                      ? 'border-bleyd-accent/50 bg-bleyd-accent/12 text-bleyd-accent'
+                                      : 'border-white/15 bg-black/20 text-white/60 hover:border-white/30 hover:text-white/80',
+                                  )}
+                                >
+                                  {board.name ?? board.season_key ?? `Board #${board.id}`}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {isLoading || isBoardLoading ? (
+                          <div className="px-4 py-5 text-sm text-white/72">Loading players...</div>
+                        ) : players.length === 0 ? (
+                          <div className="px-4 py-5 text-sm text-white/66">No ranked players found.</div>
+                        ) : (
+                          <>
                           <div className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-white/8">
                               <thead>
                                 <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
-                                  <th className="px-3 py-2.5 sm:px-4">Reported User</th>
-                                  <th className="px-3 py-2.5 sm:px-4">Reporter</th>
-                                  <th className="px-3 py-2.5 sm:px-4">Status</th>
-                                  <th className="px-3 py-2.5 sm:px-4">Severity</th>
-                                  <th className="px-3 py-2.5 sm:px-4">Created</th>
-                                  <th className="px-3 py-2.5 text-right sm:px-4">Action</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Rank</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Player</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Points</th>
+                                  <th className="px-3 py-2.5 sm:px-4">W / L</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Matches</th>
+                                  <th className="px-3 py-2.5 text-right sm:px-4">Actions</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-white/6">
-                                {reports.map((report) => (
-                                  <tr key={report.id}>
+                                {players.map((player, index) => (
+                                  <tr key={player.id}>
+                                    <td className="px-3 py-3 text-sm font-semibold text-bleyd-accent sm:px-4">
+                                      #{player.rank_position && player.rank_position > 0 ? player.rank_position : index + 1}
+                                    </td>
                                     <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
-                                      {report.reported_user?.username
-                                        || report.reported_user?.name
-                                        || `User #${report.reported_user_id ?? 'N/A'}`}
+                                      <div className="flex items-center gap-2">
+                                        <Users className="size-4 shrink-0 text-white/55" aria-hidden="true" />
+                                        <span>{player.user?.username || player.user?.name || `Player #${player.user_id}`}</span>
+                                        {player.user?.suspended_at ? (
+                                          <span className="inline-flex rounded-sm border border-red-500/40 bg-red-500/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-red-400">
+                                            Suspended
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-3 text-sm text-white/70 sm:px-4">
+                                      {player.points ?? '0'} PTS
                                     </td>
                                     <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
-                                      {report.reporter_user?.username
-                                        || report.reporter_user?.name
-                                        || (report.reporter_is_anonymous ? 'Anonymous' : `User #${report.reporter_user_id ?? 'N/A'}`)}
-                                    </td>
-                                    <td className="px-3 py-3 text-sm text-white/70 capitalize sm:px-4">
-                                      {report.status.replace('_', ' ')}
-                                    </td>
-                                    <td className="px-3 py-3 text-sm text-white/70 capitalize sm:px-4">
-                                      {report.severity}
+                                      {player.wins ?? 0} / {player.losses ?? 0}
                                     </td>
                                     <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
-                                      {formatDateTime(report.created_at)}
+                                      {player.matches_played ?? 0}
                                     </td>
                                     <td className="px-3 py-3 sm:px-4">
                                       <div className="flex items-center justify-end gap-1.5">
-                                        {report.status === 'open' || report.status === 'under_review' ? (
-                                          <>
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                void handleReportDecision(report.id, 'resolved')
-                                              }}
-                                              disabled={actioningReportId === report.id}
-                                              className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
-                                            >
-                                              Resolve
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                void handleReportDecision(report.id, 'rejected')
-                                              }}
-                                              disabled={actioningReportId === report.id}
-                                              className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-white/20 bg-black/20 px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
-                                            >
-                                              Reject
-                                            </button>
-                                          </>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditErrorMessage(null)
+                                            setEditPoints(String(player.points ?? 0))
+                                            setEditTargetPlayer(player)
+                                          }}
+                                          className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-bleyd-accent/30 bg-bleyd-accent/10 text-bleyd-accent transition hover:border-bleyd-accent/60 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50"
+                                          aria-label="Edit player"
+                                        >
+                                          <Pencil className="size-3.5" aria-hidden="true" />
+                                        </button>
+                                        {player.user?.suspended_at ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => void handleUnsuspendPlayer(player)}
+                                            className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-bleyd-accent/30 bg-bleyd-accent/10 text-bleyd-accent transition hover:border-bleyd-accent/60 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50"
+                                            aria-label="Lift suspension"
+                                            title="Lift suspension"
+                                          >
+                                            <ShieldCheck className="size-3.5" aria-hidden="true" />
+                                          </button>
                                         ) : (
-                                          <span className="text-xs text-white/50">No action</span>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setSuspendErrorMessage(null)
+                                              setSuspendReason('')
+                                              setSuspendTargetPlayer(player)
+                                            }}
+                                            className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
+                                            aria-label="Suspend player"
+                                            title="Suspend account"
+                                          >
+                                            <Ban className="size-3.5" aria-hidden="true" />
+                                          </button>
                                         )}
                                       </div>
                                     </td>
@@ -477,6 +1070,143 @@ export function AdminPage() {
                               </tbody>
                             </table>
                           </div>
+
+                          {/* Edit Dialog */}
+                          <Dialog
+                            open={editTargetPlayer !== null}
+                            onOpenChange={(open) => {
+                              if (!open && !isEditingPlayer) {
+                                setEditTargetPlayer(null)
+                                setEditPoints('')
+                                setEditErrorMessage(null)
+                              }
+                            }}
+                          >
+                            <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-sm" aria-describedby={undefined}>
+                              <DialogHeader>
+                                <div className="flex items-center gap-2">
+                                  <Pencil className="size-4 text-bleyd-accent" aria-hidden="true" />
+                                  <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                                    Edit Player
+                                  </DialogTitle>
+                                </div>
+                              </DialogHeader>
+
+                              <p className="text-sm text-white/75">
+                                Adjusting points for{' '}
+                                <span className="font-semibold text-white">
+                                  {editTargetPlayer?.user?.username ?? editTargetPlayer?.user?.name ?? `Player #${editTargetPlayer?.id}`}
+                                </span>
+                              </p>
+
+                              <div className="space-y-1.5">
+                                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">
+                                  Points
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={editPoints}
+                                  onChange={(e) => setEditPoints(e.target.value)}
+                                  className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50"
+                                  placeholder="0.00"
+                                />
+                              </div>
+
+                              {editErrorMessage ? (
+                                <p className="text-xs text-[#f2b36f]">{editErrorMessage}</p>
+                              ) : null}
+
+                              <DialogFooter>
+                                <button
+                                  type="button"
+                                  onClick={() => { setEditTargetPlayer(null); setEditPoints(''); setEditErrorMessage(null) }}
+                                  disabled={isEditingPlayer}
+                                  className="inline-flex h-9 items-center justify-center rounded-sm border border-white/20 bg-black/20 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleEditPlayer()}
+                                  disabled={isEditingPlayer}
+                                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  {isEditingPlayer ? 'Saving...' : 'Save'}
+                                </button>
+                              </DialogFooter>
+                            </DialogContent>
+                          </Dialog>
+
+                          {/* Suspend Dialog */}
+                          <Dialog
+                            open={suspendTargetPlayer !== null}
+                            onOpenChange={(open) => {
+                              if (!open && !isSuspendingPlayer) {
+                                setSuspendTargetPlayer(null)
+                                setSuspendReason('')
+                                setSuspendErrorMessage(null)
+                              }
+                            }}
+                          >
+                            <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-md" aria-describedby={undefined}>
+                              <DialogHeader>
+                                <div className="flex items-center gap-2">
+                                  <AlertTriangle className="size-5 text-amber-400" aria-hidden="true" />
+                                  <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                                    Suspend Account
+                                  </DialogTitle>
+                                </div>
+                              </DialogHeader>
+
+                              <p className="text-sm text-white/75">
+                                You are about to suspend{' '}
+                                <span className="font-semibold text-white">
+                                  {suspendTargetPlayer?.user?.username ?? suspendTargetPlayer?.user?.name ?? `Player #${suspendTargetPlayer?.id}`}
+                                </span>
+                                . They will be immediately logged out and will not be able to log in, join tournaments, or duel.
+                              </p>
+
+                              <div className="space-y-1.5">
+                                <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/50">
+                                  Reason (optional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={suspendReason}
+                                  onChange={(e) => setSuspendReason(e.target.value)}
+                                  placeholder="e.g. Violation of community rules"
+                                  className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-amber-400/50 focus:outline-none focus:ring-1 focus:ring-amber-400/50"
+                                />
+                              </div>
+
+                              {suspendErrorMessage ? (
+                                <p className="text-xs text-[#f2b36f]">{suspendErrorMessage}</p>
+                              ) : null}
+
+                              <DialogFooter>
+                                <button
+                                  type="button"
+                                  onClick={() => { setSuspendTargetPlayer(null); setSuspendReason(''); setSuspendErrorMessage(null) }}
+                                  disabled={isSuspendingPlayer}
+                                  className="inline-flex h-9 items-center justify-center rounded-sm border border-white/20 bg-black/20 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSuspendPlayer()}
+                                  disabled={isSuspendingPlayer}
+                                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-red-500/60 bg-red-500/80 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  <Ban className="size-3.5" aria-hidden="true" />
+                                  {isSuspendingPlayer ? 'Suspending...' : 'Suspend'}
+                                </button>
+                              </DialogFooter>
+                            </DialogContent>
+                          </Dialog>
+                          </>
                         )}
                       </CardInset>
                     ) : (

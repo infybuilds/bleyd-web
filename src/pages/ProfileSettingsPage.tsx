@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Camera, Loader2, Trash2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 
+import logoOnly from '../assets/branding/logo-only.png'
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
-import { Avatar } from '../components/ui/avatar'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
@@ -37,7 +37,6 @@ type ProfileSnapshot = {
   form: FormState
   email: string
   roles: string[]
-  profileImagePreview: string | null
 }
 
 type Tone = 'accent' | 'warning'
@@ -107,10 +106,6 @@ export function ProfileSettingsPage() {
   const [email, setEmail] = useState('')
   const [roles, setRoles] = useState<string[]>([])
   const [isEditing, setIsEditing] = useState(false)
-  const [profileImagePreview, setProfileImagePreview] = useState<string | null>(null)
-  const [profileImageFile, setProfileImageFile] = useState<File | null>(null)
-  const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null)
-  const [removeProfileImage, setRemoveProfileImage] = useState(false)
   const [snapshot, setSnapshot] = useState<ProfileSnapshot | null>(null)
   const [regionOptions, setRegionOptions] = useState<AuthLocationOption[]>([])
   const [provinceOptions, setProvinceOptions] = useState<AuthLocationOption[]>([])
@@ -155,21 +150,16 @@ export function ProfileSettingsPage() {
         }
         const nextEmail = user.email ?? ''
         const nextRoles = Array.isArray(user.roles) ? user.roles : []
-        const nextProfileImagePreview = user.profile_image_url ?? null
 
         setRegionOptions(regions)
         setForm(nextForm)
         setEmail(nextEmail)
         setRoles(nextRoles)
-        setProfileImagePreview(nextProfileImagePreview)
-        setProfileImageFile(null)
-        setRemoveProfileImage(false)
         setIsEditing(false)
         setSnapshot({
           form: nextForm,
           email: nextEmail,
           roles: nextRoles,
-          profileImagePreview: nextProfileImagePreview,
         })
       } catch (error) {
         if (ignore) {
@@ -191,14 +181,6 @@ export function ProfileSettingsPage() {
       ignore = true
     }
   }, [isProfileRouteActive])
-
-  useEffect(() => {
-    return () => {
-      if (previewObjectUrl) {
-        URL.revokeObjectURL(previewObjectUrl)
-      }
-    }
-  }, [previewObjectUrl])
 
   useEffect(() => {
     const regionId = toNumberOrUndefined(form.region_id)
@@ -335,42 +317,6 @@ export function ProfileSettingsPage() {
     })
   }
 
-  function handleProfileImageChange(event: ChangeEvent<HTMLInputElement>) {
-    if (!isEditing) {
-      return
-    }
-
-    const file = event.target.files?.[0]
-    if (!file) {
-      return
-    }
-
-    if (previewObjectUrl) {
-      URL.revokeObjectURL(previewObjectUrl)
-    }
-
-    const objectUrl = URL.createObjectURL(file)
-    setPreviewObjectUrl(objectUrl)
-    setProfileImagePreview(objectUrl)
-    setProfileImageFile(file)
-    setRemoveProfileImage(false)
-  }
-
-  function handleRemoveProfileImage() {
-    if (!isEditing) {
-      return
-    }
-
-    if (previewObjectUrl) {
-      URL.revokeObjectURL(previewObjectUrl)
-    }
-
-    setPreviewObjectUrl(null)
-    setProfileImagePreview(null)
-    setProfileImageFile(null)
-    setRemoveProfileImage(true)
-  }
-
   function handleStartEditing() {
     setIsEditing(true)
     setFieldErrors({})
@@ -378,13 +324,6 @@ export function ProfileSettingsPage() {
   }
 
   function handleCancelEditing() {
-    if (previewObjectUrl) {
-      URL.revokeObjectURL(previewObjectUrl)
-    }
-
-    setPreviewObjectUrl(null)
-    setProfileImageFile(null)
-    setRemoveProfileImage(false)
     setFieldErrors({})
     setFeedback(null)
 
@@ -392,7 +331,6 @@ export function ProfileSettingsPage() {
       setForm(snapshot.form)
       setEmail(snapshot.email)
       setRoles(snapshot.roles)
-      setProfileImagePreview(snapshot.profileImagePreview)
     }
 
     setIsEditing(false)
@@ -458,20 +396,10 @@ export function ProfileSettingsPage() {
         region_id: hasCompleteLocation ? Number(form.region_id) : undefined,
         province_id: hasCompleteLocation ? Number(form.province_id) : undefined,
         city_id: hasCompleteLocation ? Number(form.city_id) : undefined,
-        profile_image: profileImageFile,
-        remove_profile_image: removeProfileImage ? true : undefined,
       })
 
       dispatch(syncProfileSuccess({ user: response.user }))
 
-      if (previewObjectUrl) {
-        URL.revokeObjectURL(previewObjectUrl)
-      }
-
-      setPreviewObjectUrl(null)
-      setProfileImageFile(null)
-      setRemoveProfileImage(false)
-      setProfileImagePreview(response.user.profile_image_url ?? null)
       setRoles(Array.isArray(response.user.roles) ? response.user.roles : [])
       const nextEmail = response.user.email ?? email
       const nextForm: FormState = {
@@ -484,7 +412,6 @@ export function ProfileSettingsPage() {
         city_id: response.user.address?.city_id ? String(response.user.address.city_id) : '',
       }
       const nextRoles = Array.isArray(response.user.roles) ? response.user.roles : []
-      const nextProfileImagePreview = response.user.profile_image_url ?? null
 
       setEmail(nextEmail)
       setForm(nextForm)
@@ -492,7 +419,6 @@ export function ProfileSettingsPage() {
         form: nextForm,
         email: nextEmail,
         roles: nextRoles,
-        profileImagePreview: nextProfileImagePreview,
       })
       setIsEditing(false)
       setFeedback({
@@ -543,51 +469,14 @@ export function ProfileSettingsPage() {
                 </CardInset>
               ) : (
                 <form onSubmit={handleSubmit} className="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)]">
-                  <CardInset className="space-y-3 border-white/10">
-                    <div className="flex justify-center">
-                      <Avatar
-                        name={`${form.first_name} ${form.last_name}`.trim() || form.username || 'User'}
-                        imageUrl={profileImagePreview}
-                        size="lg"
-                        className="size-24"
-                      />
-                    </div>
-                    <label className="block">
-                      <span className="mb-1.5 block text-xs uppercase tracking-[0.12em] text-white/65">
-                        Profile Image
-                      </span>
-                      <span
-                        className={cn(
-                          'inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-white/15 bg-white/5 text-xs font-semibold uppercase tracking-[0.1em] text-white/85 transition',
-                          isEditing
-                            ? 'cursor-pointer hover:border-bleyd-accent/55 hover:bg-bleyd-accent/10'
-                            : 'cursor-default opacity-75',
-                        )}
-                      >
-                        <Camera className="size-4" aria-hidden="true" />
-                        Upload Image
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleProfileImageChange}
-                        disabled={!isEditing}
-                        className="sr-only"
-                      />
-                    </label>
-                    <Button
-                      type="button"
-                      variant="muted"
-                      size="sm"
-                      className="w-full"
-                      onClick={handleRemoveProfileImage}
-                      disabled={!isEditing || (!profileImagePreview && !profileImageFile)}
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                      Remove image
-                    </Button>
-                    <p className="text-[11px] text-white/55">
-                      Max upload size: 5MB. JPG, PNG, and WebP are accepted.
+                  <CardInset className="flex flex-col items-center justify-center gap-3 border-white/10">
+                    <img
+                      src={logoOnly}
+                      alt="Bleyd"
+                      className="size-24 object-contain"
+                    />
+                    <p className="text-center text-[11px] text-white/45">
+                      {`${form.first_name} ${form.last_name}`.trim() || form.username || 'Blader'}
                     </p>
                   </CardInset>
 

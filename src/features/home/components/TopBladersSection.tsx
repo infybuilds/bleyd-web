@@ -109,7 +109,7 @@ export function TopBladersSection({
 
                 <div className="text-right">
                   <div
-                    className={`text-sm font-semibold uppercase tracking-[0.04em] ${
+                    className={`whitespace-nowrap text-sm font-semibold uppercase tracking-[0.04em] ${
                       index < 3 ? 'text-bleyd-accent' : 'text-white/85'
                     }`}
                   >

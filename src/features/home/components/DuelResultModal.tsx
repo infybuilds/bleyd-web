@@ -179,6 +179,17 @@ export function DuelResultModal({
               </Button>
             </div>
 
+            <div className="flex justify-center pb-4">
+              <Button
+                type="button"
+                disabled
+                variant="outline"
+                className="h-9 rounded-[2px] border-white/20 px-8 text-[11px] uppercase tracking-[0.16em] text-white/35 cursor-not-allowed"
+              >
+                Report
+              </Button>
+            </div>
+
             {message ? (
               <div className="border-t border-bleyd-accent/22 px-6 py-3 sm:px-8">
                 <div className="flex flex-wrap items-center gap-2">

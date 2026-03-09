@@ -74,6 +74,7 @@ type SignInPayload = {
     username?: string | null
     roles?: string[]
     capabilities?: Partial<AuthCapabilities>
+    ranking_points?: number | null
   }
   remember: boolean
 }
@@ -85,6 +86,7 @@ type SyncProfilePayload = {
     username?: string | null
     roles?: string[]
     capabilities?: Partial<AuthCapabilities>
+    ranking_points?: number | null
   }
 }
 
@@ -126,11 +128,14 @@ const authSlice = createSlice({
       const displayName = (user.username || user.name || 'Bleyd User')?.trim?.() || 'Bleyd User'
       const persistenceMode: AuthPersistenceMode = remember ? 'local' : 'session'
 
+      const points =
+        typeof user.ranking_points === 'number' ? user.ranking_points : null
+
       state.isAuthenticated = true
       state.role = role
       state.userId = userId
       state.displayName = displayName
-      state.points = null
+      state.points = points
       state.token = accessToken
       state.persistenceMode = persistenceMode
       state.capabilities = capabilities
@@ -141,7 +146,7 @@ const authSlice = createSlice({
           role,
           userId,
           displayName,
-          points: null,
+          points,
           token: accessToken,
           capabilities,
         },
@@ -163,10 +168,16 @@ const authSlice = createSlice({
         (action.payload.user.username || action.payload.user.name || state.displayName || 'Bleyd User')
           ?.trim?.() || 'Bleyd User'
 
+      const points =
+        typeof action.payload.user.ranking_points === 'number'
+          ? action.payload.user.ranking_points
+          : state.points
+
       state.role = role
       state.userId = userId
       state.displayName = displayName
       state.capabilities = capabilities
+      state.points = points
 
       persistAuthSession(
         {
@@ -174,7 +185,7 @@ const authSlice = createSlice({
           role,
           userId,
           displayName,
-          points: state.points,
+          points,
           token: state.token,
           capabilities,
         },

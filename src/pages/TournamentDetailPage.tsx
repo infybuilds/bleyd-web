@@ -321,6 +321,14 @@ export function TournamentDetailPage() {
   const [participant2ScoreInput, setParticipant2ScoreInput] = useState('')
   const [reportErrorMessage, setReportErrorMessage] = useState<string | null>(null)
   const [reportingMatchId, setReportingMatchId] = useState<number | null>(null)
+  const [isGeneratingSwissRound, setIsGeneratingSwissRound] = useState(false)
+  const [generateSwissRoundError, setGenerateSwissRoundError] = useState<string | null>(null)
+  const [isGeneratingDoubleStageFinals, setIsGeneratingDoubleStageFinals] = useState(false)
+  const [generateDoubleStageFinalsError, setGenerateDoubleStageFinalsError] = useState<string | null>(null)
+  const [assigningMatchToStation, setAssigningMatchToStation] = useState<number | null>(null)
+  const [stationAssignErrors, setStationAssignErrors] = useState<Record<number, string>>({})
+  const [isRandomizingSeeds, setIsRandomizingSeeds] = useState(false)
+  const [randomizeSeedsError, setRandomizeSeedsError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!idOrSlug) {
@@ -1456,6 +1464,35 @@ export function TournamentDetailPage() {
       return renderEliminationBracketTab()
     }
 
+    const maxRoundNumber = rounds.length > 0 ? Math.max(...rounds.map((r) => r.round_number)) : 0
+    const lastRoundMatches = matches.filter(
+      (match) => (match.round?.round_number ?? 0) === maxRoundNumber,
+    )
+    const lastRoundAllDone =
+      lastRoundMatches.length > 0 &&
+      lastRoundMatches.every((match) => resolveMatchStatusKey(match) === 'completed')
+
+    const showGenerateSwissRoundButton =
+      isOrganizerOwner &&
+      formatKey === 'swiss' &&
+      isTournamentOngoing &&
+      rounds.length > 0 &&
+      lastRoundAllDone
+
+    const allMatchesDone =
+      matches.length > 0 && matches.every((match) => resolveMatchStatusKey(match) === 'completed')
+    const hasFinalsGenerated = rounds.some((round) => {
+      const bt = normalizeFormatKey(round.bracket_type)
+      return bt === 'single_elimination' || bt === 'double_elimination'
+    })
+
+    const showGenerateDoubleStageFinalsButton =
+      isOrganizerOwner &&
+      formatKey === 'double_stage' &&
+      isTournamentOngoing &&
+      allMatchesDone &&
+      !hasFinalsGenerated
+
     return (
       <div className="space-y-4">
         <CardInset className="border-bleyd-accent/15">
@@ -1465,6 +1502,44 @@ export function TournamentDetailPage() {
             <Badge>Matches: {matches.length}</Badge>
           </div>
         </CardInset>
+
+        {showGenerateSwissRoundButton ? (
+          <CardInset className="border-bleyd-accent/20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-white/65">All matches in the current round are complete.</p>
+              <button
+                type="button"
+                onClick={() => void handleGenerateSwissNextRound()}
+                disabled={isGeneratingSwissRound}
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isGeneratingSwissRound ? 'Generating...' : 'Generate Next Round'}
+              </button>
+            </div>
+            {generateSwissRoundError ? (
+              <p className="mt-1 text-xs text-[#f2b36f]">{generateSwissRoundError}</p>
+            ) : null}
+          </CardInset>
+        ) : null}
+
+        {showGenerateDoubleStageFinalsButton ? (
+          <CardInset className="border-bleyd-accent/20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-white/65">Group stage is complete. Ready to generate finals bracket.</p>
+              <button
+                type="button"
+                onClick={() => void handleGenerateDoubleStageFinals()}
+                disabled={isGeneratingDoubleStageFinals}
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isGeneratingDoubleStageFinals ? 'Generating...' : 'Generate Finals'}
+              </button>
+            </div>
+            {generateDoubleStageFinalsError ? (
+              <p className="mt-1 text-xs text-[#f2b36f]">{generateDoubleStageFinalsError}</p>
+            ) : null}
+          </CardInset>
+        ) : null}
 
         <div className="space-y-3">
           {orderedRounds.map((round) => {
@@ -1647,6 +1722,109 @@ export function TournamentDetailPage() {
       setStartErrorMessage(resolveApiErrorMessage(error))
     } finally {
       setIsStartingTournament(false)
+    }
+  }
+
+  async function handleGenerateSwissNextRound() {
+    if (!idOrSlug || !authSession.token || isGeneratingSwissRound) {
+      return
+    }
+
+    setIsGeneratingSwissRound(true)
+    setGenerateSwissRoundError(null)
+
+    try {
+      await apiRequest(`/tournaments/${idOrSlug}/bracket/swiss/generate-next-round`, {
+        method: 'POST',
+        token: authSession.token,
+      })
+
+      setReloadKey((current) => current + 1)
+    } catch (error) {
+      setGenerateSwissRoundError(resolveApiErrorMessage(error))
+    } finally {
+      setIsGeneratingSwissRound(false)
+    }
+  }
+
+  async function handleGenerateDoubleStageFinals() {
+    if (!idOrSlug || !authSession.token || isGeneratingDoubleStageFinals) {
+      return
+    }
+
+    setIsGeneratingDoubleStageFinals(true)
+    setGenerateDoubleStageFinalsError(null)
+
+    try {
+      await apiRequest(`/tournaments/${idOrSlug}/bracket/double-stage/generate-finals`, {
+        method: 'POST',
+        token: authSession.token,
+      })
+
+      setReloadKey((current) => current + 1)
+    } catch (error) {
+      setGenerateDoubleStageFinalsError(resolveApiErrorMessage(error))
+    } finally {
+      setIsGeneratingDoubleStageFinals(false)
+    }
+  }
+
+  async function handleAssignMatchToStation(stationId: number, matchId: number) {
+    if (!idOrSlug || !authSession.token || assigningMatchToStation !== null) {
+      return
+    }
+
+    setAssigningMatchToStation(stationId)
+    setStationAssignErrors((current) => {
+      const next = { ...current }
+      delete next[stationId]
+      return next
+    })
+
+    try {
+      const response = await apiRequest<DataEnvelope<TournamentMatchResource>>(
+        `/tournaments/${idOrSlug}/matches/${matchId}`,
+        {
+          method: 'PATCH',
+          token: authSession.token,
+          body: { station_id: stationId },
+        },
+      )
+
+      const updatedMatch = response.data
+      setMatches((current) =>
+        current.map((match) => (match.id === updatedMatch.id ? { ...match, ...updatedMatch } : match)),
+      )
+    } catch (error) {
+      setStationAssignErrors((current) => ({
+        ...current,
+        [stationId]: resolveApiErrorMessage(error),
+      }))
+    } finally {
+      setAssigningMatchToStation(null)
+    }
+  }
+
+  async function handleRandomizeSeeds() {
+    if (!idOrSlug || !authSession.token || isRandomizingSeeds) {
+      return
+    }
+
+    setIsRandomizingSeeds(true)
+    setRandomizeSeedsError(null)
+
+    try {
+      await apiRequest(`/tournaments/${idOrSlug}/players/reassign-seeds`, {
+        method: 'POST',
+        token: authSession.token,
+        body: { randomize: true },
+      })
+
+      setReloadKey((current) => current + 1)
+    } catch (error) {
+      setRandomizeSeedsError(resolveApiErrorMessage(error))
+    } finally {
+      setIsRandomizingSeeds(false)
     }
   }
 
@@ -1853,10 +2031,19 @@ export function TournamentDetailPage() {
       stationMatchCount.set(match.station_id, (stationMatchCount.get(match.station_id) ?? 0) + 1)
     })
 
+    const unassignedPendingMatches = matches.filter(
+      (match) => !match.station_id && normalizeFormatKey(match.status) === 'pending',
+    )
+
+    const canAssignStations = isOrganizerOwner && isTournamentOngoing
+
     return (
       <div className="grid gap-3 md:grid-cols-2">
         {stations.map((station) => {
           const usage = stationMatchCount.get(station.id) ?? 0
+          const isAssigning = assigningMatchToStation === station.id
+          const assignError = stationAssignErrors[station.id] ?? null
+
           return (
             <CardInset key={station.id} className="border-white/10">
               <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
@@ -1868,6 +2055,46 @@ export function TournamentDetailPage() {
                 </Badge>
                 <Badge>Matches: {usage}</Badge>
               </div>
+              {canAssignStations ? (
+                <div className="mt-3">
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-white/60">
+                    Assign match
+                  </label>
+                  <select
+                    disabled={isAssigning || assigningMatchToStation !== null}
+                    defaultValue=""
+                    onChange={(e) => {
+                      const matchId = Number(e.target.value)
+                      if (matchId) {
+                        void handleAssignMatchToStation(station.id, matchId)
+                        e.target.value = ''
+                      }
+                    }}
+                    className="w-full rounded-sm border border-white/15 bg-black/35 px-2 py-1.5 text-xs text-white/85 focus:outline-none focus:ring-2 focus:ring-bleyd-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <option value="" disabled>
+                      {isAssigning ? 'Assigning...' : '— Select a pending match —'}
+                    </option>
+                    {unassignedPendingMatches.map((match) => {
+                      const p1 = resolveMatchParticipantName(match, 1)
+                      const p2 = resolveMatchParticipantName(match, 2)
+                      return (
+                        <option key={match.id} value={match.id}>
+                          Match {match.match_number ?? match.id}: {p1} vs {p2}
+                        </option>
+                      )
+                    })}
+                    {unassignedPendingMatches.length === 0 ? (
+                      <option disabled value="">
+                        No unassigned pending matches
+                      </option>
+                    ) : null}
+                  </select>
+                  {assignError ? (
+                    <p className="mt-1 text-[11px] text-[#f2b36f]">{assignError}</p>
+                  ) : null}
+                </div>
+              ) : null}
             </CardInset>
           )
         })}
@@ -1884,8 +2111,32 @@ export function TournamentDetailPage() {
       )
     }
 
+    const canRandomizeSeeds =
+      isOrganizerOwner &&
+      (normalizeFormatKey(tournament?.status) === 'registration_open' ||
+        normalizeFormatKey(tournament?.status) === 'registration_closed')
+
     return (
       <>
+        {canRandomizeSeeds ? (
+          <CardInset className="border-bleyd-accent/20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-white/65">Randomize seed order before bracket generation.</p>
+              <button
+                type="button"
+                onClick={() => void handleRandomizeSeeds()}
+                disabled={isRandomizingSeeds}
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isRandomizingSeeds ? 'Randomizing...' : 'Randomize Seeds'}
+              </button>
+            </div>
+            {randomizeSeedsError ? (
+              <p className="mt-1 text-xs text-[#f2b36f]">{randomizeSeedsError}</p>
+            ) : null}
+          </CardInset>
+        ) : null}
+
         <CardInset className="border-white/10 p-0">
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
@@ -2130,6 +2381,18 @@ export function TournamentDetailPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="muted">{statusLabel}</Badge>
+              {isOrganizerOwner &&
+              idOrSlug &&
+              (normalizeFormatKey(tournament?.status) === 'draft' ||
+                normalizeFormatKey(tournament?.status) === 'registration_open') ? (
+                <Link
+                  to={routePaths.tournamentEdit(idOrSlug)}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-white/25 bg-transparent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white/88 transition hover:border-white/45 hover:text-white"
+                >
+                  <SquarePen className="size-3.5" aria-hidden="true" />
+                  Edit
+                </Link>
+              ) : null}
               {isOrganizerOwner ? (
                 <button
                   type="button"

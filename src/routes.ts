@@ -11,6 +11,7 @@ export default [
   route('rankings', './routes/rankings.route.tsx'),
   route('ranking', './routes/ranking.route.tsx'),
   route('tournaments/:idOrSlug', './routes/tournament-detail.route.tsx'),
+  route('tournaments/:idOrSlug/edit', './routes/tournament-edit.route.tsx'),
   route('dashboard', './routes/dashboard.route.tsx'),
   route('profile', './routes/profile.route.tsx'),
   route('my-reports', './routes/my-reports.route.tsx'),

@@ -725,7 +725,7 @@ export function EventsPage() {
                           to={routePaths.tournamentCreate}
                           className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent px-3 text-xs font-semibold uppercase tracking-[0.12em] text-black shadow-[0_0_0_1px_rgba(100,198,194,0.35),0_0_24px_rgba(100,198,194,0.18)] transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
                         >
-                          Create event
+                          Create Tournament
                         </Link>
                       ) : null}
                       {!canCreateTournament && canRequestOrganizerRole ? (

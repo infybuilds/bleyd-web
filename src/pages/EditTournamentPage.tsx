@@ -1,0 +1,880 @@
+import axios from 'axios'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, CalendarPlus2 } from 'lucide-react'
+
+import { MainLayout } from '../components/layouts/MainLayout'
+import { SiteNavbar } from '../components/layouts/SiteNavbar'
+import {
+  fetchCities,
+  fetchProvinces,
+  fetchRegions,
+  type AuthLocationOption,
+} from '../features/auth/services/authService'
+import { apiAxios } from '../services/http/axiosClient'
+import { apiRequest } from '../services/http/client'
+import { routePaths } from '../routes/route-paths'
+import { useAppSelector } from '../store/hooks'
+
+type TournamentResource = {
+  id: number | string
+  slug?: string | null
+  title?: string | null
+  description?: string | null
+  status?: string | null
+  starts_at?: string | null
+  organizer_user_id?: number | null
+  format?: { name?: string | null } | null
+  type?: { name?: string | null } | null
+  registration?: {
+    fee_type?: string | null
+    require_check_in?: boolean
+    check_in_duration?: number | null
+    check_in_admin_only?: boolean
+    is_tentative?: boolean
+  } | null
+  region?: { id?: number | null } | null
+  province?: { id?: number | null } | null
+  city?: { id?: number | null } | null
+  region_id?: number | null
+  province_id?: number | null
+  city_id?: number | null
+}
+
+type DataEnvelope<T> = { data: T }
+
+type BracketType = 'single_stage' | 'two_stage'
+type FeeType = 'free' | 'paid'
+type FinalStage = 'single_elimination' | 'double_elimination' | 'swiss' | 'round_robin'
+
+const EDITABLE_STATUSES = ['draft', 'registration_open']
+
+function normalizeStatusKey(raw?: string | null) {
+  if (!raw) return ''
+  return raw.toLowerCase().trim().replace(/[-\s]+/g, '_')
+}
+
+function toSlug(raw: string) {
+  const value = raw.trim()
+  if (!value) return ''
+  const noProtocol = value.replace(/^https?:\/\//i, '')
+  const noDomain = noProtocol.replace(/^www\./i, '').replace(/^bleyd\.ph\/?/i, '')
+  const noLeadingSlash = noDomain.replace(/^\/+/, '')
+  const candidate = noLeadingSlash.split('/').filter(Boolean).pop() ?? noLeadingSlash
+  return candidate
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+function resolveApiErrorMessage(error: unknown) {
+  if (axios.isAxiosError(error)) {
+    const payload = error.response?.data as
+      | { message?: string; errors?: Record<string, string[] | string> }
+      | undefined
+    if (payload?.errors) {
+      const firstError = Object.values(payload.errors).flatMap((entry) => {
+        if (Array.isArray(entry)) return entry.map((item) => String(item))
+        return [String(entry)]
+      })[0]
+      if (firstError) return firstError
+    }
+    if (typeof payload?.message === 'string' && payload.message.trim()) return payload.message
+    if (typeof error.message === 'string' && error.message.trim()) return error.message
+  }
+  if (error instanceof Error && error.message.trim()) return error.message
+  return 'Unable to update tournament right now.'
+}
+
+function parseDateTimeToInputs(isoString?: string | null): { date: string; time: string } {
+  if (!isoString) return { date: '', time: '' }
+  const d = new Date(isoString)
+  if (Number.isNaN(d.getTime())) return { date: '', time: '' }
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return { date, time }
+}
+
+export function EditTournamentPage() {
+  const { idOrSlug } = useParams<{ idOrSlug: string }>()
+  const navigate = useNavigate()
+  const authSession = useAppSelector((state) => state.auth)
+
+  const [isLoadingTournament, setIsLoadingTournament] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [tournament, setTournament] = useState<TournamentResource | null>(null)
+
+  // Form fields
+  const [title, setTitle] = useState('')
+  const [urlSegment, setUrlSegment] = useState('')
+  const [description, setDescription] = useState('')
+  const [bannerFile, setBannerFile] = useState<File | null>(null)
+  const [feeType, setFeeType] = useState<FeeType>('free')
+  const [hasParticipantCap, setHasParticipantCap] = useState(false)
+  const [participantCap, setParticipantCap] = useState('')
+  const [regionId, setRegionId] = useState('')
+  const [provinceId, setProvinceId] = useState('')
+  const [cityId, setCityId] = useState('')
+  const [regionOptions, setRegionOptions] = useState<AuthLocationOption[]>([])
+  const [provinceOptions, setProvinceOptions] = useState<AuthLocationOption[]>([])
+  const [cityOptions, setCityOptions] = useState<AuthLocationOption[]>([])
+  const [isLoadingRegions, setIsLoadingRegions] = useState(false)
+  const [isLoadingProvinces, setIsLoadingProvinces] = useState(false)
+  const [isLoadingCities, setIsLoadingCities] = useState(false)
+  const [locationError, setLocationError] = useState<string | null>(null)
+  const [startDate, setStartDate] = useState('')
+  const [startTime, setStartTime] = useState('')
+  const [isTentative, setIsTentative] = useState(false)
+  const [requireCheckIn, setRequireCheckIn] = useState(false)
+  const [checkInDuration, setCheckInDuration] = useState('')
+  const [checkInAdminOnly, setCheckInAdminOnly] = useState(true)
+  const [bracketType, setBracketType] = useState<BracketType>('single_stage')
+  const [finalStage, setFinalStage] = useState<FinalStage>('single_elimination')
+  const [hasPlacementMatches, setHasPlacementMatches] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+
+  const [initialRegionId, setInitialRegionId] = useState<string>('')
+  const [initialProvinceId, setInitialProvinceId] = useState<string>('')
+  const [initialCityId, setInitialCityId] = useState<string>('')
+
+  const normalizedSlug = useMemo(() => toSlug(urlSegment), [urlSegment])
+  const slugPreview = normalizedSlug ? `bleyd.ph/${normalizedSlug}` : 'bleyd.ph/<slug>'
+
+  const statusKey = normalizeStatusKey(tournament?.status)
+  const isEditable = EDITABLE_STATUSES.includes(statusKey)
+
+  // Load tournament data
+  useEffect(() => {
+    if (!idOrSlug) {
+      setLoadError('Tournament ID is missing.')
+      setIsLoadingTournament(false)
+      return
+    }
+
+    const controller = new AbortController()
+    setIsLoadingTournament(true)
+    setLoadError(null)
+
+    void (async () => {
+      try {
+        const response = await apiRequest<DataEnvelope<TournamentResource>>(
+          `/tournaments/${idOrSlug}`,
+          { signal: controller.signal, token: authSession.token },
+        )
+
+        const data = response.data
+        setTournament(data)
+
+        // Guard: redirect non-organizer to detail page
+        const organizerId = data?.organizer_user_id ?? null
+        const isOrganizer = Boolean(
+          authSession.isAuthenticated &&
+            authSession.userId &&
+            organizerId &&
+            authSession.userId === organizerId,
+        )
+
+        if (!isOrganizer) {
+          navigate(routePaths.tournamentDetail(idOrSlug), { replace: true })
+          return
+        }
+
+        // Pre-populate form fields
+        setTitle(data.title?.trim() ?? '')
+        setUrlSegment(data.slug?.trim() ?? '')
+        setDescription(data.description?.trim() ?? '')
+
+        const formatName = data.format?.name?.toLowerCase().trim() ?? ''
+        const typeName = data.type?.name?.toLowerCase().trim() ?? ''
+
+        if (typeName === 'double_stage') {
+          setBracketType('two_stage')
+        } else {
+          setBracketType('single_stage')
+        }
+
+        if (
+          formatName === 'single_elimination' ||
+          formatName === 'double_elimination' ||
+          formatName === 'swiss' ||
+          formatName === 'round_robin'
+        ) {
+          setFinalStage(formatName as FinalStage)
+        }
+
+        const feeValue = data.registration?.fee_type?.toLowerCase().trim()
+        if (feeValue === 'paid') {
+          setFeeType('paid')
+        } else {
+          setFeeType('free')
+        }
+
+        setRequireCheckIn(data.registration?.require_check_in === true)
+        setCheckInAdminOnly(data.registration?.check_in_admin_only !== false)
+        setIsTentative(data.registration?.is_tentative === true)
+
+        const duration = data.registration?.check_in_duration
+        if (duration && duration > 0) {
+          setCheckInDuration(String(duration))
+        }
+
+        const { date, time } = parseDateTimeToInputs(data.starts_at)
+        setStartDate(date)
+        setStartTime(time)
+
+        const rId = String(data.region_id ?? data.region?.id ?? '')
+        const pId = String(data.province_id ?? data.province?.id ?? '')
+        const cId = String(data.city_id ?? data.city?.id ?? '')
+        setInitialRegionId(rId)
+        setInitialProvinceId(pId)
+        setInitialCityId(cId)
+        setRegionId(rId)
+      } catch (error) {
+        if (controller.signal.aborted) return
+        if (error instanceof Error) {
+          setLoadError(error.message || 'Unable to load tournament.')
+        } else {
+          setLoadError('Unable to load tournament.')
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingTournament(false)
+        }
+      }
+    })()
+
+    return () => { controller.abort() }
+  }, [authSession.isAuthenticated, authSession.token, authSession.userId, idOrSlug, navigate])
+
+  // Load regions
+  useEffect(() => {
+    let ignore = false
+    setIsLoadingRegions(true)
+    setLocationError(null)
+
+    void fetchRegions()
+      .then((options) => {
+        if (ignore) return
+        setRegionOptions(options)
+      })
+      .catch((error) => {
+        if (ignore) return
+        setLocationError(resolveApiErrorMessage(error))
+        setRegionOptions([])
+      })
+      .finally(() => {
+        if (!ignore) setIsLoadingRegions(false)
+      })
+
+    return () => { ignore = true }
+  }, [])
+
+  // Load provinces when regionId changes
+  useEffect(() => {
+    const parsedRegionId = Number(regionId)
+    if (!Number.isFinite(parsedRegionId) || parsedRegionId <= 0) {
+      setProvinceOptions([])
+      setCityOptions([])
+      if (regionId !== initialRegionId) {
+        setProvinceId('')
+        setCityId('')
+      }
+      return
+    }
+
+    let ignore = false
+    setIsLoadingProvinces(true)
+    setLocationError(null)
+
+    void fetchProvinces(parsedRegionId)
+      .then((options) => {
+        if (ignore) return
+        setProvinceOptions(options)
+        if (regionId === initialRegionId) {
+          setProvinceId(initialProvinceId)
+        } else {
+          setProvinceId('')
+          setCityId('')
+        }
+      })
+      .catch((error) => {
+        if (ignore) return
+        setLocationError(resolveApiErrorMessage(error))
+        setProvinceOptions([])
+      })
+      .finally(() => {
+        if (!ignore) setIsLoadingProvinces(false)
+      })
+
+    return () => { ignore = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regionId])
+
+  // Load cities when provinceId changes
+  useEffect(() => {
+    const parsedProvinceId = Number(provinceId)
+    if (!Number.isFinite(parsedProvinceId) || parsedProvinceId <= 0) {
+      setCityOptions([])
+      if (provinceId !== initialProvinceId) {
+        setCityId('')
+      }
+      return
+    }
+
+    let ignore = false
+    setIsLoadingCities(true)
+    setLocationError(null)
+
+    void fetchCities(parsedProvinceId)
+      .then((options) => {
+        if (ignore) return
+        setCityOptions(options)
+        if (provinceId === initialProvinceId) {
+          setCityId(initialCityId)
+        } else {
+          setCityId('')
+        }
+      })
+      .catch((error) => {
+        if (ignore) return
+        setLocationError(resolveApiErrorMessage(error))
+        setCityOptions([])
+      })
+      .finally(() => {
+        if (!ignore) setIsLoadingCities(false)
+      })
+
+    return () => { ignore = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provinceId])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!idOrSlug || !authSession.token || !isEditable) return
+
+    const trimmedTitle = title.trim()
+    if (!trimmedTitle) {
+      setSubmitError('Tournament name is required.')
+      return
+    }
+
+    if (isSubmitting) return
+
+    setIsSubmitting(true)
+    setSubmitError(null)
+
+    try {
+      const payload: Record<string, unknown> = {
+        title: trimmedTitle,
+        type_name: bracketType === 'two_stage' ? 'double_stage' : 'single_stage',
+        format_name: finalStage,
+        has_placement_matches: hasPlacementMatches,
+      }
+
+      const trimmedDescription = description.trim()
+      if (trimmedDescription) payload.description = trimmedDescription
+
+      if (normalizedSlug) payload.slug = normalizedSlug
+
+      const parsedRegionId = Number.parseInt(regionId, 10)
+      const parsedProvinceId = Number.parseInt(provinceId, 10)
+      const parsedCityId = Number.parseInt(cityId, 10)
+
+      if (Number.isFinite(parsedRegionId) && parsedRegionId > 0) payload.region_id = parsedRegionId
+      if (Number.isFinite(parsedProvinceId) && parsedProvinceId > 0) payload.province_id = parsedProvinceId
+      if (Number.isFinite(parsedCityId) && parsedCityId > 0) payload.city_id = parsedCityId
+
+      const trimmedStartDate = startDate.trim()
+      const trimmedStartTime = startTime.trim()
+      let startsAt: string | undefined
+
+      if (trimmedStartDate || trimmedStartTime) {
+        if (!trimmedStartDate || !trimmedStartTime) {
+          setSubmitError('Start date and time are both required.')
+          setIsSubmitting(false)
+          return
+        }
+
+        const parsedStart = new Date(`${trimmedStartDate}T${trimmedStartTime}`)
+        if (Number.isNaN(parsedStart.getTime())) {
+          setSubmitError('Start date and time is invalid.')
+          setIsSubmitting(false)
+          return
+        }
+
+        startsAt = parsedStart.toISOString()
+        payload.starts_at = startsAt
+      }
+
+      const formData = new FormData()
+      Object.entries(payload).forEach(([key, value]) => {
+        if (value === undefined || value === null) return
+        if (typeof value === 'boolean') {
+          formData.append(key, value ? '1' : '0')
+        } else {
+          formData.append(key, String(value))
+        }
+      })
+
+      if (bannerFile instanceof File) {
+        formData.append('banner', bannerFile)
+      }
+
+      // Use POST with _method override for multipart PATCH (Laravel convention)
+      formData.append('_method', 'PATCH')
+      await apiAxios.post(`/tournaments/${idOrSlug}`, formData)
+
+      const registrationPayload: Record<string, unknown> = {
+        registration_type: 'open_signup',
+        fee_type: feeType,
+        require_payment: feeType === 'paid',
+        require_check_in: requireCheckIn,
+        check_in_admin_only: requireCheckIn ? checkInAdminOnly : false,
+        is_tentative: isTentative,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Manila',
+      }
+
+      if (requireCheckIn) {
+        const parsedDuration = Number.parseInt(checkInDuration, 10)
+        if (Number.isFinite(parsedDuration) && parsedDuration > 0) {
+          registrationPayload.check_in_duration = parsedDuration
+        }
+      }
+
+      if (startsAt) {
+        registrationPayload.registration_start_at = startsAt
+      }
+
+      await apiAxios.patch(`/tournaments/${idOrSlug}/registrations`, registrationPayload)
+
+      navigate(routePaths.tournamentDetail(idOrSlug), { replace: true })
+    } catch (error) {
+      setSubmitError(resolveApiErrorMessage(error))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const inputClass =
+    'h-10 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60'
+  const selectClass =
+    'h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60'
+
+  if (isLoadingTournament) {
+    return (
+      <MainLayout>
+        <div className="flex min-h-screen flex-col">
+          <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+            <SiteNavbar />
+            <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+              <p className="text-sm text-white/65">Loading tournament...</p>
+            </section>
+          </div>
+        </div>
+      </MainLayout>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <MainLayout>
+        <div className="flex min-h-screen flex-col">
+          <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+            <SiteNavbar />
+            <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+              <p className="text-sm text-[#f2b36f]">{loadError}</p>
+              {idOrSlug ? (
+                <Link
+                  to={routePaths.tournamentDetail(idOrSlug)}
+                  className="mt-3 inline-flex items-center gap-1 text-xs text-white/70 transition hover:text-white"
+                >
+                  <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  Back to tournament
+                </Link>
+              ) : null}
+            </section>
+          </div>
+        </div>
+      </MainLayout>
+    )
+  }
+
+  return (
+    <MainLayout>
+      <div className="flex min-h-screen flex-col">
+        <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+          <SiteNavbar />
+
+          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2 text-bleyd-accent/90">
+                <CalendarPlus2 className="size-4" aria-hidden="true" />
+                <h1 className="font-display text-xl uppercase tracking-[0.1em] text-white sm:text-2xl">
+                  Edit Tournament
+                </h1>
+              </div>
+              {idOrSlug ? (
+                <Link
+                  to={routePaths.tournamentDetail(idOrSlug)}
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-sm border border-white/12 bg-black/30 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white/80 transition hover:border-white/25 hover:text-white"
+                >
+                  <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  Back to tournament
+                </Link>
+              ) : null}
+            </div>
+
+            {!isEditable ? (
+              <div className="mt-4 rounded-sm border border-[#f2b36f]/40 bg-[#f2b36f]/8 px-4 py-3 text-sm text-[#f2b36f]">
+                This tournament is currently <strong>{tournament?.status ?? 'in a state'}</strong> that does not allow editing. Only tournaments with status <strong>Draft</strong> or <strong>Registration Open</strong> can be edited.
+              </div>
+            ) : null}
+
+            <form
+              onSubmit={handleSubmit}
+              className="mt-5 grid gap-6 lg:grid-cols-[1.15fr_1fr]"
+            >
+              <fieldset disabled={!isEditable || isSubmitting} className="contents">
+                <div className="space-y-4">
+                  <label className="block">
+                    <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Tournament Name
+                    </span>
+                    <input
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                      placeholder="Enter tournament name"
+                      className={inputClass}
+                      maxLength={255}
+                      required
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Tournament URL
+                    </span>
+                    <input
+                      value={urlSegment}
+                      onChange={(event) => setUrlSegment(event.target.value)}
+                      placeholder="bleyd.ph/your-slug"
+                      className={inputClass}
+                      maxLength={120}
+                    />
+                    <p className="mt-1 text-[11px] text-white/50">{slugPreview}</p>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Description
+                    </span>
+                    <textarea
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
+                      placeholder="Add tournament details..."
+                      rows={5}
+                      className="w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 py-2 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Replace Banner Image
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null
+                        setBannerFile(file)
+                      }}
+                      className={inputClass}
+                    />
+                    <p className="mt-1 text-[11px] text-white/50">
+                      Optional. Leave blank to keep existing banner. PNG/JPG/WebP up to 5MB.
+                    </p>
+                    {bannerFile ? (
+                      <p className="mt-1 text-[11px] text-white/60">{bannerFile.name}</p>
+                    ) : null}
+                  </label>
+
+                  <div className="space-y-2 rounded-sm border border-white/10 bg-black/30 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Tournament Location
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                          Region
+                        </span>
+                        <select
+                          value={regionId}
+                          onChange={(event) => setRegionId(event.target.value)}
+                          disabled={isLoadingRegions}
+                          className={selectClass}
+                        >
+                          <option value="">
+                            {isLoadingRegions ? 'Loading regions...' : 'Select region'}
+                          </option>
+                          {regionOptions.map((option) => (
+                            <option key={option.id} value={String(option.id)}>
+                              {option.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                          Province
+                        </span>
+                        <select
+                          value={provinceId}
+                          onChange={(event) => setProvinceId(event.target.value)}
+                          disabled={!regionId || isLoadingProvinces}
+                          className={selectClass}
+                        >
+                          <option value="">
+                            {isLoadingProvinces ? 'Loading provinces...' : 'Select province'}
+                          </option>
+                          {provinceOptions.map((option) => (
+                            <option key={option.id} value={String(option.id)}>
+                              {option.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                          City
+                        </span>
+                        <select
+                          value={cityId}
+                          onChange={(event) => setCityId(event.target.value)}
+                          disabled={!provinceId || isLoadingCities}
+                          className={selectClass}
+                        >
+                          <option value="">
+                            {isLoadingCities ? 'Loading cities...' : 'Select city'}
+                          </option>
+                          {cityOptions.map((option) => (
+                            <option key={option.id} value={String(option.id)}>
+                              {option.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {locationError ? (
+                      <p className="text-xs text-[#f2b36f]">{locationError}</p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
+                    <div>
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Registration Fee
+                      </p>
+                      <div className="inline-flex overflow-hidden rounded-sm border border-white/12">
+                        <button
+                          type="button"
+                          onClick={() => setFeeType('free')}
+                          className={`h-8 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
+                            feeType === 'free'
+                              ? 'bg-bleyd-accent text-black'
+                              : 'bg-black/30 text-white/75 hover:bg-black/45'
+                          }`}
+                        >
+                          Free
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFeeType('paid')}
+                          className={`h-8 border-l border-white/12 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
+                            feeType === 'paid'
+                              ? 'bg-bleyd-accent text-black'
+                              : 'bg-black/30 text-white/75 hover:bg-black/45'
+                          }`}
+                        >
+                          Paid
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Tournament Start
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                          Date
+                        </span>
+                        <input
+                          type="date"
+                          value={startDate}
+                          onChange={(event) => setStartDate(event.target.value)}
+                          className={inputClass}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                          Time
+                        </span>
+                        <input
+                          type="time"
+                          value={startTime}
+                          onChange={(event) => setStartTime(event.target.value)}
+                          className={inputClass}
+                        />
+                      </label>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm text-white/78">
+                      <input
+                        type="checkbox"
+                        checked={isTentative}
+                        onChange={(event) => setIsTentative(event.target.checked)}
+                        className="rounded border-white/20 bg-black/30 accent-bleyd-accent"
+                      />
+                      Mark start time as tentative
+                    </label>
+                  </div>
+
+                  <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Check-In
+                    </p>
+                    <label className="flex items-center gap-2 text-sm text-white/78">
+                      <input
+                        type="checkbox"
+                        checked={requireCheckIn}
+                        onChange={(event) => setRequireCheckIn(event.target.checked)}
+                        className="rounded border-white/20 bg-black/30 accent-bleyd-accent"
+                      />
+                      Require check-in
+                    </label>
+                    {requireCheckIn ? (
+                      <div className="space-y-2 pl-5">
+                        <label className="block">
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                            Check-in window (minutes before start)
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={checkInDuration}
+                            onChange={(event) => setCheckInDuration(event.target.value)}
+                            placeholder="e.g. 30"
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="flex items-center gap-2 text-sm text-white/78">
+                          <input
+                            type="checkbox"
+                            checked={checkInAdminOnly}
+                            onChange={(event) => setCheckInAdminOnly(event.target.checked)}
+                            className="rounded border-white/20 bg-black/30 accent-bleyd-accent"
+                          />
+                          Organizer must confirm check-in
+                        </label>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                      Tournament Format
+                    </p>
+                    <div>
+                      <p className="mb-1.5 text-[11px] text-white/65">Bracket type</p>
+                      <div className="inline-flex overflow-hidden rounded-sm border border-white/12">
+                        <button
+                          type="button"
+                          onClick={() => setBracketType('single_stage')}
+                          className={`h-8 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
+                            bracketType === 'single_stage'
+                              ? 'bg-bleyd-accent text-black'
+                              : 'bg-black/30 text-white/75 hover:bg-black/45'
+                          }`}
+                        >
+                          Single Stage
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBracketType('two_stage')}
+                          className={`h-8 border-l border-white/12 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
+                            bracketType === 'two_stage'
+                              ? 'bg-bleyd-accent text-black'
+                              : 'bg-black/30 text-white/75 hover:bg-black/45'
+                          }`}
+                        >
+                          Two Stage
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="mb-1.5 text-[11px] text-white/65">
+                        {bracketType === 'two_stage' ? 'Finals format' : 'Format'}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {(['single_elimination', 'double_elimination', 'swiss', 'round_robin'] as FinalStage[]).map(
+                          (format) => (
+                            <button
+                              key={format}
+                              type="button"
+                              onClick={() => setFinalStage(format)}
+                              className={`h-8 rounded-sm border px-2 text-xs font-semibold uppercase tracking-[0.1em] transition ${
+                                finalStage === format
+                                  ? 'border-bleyd-accent bg-bleyd-accent/20 text-white'
+                                  : 'border-white/12 bg-black/30 text-white/75 hover:border-white/25 hover:bg-black/45'
+                              }`}
+                            >
+                              {format.replace(/_/g, ' ')}
+                            </button>
+                          ),
+                        )}
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm text-white/78">
+                      <input
+                        type="checkbox"
+                        checked={hasPlacementMatches}
+                        onChange={(event) => setHasPlacementMatches(event.target.checked)}
+                        className="rounded border-white/20 bg-black/30 accent-bleyd-accent"
+                      />
+                      Include placement matches (3rd place, etc.)
+                    </label>
+                  </div>
+
+                  {submitError ? (
+                    <p className="text-sm text-[#f2b36f]">{submitError}</p>
+                  ) : null}
+
+                  {isEditable ? (
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="inline-flex h-10 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent px-4 text-sm font-semibold uppercase tracking-[0.12em] text-black shadow-[0_0_0_1px_rgba(100,198,194,0.35),0_0_24px_rgba(100,198,194,0.18)] transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isSubmitting ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  ) : null}
+                </div>
+              </fieldset>
+            </form>
+          </section>
+        </div>
+      </div>
+    </MainLayout>
+  )
+}
+
+export default EditTournamentPage

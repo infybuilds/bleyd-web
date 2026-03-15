@@ -13,6 +13,7 @@ export const routePaths = {
   app: '/app',
   tournamentDetailPattern: '/tournaments/:idOrSlug',
   tournamentDetail: (idOrSlug: string) => `/tournaments/${idOrSlug}`,
+  tournamentEdit: (idOrSlug: string) => `/tournaments/${idOrSlug}/edit`,
   myReports: '/my-reports',
   notFound: '/404',
 } as const

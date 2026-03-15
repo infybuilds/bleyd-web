@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { AnnouncementsSection } from './AnnouncementsSection'
+import { AppealChatModal } from './AppealChatModal'
 import { HomeHeader } from './HomeHeader'
 import { IncomingDuelInviteModal } from './IncomingDuelInviteModal'
 import { NewsSection } from './NewsSection'
 import { DuelOutcomeModal } from './DuelOutcomeModal'
 import { DuelResultModal } from './DuelResultModal'
+import { ReportedBlockModal } from './ReportedBlockModal'
 import { StartDuelModal } from './StartDuelModal'
 import { TopBladersSection } from './TopBladersSection'
 import { TournamentSection } from './TournamentSection'
@@ -25,6 +27,7 @@ export function HomepageShell() {
   const authSession = useAppSelector((state) => state.auth)
   const topBladersSectionRef = useRef<HTMLDivElement | null>(null)
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
+  const [isAppealChatOpen, setIsAppealChatOpen] = useState(false)
   const isHomepageTopBladersApiEnabled =
     String(import.meta.env.VITE_ENABLE_HOMEPAGE_TOP_BLADERS_API ?? 'false').toLowerCase() === 'true'
   const [shouldLoadTopBladers, setShouldLoadTopBladers] = useState(() => {
@@ -110,7 +113,16 @@ export function HomepageShell() {
     handleConfirmDuelResultClose,
     handleDuelOutcomeModalOpenChange,
     handleSubmitDuelResult,
+    handleReportFromResultModal,
+    isDuelResultReportLoading,
     handleReportVoidedOpponent,
+    isReportedBlockModalOpen,
+    reportedBlockReportId,
+    isConcedeLoading,
+    reportedBlockMessage,
+    reportedBlockMessageTone,
+    handleReportedBlockModalOpenChange,
+    handleConcedeReport,
     handleMarkNotificationRead,
     handleMarkAllNotificationsRead,
     handleNotificationsMenuOpenChange,
@@ -235,6 +247,8 @@ export function HomepageShell() {
           onSubmitResult={(result) => void handleSubmitDuelResult(result)}
           isSubmitting={isDuelResultSubmitLoading}
           isActionDisabled={isDuelResultActionDisabled}
+          onReport={() => void handleReportFromResultModal()}
+          isReporting={isDuelResultReportLoading}
           isCloseConfirmationRequired={isDuelResultCloseConfirmationRequired}
           isCloseConfirmLoading={isDuelResultExitLoading}
           onConfirmClose={handleConfirmDuelResultClose}
@@ -253,6 +267,26 @@ export function HomepageShell() {
           reportMessage={duelOutcomeReportMessage}
           reportMessageTone={duelOutcomeReportMessageTone}
           voidedMessageOverride={duelOutcomeVoidedMessageOverride}
+        />
+        <ReportedBlockModal
+          open={isReportedBlockModalOpen}
+          onOpenChange={handleReportedBlockModalOpenChange}
+          onOpenAppealChat={(_id) => {
+            setIsAppealChatOpen(true)
+          }}
+          reportId={reportedBlockReportId}
+          onConcede={() => void handleConcedeReport()}
+          isConcedeLoading={isConcedeLoading}
+          message={reportedBlockMessage}
+          messageTone={reportedBlockMessageTone}
+        />
+        <AppealChatModal
+          open={isAppealChatOpen}
+          onOpenChange={setIsAppealChatOpen}
+          reportId={reportedBlockReportId}
+          currentUserId={actorUserId}
+          canSend={true}
+          token={isGuestRole(role) ? null : authToken}
         />
 
         <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">

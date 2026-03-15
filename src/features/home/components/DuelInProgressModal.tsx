@@ -45,6 +45,9 @@ export function DuelInProgressModal({
       <DialogContent
         aria-describedby="duel-progress-description"
         className="overflow-hidden rounded-none border border-bleyd-accent/70 bg-[#010b0c] p-0 text-white shadow-[0_0_0_1px_rgba(100,198,194,0.2),0_25px_80px_rgba(0,0,0,0.75)] sm:max-w-[min(92vw,720px)]"
+        showCloseButton={false}
+        onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
       >
         <DialogTitle className="sr-only">Duel In Progress</DialogTitle>
         <DialogDescription id="duel-progress-description" className="sr-only">
@@ -58,21 +61,21 @@ export function DuelInProgressModal({
             Progress
           </h2>
 
-          <div className="mt-12 grid grid-cols-[1fr_auto_1fr] items-center gap-5">
+          <div className="mt-12 flex flex-col items-center gap-3">
             <p
               className={cn(
-                'text-right font-display text-3xl font-semibold uppercase tracking-[0.04em] text-white/86 sm:text-4xl',
+                'font-display text-3xl font-semibold uppercase tracking-[0.04em] text-white/86 sm:text-4xl',
                 currentDuelSeat === 'challenger' && 'text-bleyd-accent',
               )}
             >
               {leftPlayerName}
             </p>
-            <p className="font-display text-4xl font-semibold uppercase tracking-[0.04em] text-white sm:text-5xl">
+            <p className="font-display text-xl font-semibold uppercase tracking-[0.04em] text-bleyd-accent sm:text-2xl">
               VS
             </p>
             <p
               className={cn(
-                'text-left font-display text-3xl font-semibold uppercase tracking-[0.04em] text-white/86 sm:text-4xl',
+                'font-display text-3xl font-semibold uppercase tracking-[0.04em] text-white/86 sm:text-4xl',
                 currentDuelSeat === 'challenged' && 'text-bleyd-accent',
               )}
             >

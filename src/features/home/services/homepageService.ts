@@ -76,6 +76,10 @@ type DuelReportPayload = {
   category?: string
 }
 
+type IncidentReportActionPayload = {
+  message?: string
+}
+
 export type DuelParticipantResource = {
   id: number
   username?: string | null
@@ -112,6 +116,12 @@ export type DuelResource = {
   challenger?: DuelParticipantResource | null
 }
 
+export type CurrentDuelEnvelope = {
+  data: DuelResource | null
+  has_open_report: boolean
+  open_report_id: number | null
+}
+
 export type HomepageFetchResult<T> = {
   data: T
   source: 'mock' | 'api'
@@ -122,6 +132,8 @@ export type DuelStreamStatePayload = {
   status?: DuelResource['status'] | null
   server_time?: string
   data?: DuelResource | null
+  has_open_report?: boolean
+  open_report_id?: number | null
 }
 
 const topBladersSessionCache = new Map<string, HomepageFetchResult<TopBlader[]>>()
@@ -423,19 +435,29 @@ export async function requestHomepageDuelInvite(
 export async function fetchHomepageCurrentDuel(
   token: string | null,
   signal?: AbortSignal,
-): Promise<HomepageFetchResult<DuelResource | null>> {
+): Promise<HomepageFetchResult<CurrentDuelEnvelope>> {
   if (!token) {
-    return { data: null, source: 'api' }
+    return {
+      data: { data: null, has_open_report: false, open_report_id: null },
+      source: 'api',
+    }
   }
 
   return withInFlightRequest(`duel:current:${token}`, async () => {
-    const response = await apiRequest<DataEnvelope<DuelResource | null>>('/duels/current', {
+    const response = await apiRequest<CurrentDuelEnvelope>('/duels/current', {
       token,
       signal,
       timeoutMs: resolveDuelCurrentTimeoutMs(),
     })
 
-    return { data: response.data ?? null, source: 'api' }
+    return {
+      data: {
+        data: response.data ?? null,
+        has_open_report: response.has_open_report ?? false,
+        open_report_id: response.open_report_id ?? null,
+      },
+      source: 'api',
+    }
   })
 }
 
@@ -692,4 +714,36 @@ export async function reportHomepageDuelIncident(
   payload: DuelReportPayload,
 ): Promise<HomepageFetchResult<DuelResource>> {
   return postDuelAction(token, battleId, 'report', payload)
+}
+
+export async function appealIncidentReport(
+  token: string | null,
+  reportId: number,
+  payload: IncidentReportActionPayload,
+): Promise<void> {
+  if (!token) {
+    throw new Error('Authentication required.')
+  }
+
+  await apiRequest(`/incidents/reports/${reportId}/appeal`, {
+    method: 'POST',
+    token,
+    body: payload,
+  })
+}
+
+export async function concedeIncidentReport(
+  token: string | null,
+  reportId: number,
+  payload: IncidentReportActionPayload,
+): Promise<void> {
+  if (!token) {
+    throw new Error('Authentication required.')
+  }
+
+  await apiRequest(`/incidents/reports/${reportId}/admit`, {
+    method: 'POST',
+    token,
+    body: payload,
+  })
 }

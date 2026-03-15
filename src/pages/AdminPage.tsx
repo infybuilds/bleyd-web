@@ -28,6 +28,8 @@ import {
   type PlayerItem,
   type RankingBoardItem,
 } from '../features/admin/services/adminService'
+import { AppealChatModal } from '../features/home/components/AppealChatModal'
+import { useAppSelector } from '../store/hooks'
 import { cn } from '../utils/cn'
 
 const defaultOverview: AdminOverview = {
@@ -76,11 +78,24 @@ function formatDateOnly(value?: string | null) {
 
 export function AdminPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const authSession = useAppSelector((state) => state.auth)
+
   const requestedSection = searchParams.get('section')
   const activeSection =
-    requestedSection === 'reports' || requestedSection === 'organizers' || requestedSection === 'players'
+    requestedSection === 'reports' ||
+    requestedSection === 'organizers' ||
+    requestedSection === 'players'
       ? requestedSection
       : 'requests'
+
+  // FE-01: Redirect legacy ?section=appeals to reports
+  useEffect(() => {
+    if (requestedSection === 'appeals') {
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.set('section', 'reports')
+      setSearchParams(nextParams, { replace: true })
+    }
+  }, [requestedSection, searchParams, setSearchParams])
   const [overview, setOverview] = useState<AdminOverview>(defaultOverview)
   const [requests, setRequests] = useState<OrganizerRequestItem[]>([])
   const [reports, setReports] = useState<IncidentReportItem[]>([])
@@ -102,22 +117,27 @@ export function AdminPage() {
   const [actioningRequestId, setActioningRequestId] = useState<number | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
 
-  // FE-03: Decision dialog state
+  // Decision dialog state
   const [decisionTargetReport, setDecisionTargetReport] = useState<IncidentReportItem | null>(null)
   const [decisionNote, setDecisionNote] = useState('')
   const [decisionPenaltyPoints, setDecisionPenaltyPoints] = useState('')
   const [decisionSeverity, setDecisionSeverity] = useState('')
   const [decisionAction, setDecisionAction] = useState<'resolved' | 'rejected' | null>(null)
+  const [decisionPenaltyTarget, setDecisionPenaltyTarget] = useState<'reported_player' | 'reporter'>('reported_player')
   const [isSubmittingDecision, setIsSubmittingDecision] = useState(false)
   const [decisionErrorMessage, setDecisionErrorMessage] = useState<string | null>(null)
 
-  // FE-04: Status filter state
-  const [reportStatusFilter, setReportStatusFilter] = useState<'actionable' | 'resolved' | 'rejected' | 'all'>('actionable')
+  // FE-02: Status filter state
+  const [reportStatusFilter, setReportStatusFilter] = useState<'actionable' | 'open' | 'under_review' | 'resolved' | 'rejected' | 'closed' | 'all'>('actionable')
 
   // FE-07: Comments state
   const [reportComments, setReportComments] = useState<Record<number, IncidentReportComment[]>>({})
   const [loadingCommentIds, setLoadingCommentIds] = useState<Set<number>>(new Set())
   const [expandedReportId, setExpandedReportId] = useState<number | null>(null)
+
+  // FE-01: AppealChatModal state — chat still accessible from report rows
+  const [isAppealChatOpen, setIsAppealChatOpen] = useState(false)
+  const [appealChatReportId, setAppealChatReportId] = useState<number | null>(null)
 
   async function loadAdminData() {
     setIsLoading(true)
@@ -232,7 +252,12 @@ export function AdminPage() {
         decisionPenaltyPoints.trim() !== '' &&
         !Number.isNaN(parsedPoints)
       ) {
-        payload.penalty_points = parsedPoints
+        payload.penalty_target = decisionPenaltyTarget
+        if (decisionPenaltyTarget === 'reporter') {
+          payload.reporter_penalty_points = parsedPoints
+        } else {
+          payload.penalty_points = parsedPoints
+        }
       }
 
       await resolveIncidentReport(decisionTargetReport.id, payload)
@@ -252,6 +277,7 @@ export function AdminPage() {
       setDecisionNote('')
       setDecisionPenaltyPoints('')
       setDecisionSeverity('')
+      setDecisionPenaltyTarget('reported_player')
     } catch (error) {
       setDecisionErrorMessage(
         error instanceof Error ? error.message : 'Unable to submit report decision.',
@@ -401,11 +427,20 @@ export function AdminPage() {
     if (reportStatusFilter === 'actionable') {
       return reports.filter((r) => r.status === 'open' || r.status === 'under_review')
     }
+    if (reportStatusFilter === 'open') {
+      return reports.filter((r) => r.status === 'open')
+    }
+    if (reportStatusFilter === 'under_review') {
+      return reports.filter((r) => r.status === 'under_review')
+    }
     if (reportStatusFilter === 'resolved') {
       return reports.filter((r) => r.status === 'resolved')
     }
     if (reportStatusFilter === 'rejected') {
       return reports.filter((r) => r.status === 'rejected')
+    }
+    if (reportStatusFilter === 'closed') {
+      return reports.filter((r) => r.status === 'closed')
     }
     return reports
   }, [reports, reportStatusFilter])
@@ -605,13 +640,16 @@ export function AdminPage() {
                               </h3>
                             </div>
 
-                            {/* FE-04: Status filter bar */}
-                            <div className="flex items-center gap-1">
+                            {/* FE-02: Status filter bar */}
+                            <div className="flex flex-wrap items-center gap-1">
                               {(
                                 [
                                   { key: 'actionable', label: 'Actionable' },
+                                  { key: 'open', label: 'Open' },
+                                  { key: 'under_review', label: 'Under Review' },
                                   { key: 'resolved', label: 'Resolved' },
                                   { key: 'rejected', label: 'Rejected' },
+                                  { key: 'closed', label: 'Closed' },
                                   { key: 'all', label: 'All' },
                                 ] as const
                               ).map(({ key, label }) => (
@@ -725,7 +763,7 @@ export function AdminPage() {
                                         {/* Actions */}
                                         <td className="px-3 py-3 sm:px-4">
                                           <div className="flex items-center justify-end gap-1.5">
-                                            {/* FE-07: Comments toggle */}
+                                            {/* Comments toggle */}
                                             <button
                                               type="button"
                                               onClick={() => void handleToggleComments(report.id)}
@@ -739,6 +777,20 @@ export function AdminPage() {
                                               aria-label="Toggle comments"
                                             >
                                               <MessageSquare className="size-3.5" aria-hidden="true" />
+                                            </button>
+
+                                            {/* FE-01: Appeal chat button */}
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setAppealChatReportId(report.id)
+                                                setIsAppealChatOpen(true)
+                                              }}
+                                              title="Open appeal chat"
+                                              className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/10 px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-bleyd-accent transition hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                                              aria-label="Open appeal chat"
+                                            >
+                                              Chat
                                             </button>
 
                                             {/* FE-03: Decision buttons */}
@@ -829,6 +881,7 @@ export function AdminPage() {
                                   setDecisionNote('')
                                   setDecisionPenaltyPoints('')
                                   setDecisionSeverity('')
+                                  setDecisionPenaltyTarget('reported_player')
                                   setDecisionErrorMessage(null)
                                 }
                               }}
@@ -882,12 +935,41 @@ export function AdminPage() {
                                     </select>
                                   </div>
 
-                                  {/* Penalty points — only for resolved */}
+                                  {/* FE-04: Verdict score reduction — only for resolved */}
                                   {decisionAction === 'resolved' ? (
-                                    <div className="space-y-1.5">
-                                      <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">
-                                        Penalty Points to Deduct (optional)
-                                      </label>
+                                    <div className="space-y-2.5 rounded-sm border border-white/10 bg-black/20 p-3">
+                                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">
+                                        Verdict: Deduct Points
+                                      </p>
+
+                                      {/* Penalty target segmented selector */}
+                                      <div className="flex gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => setDecisionPenaltyTarget('reported_player')}
+                                          className={cn(
+                                            'flex-1 rounded-sm border py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70',
+                                            decisionPenaltyTarget === 'reported_player'
+                                              ? 'border-bleyd-accent/50 bg-bleyd-accent/15 text-bleyd-accent'
+                                              : 'border-white/15 bg-black/20 text-white/60 hover:border-white/30 hover:text-white/80',
+                                          )}
+                                        >
+                                          Reported Player
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setDecisionPenaltyTarget('reporter')}
+                                          className={cn(
+                                            'flex-1 rounded-sm border py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70',
+                                            decisionPenaltyTarget === 'reporter'
+                                              ? 'border-amber-400/50 bg-amber-400/12 text-amber-400'
+                                              : 'border-white/15 bg-black/20 text-white/60 hover:border-white/30 hover:text-white/80',
+                                          )}
+                                        >
+                                          Reporter
+                                        </button>
+                                      </div>
+
                                       <input
                                         type="number"
                                         min="0"
@@ -898,7 +980,11 @@ export function AdminPage() {
                                         placeholder="Leave blank for no penalty"
                                         className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50"
                                       />
-                                      <p className="text-[10px] text-white/45">Leave blank for no penalty</p>
+                                      <p className="text-[10px] text-white/45">
+                                        {decisionPenaltyTarget === 'reporter'
+                                          ? 'Deducted from the false reporter.'
+                                          : 'Deducted from the reported (guilty) player.'}
+                                      </p>
                                     </div>
                                   ) : null}
 
@@ -916,6 +1002,7 @@ export function AdminPage() {
                                       setDecisionNote('')
                                       setDecisionPenaltyPoints('')
                                       setDecisionSeverity('')
+                                      setDecisionPenaltyTarget('reported_player')
                                       setDecisionErrorMessage(null)
                                     }}
                                     disabled={isSubmittingDecision}
@@ -943,6 +1030,14 @@ export function AdminPage() {
                                 </DialogFooter>
                               </DialogContent>
                             </Dialog>
+                          <AppealChatModal
+                            open={isAppealChatOpen}
+                            onOpenChange={setIsAppealChatOpen}
+                            reportId={appealChatReportId}
+                            currentUserId={authSession.userId}
+                            canSend={true}
+                            token={authSession.token}
+                          />
                           </>
                         )}
                       </CardInset>

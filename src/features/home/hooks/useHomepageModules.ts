@@ -3,7 +3,9 @@ import * as QRCode from 'qrcode'
 
 import {
   acceptHomepageDuel,
+  appealIncidentReport,
   cancelHomepageDuel,
+  concedeIncidentReport,
   createHomepageDuelChallenge,
   declineHomepageDuel,
   endHomepageDuel,
@@ -304,6 +306,17 @@ export function useHomepageModules({
     'muted',
   )
 
+  const [isReportedBlockModalOpen, setIsReportedBlockModalOpen] = useState(false)
+  const [reportedBlockReportId, setReportedBlockReportId] = useState<number | null>(null)
+  const [isAppealLoading, setIsAppealLoading] = useState(false)
+  const [isConcedeLoading, setIsConcedeLoading] = useState(false)
+  const [reportedBlockMessage, setReportedBlockMessage] = useState<string | null>(null)
+  const [reportedBlockMessageTone, setReportedBlockMessageTone] = useState<
+    'accent' | 'warning' | 'muted'
+  >('muted')
+
+  const [isDuelResultReportLoading, setIsDuelResultReportLoading] = useState(false)
+
   const duelMessageTimeoutRef = useRef<number | null>(null)
   const duelProgressAutoOpenKeyRef = useRef<string | null>(null)
   const duelResultAutoOpenKeyRef = useRef<string | null>(null)
@@ -379,8 +392,15 @@ export function useHomepageModules({
     }
 
     try {
-      const duel = await fetchHomepageCurrentDuel(authToken, options?.signal)
-      const nextDuel = duel.data
+      const envelope = await fetchHomepageCurrentDuel(authToken, options?.signal)
+      const nextDuel = envelope.data.data
+      const hasOpenReport = envelope.data.has_open_report ?? false
+      const openReportId = envelope.data.open_report_id ?? null
+
+      if (hasOpenReport && openReportId) {
+        setReportedBlockReportId(openReportId)
+      }
+
       if (nextDuel && (nextDuel.status === 'game_over' || nextDuel.status === 'invalid')) {
         const terminalKey = `${nextDuel.id}:${nextDuel.status}`
         if (duelOutcomeDismissedKeyRef.current === terminalKey) {
@@ -714,6 +734,9 @@ export function useHomepageModules({
 
     return openHomepageDuelStream(authToken, {
       onState: (payload) => {
+        if (payload.has_open_report && payload.open_report_id) {
+          setReportedBlockReportId(payload.open_report_id)
+        }
         if (payload.data) {
           dispatch(setCurrentDuel(payload.data))
         } else {
@@ -813,6 +836,27 @@ export function useHomepageModules({
     }
 
     return undefined
+  }
+
+  function extractOpenReportId(error: unknown): number | null {
+    if (!(error instanceof Error)) return null
+    try {
+      const parsed = JSON.parse(error.message) as {
+        errors?: Record<string, string[] | string>
+      }
+      const raw = parsed.errors?.open_report_id
+      if (Array.isArray(raw) && raw.length > 0) {
+        const id = Number(raw[0])
+        return Number.isFinite(id) && id > 0 ? id : null
+      }
+      if (typeof raw === 'string') {
+        const id = Number(raw)
+        return Number.isFinite(id) && id > 0 ? id : null
+      }
+    } catch {
+      // Non-JSON payload — not a report block error.
+    }
+    return null
   }
 
   function toReadableApiError(error: unknown, fallback: string) {
@@ -977,6 +1021,16 @@ export function useHomepageModules({
     }
 
     const latestDuel = await refreshCurrentDuelSnapshot({ silent: true })
+
+    if (reportedBlockReportId) {
+      setIsStartDuelModalOpen(false)
+      setIsReportedBlockModalOpen(true)
+      return {
+        kind: 'restricted',
+        message: 'You have an open report.',
+      }
+    }
+
     if (latestDuel && ACTIVE_DUEL_STATUSES.has(latestDuel.status)) {
       const seat = resolveDuelSeat(latestDuel, actorDisplayName, actorUserId)
       setInviteSubmitMessage(getActiveDuelStatusMessage(latestDuel, seat))
@@ -1046,6 +1100,17 @@ export function useHomepageModules({
         message: 'Duel invite ready.',
       }
     } catch (error: unknown) {
+      const reportBlockId = extractOpenReportId(error)
+      if (reportBlockId) {
+        setReportedBlockReportId(reportBlockId)
+        setIsStartDuelModalOpen(false)
+        setIsReportedBlockModalOpen(true)
+        return {
+          kind: 'restricted',
+          message: 'You have an open report.',
+        }
+      }
+
       const result: StartDuelResult = {
         kind: 'error',
         message: toReadableApiError(error, 'Unable to start Duel.'),
@@ -1128,6 +1193,14 @@ export function useHomepageModules({
       setInviteSubmitMessage('Duel challenge sent. Waiting for opponent response.')
       setInviteSubmitMessageTone('accent')
     } catch (error: unknown) {
+      const reportBlockId = extractOpenReportId(error)
+      if (reportBlockId) {
+        setReportedBlockReportId(reportBlockId)
+        setIsStartDuelModalOpen(false)
+        setIsReportedBlockModalOpen(true)
+        return
+      }
+
       if (error instanceof Error && error.message.includes('active 1v1 duel challenge')) {
         void refreshCurrentDuelSnapshot({ silent: true })
       }
@@ -1367,30 +1440,41 @@ export function useHomepageModules({
         setIsDuelResultMessageSticky(false)
       }
     } catch (error: unknown) {
-      // On conflict (both chose same result), backend resets validated flags.
-      // Reflect that immediately so buttons unlock without waiting for the poll.
-      const isConflict = (() => {
-        try {
-          if (!(error instanceof Error)) return false
-          const parsed = JSON.parse(error.message) as { errors?: Record<string, string[]> }
-          return Boolean(parsed.errors?.result_conflict_count)
-        } catch {
-          return false
-        }
-      })()
-
-      if (isConflict && currentDuel) {
+      // On conflict the backend resets validated flags and returns a result error.
+      // Optimistically reset validation state so buttons unlock without waiting for the poll.
+      if (currentDuel) {
         dispatch(setCurrentDuel({ ...currentDuel, challenger_validated: false, winner_validated: false }))
-        setDuelResultMessage(null)
-      } else {
-        setDuelResultMessage(
-          toReadableApiError(error, 'Unable to submit duel result right now.'),
-        )
-        setDuelResultMessageTone('warning')
-        setIsDuelResultMessageSticky(true)
       }
+      setDuelResultMessage(
+        toReadableApiError(error, 'Unable to submit duel result right now.'),
+      )
+      setDuelResultMessageTone('warning')
+      setIsDuelResultMessageSticky(true)
     } finally {
       setIsDuelResultSubmitLoading(false)
+    }
+  }
+
+  async function handleReportFromResultModal() {
+    if (!currentDuel || currentDuel.status !== 'finalizing' || isDuelResultReportLoading) {
+      return
+    }
+
+    setIsDuelResultReportLoading(true)
+
+    try {
+      const duel = await reportHomepageDuelIncident(authToken, currentDuel.id, {
+        message: 'Duel result disputed via report.',
+        category: 'duel_dispute',
+      })
+      dispatch(setCurrentDuel(duel.data))
+      setIsDuelResultModalOpen(false)
+    } catch (error: unknown) {
+      setDuelResultMessage(toReadableApiError(error, 'Unable to report duel right now.'))
+      setDuelResultMessageTone('warning')
+      setIsDuelResultMessageSticky(true)
+    } finally {
+      setIsDuelResultReportLoading(false)
     }
   }
 
@@ -1423,6 +1507,58 @@ export function useHomepageModules({
       setDuelOutcomeReportMessageTone('warning')
     } finally {
       setIsDuelOutcomeReportLoading(false)
+    }
+  }
+
+  function handleReportedBlockModalOpenChange(open: boolean) {
+    setIsReportedBlockModalOpen(open)
+    if (!open) {
+      setReportedBlockMessage(null)
+      setReportedBlockMessageTone('muted')
+    }
+  }
+
+  async function handleAppealReport() {
+    if (!reportedBlockReportId || isAppealLoading || isConcedeLoading) return
+
+    setIsAppealLoading(true)
+    setReportedBlockMessage(null)
+
+    try {
+      await appealIncidentReport(authToken, reportedBlockReportId, {
+        message: 'I appeal this report.',
+      })
+      setReportedBlockMessage('Your appeal has been submitted. A moderator will review it.')
+      setReportedBlockMessageTone('accent')
+      setIsReportedBlockModalOpen(false)
+      void refreshCurrentDuelSnapshot({ silent: true })
+    } catch (error: unknown) {
+      setReportedBlockMessage(toReadableApiError(error, 'Unable to submit appeal right now.'))
+      setReportedBlockMessageTone('warning')
+    } finally {
+      setIsAppealLoading(false)
+    }
+  }
+
+  async function handleConcedeReport() {
+    if (!reportedBlockReportId || isAppealLoading || isConcedeLoading) return
+
+    setIsConcedeLoading(true)
+    setReportedBlockMessage(null)
+
+    try {
+      await concedeIncidentReport(authToken, reportedBlockReportId, {
+        message: 'I concede and accept the report.',
+      })
+      setReportedBlockMessage('You have conceded. The report is now under moderator review.')
+      setReportedBlockMessageTone('muted')
+      setIsReportedBlockModalOpen(false)
+      void refreshCurrentDuelSnapshot({ silent: true })
+    } catch (error: unknown) {
+      setReportedBlockMessage(toReadableApiError(error, 'Unable to concede right now.'))
+      setReportedBlockMessageTone('warning')
+    } finally {
+      setIsConcedeLoading(false)
     }
   }
 
@@ -1556,7 +1692,18 @@ export function useHomepageModules({
     handleConfirmDuelResultClose,
     handleDuelOutcomeModalOpenChange,
     handleSubmitDuelResult,
+    handleReportFromResultModal,
+    isDuelResultReportLoading,
     handleReportVoidedOpponent,
+    isReportedBlockModalOpen,
+    reportedBlockReportId,
+    isAppealLoading,
+    isConcedeLoading,
+    reportedBlockMessage,
+    reportedBlockMessageTone,
+    handleReportedBlockModalOpenChange,
+    handleAppealReport,
+    handleConcedeReport,
     refreshCurrentDuelSnapshot,
     handleNotificationsMenuOpenChange,
     handleMarkNotificationRead,

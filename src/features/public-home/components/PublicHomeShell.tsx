@@ -25,10 +25,7 @@ import {
 } from '../../../components/ui/card'
 import { routePaths } from '../../../routes/route-paths'
 import { cn } from '../../../utils/cn'
-import {
-  publicHomeRankingTeasers,
-  publicHomeTournamentTeasers,
-} from '../data/mockPublicHomeData'
+import { usePublicHomeData } from '../hooks/usePublicHomeData'
 
 function LinkButton({
   to,
@@ -178,6 +175,7 @@ export function PublicHomeShell() {
   const [activeHowItWorksTab, setActiveHowItWorksTab] = useState<(typeof howItWorksTabs)[number]>(
     howItWorksTabs[0],
   )
+  const { tournaments, tournamentsLoading, topBladers, topBladersLoading } = usePublicHomeData()
 
   return (
     <div className="min-h-screen">
@@ -513,24 +511,42 @@ export function PublicHomeShell() {
                 </Link>
               </CardHeader>
               <CardContent className="space-y-2 pt-4">
-                {publicHomeTournamentTeasers.map((item) => (
-                  <Link key={item.id} to={routePaths.events}>
-                    <CardInset className="border-bleyd-accent/10 transition hover:border-bleyd-accent/30">
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-white/90">
-                            {item.title}
-                          </p>
-                          <p className="mt-1 text-xs text-white/55">{item.city}</p>
+                {tournamentsLoading ? (
+                  <>
+                    {[0, 1, 2].map((i) => (
+                      <CardInset key={i} className="border-bleyd-accent/10">
+                        <div className="animate-pulse flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="space-y-1.5">
+                            <div className="h-3 w-32 rounded bg-white/10" />
+                            <div className="h-2.5 w-20 rounded bg-white/6" />
+                          </div>
+                          <div className="h-3 w-24 rounded bg-white/8" />
                         </div>
-                        <div className="inline-flex items-center gap-1.5 text-xs text-white/60">
-                          <CalendarDays className="size-3.5 text-bleyd-accent" aria-hidden="true" />
-                          <span>{item.dateLabel}</span>
+                      </CardInset>
+                    ))}
+                  </>
+                ) : tournaments.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-white/45">No upcoming events</p>
+                ) : (
+                  tournaments.map((item) => (
+                    <Link key={item.id} to={routePaths.events}>
+                      <CardInset className="border-bleyd-accent/10 transition hover:border-bleyd-accent/30">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-white/90">
+                              {item.title}
+                            </p>
+                            <p className="mt-1 text-xs text-white/55">{item.city}</p>
+                          </div>
+                          <div className="inline-flex items-center gap-1.5 text-xs text-white/60">
+                            <CalendarDays className="size-3.5 text-bleyd-accent" aria-hidden="true" />
+                            <span>{item.dateLabel}</span>
+                          </div>
                         </div>
-                      </div>
-                    </CardInset>
-                  </Link>
-                ))}
+                      </CardInset>
+                    </Link>
+                  ))
+                )}
               </CardContent>
             </Card>
 
@@ -545,27 +561,47 @@ export function PublicHomeShell() {
                 </Link>
               </CardHeader>
               <CardContent className="space-y-2 pt-4">
-                {publicHomeRankingTeasers.map((item) => (
-                  <Link key={item.id} to={routePaths.rankings}>
-                    <CardInset className="border-bleyd-accent/10 transition hover:border-bleyd-accent/30">
-                      <div className="flex items-center gap-2.5">
-                        <div className="inline-flex h-7 min-w-7 items-center justify-center rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/8 px-1 text-xs font-semibold text-bleyd-accent">
-                          #{item.rank}
+                {topBladersLoading ? (
+                  <>
+                    {[0, 1, 2].map((i) => (
+                      <CardInset key={i} className="border-bleyd-accent/10">
+                        <div className="animate-pulse flex items-center gap-2.5">
+                          <div className="h-7 w-7 rounded-sm bg-bleyd-accent/10" />
+                          <div className="h-7 w-7 rounded-full bg-white/10" />
+                          <div className="flex-1 space-y-1.5">
+                            <div className="h-3 w-28 rounded bg-white/10" />
+                            <div className="h-2.5 w-20 rounded bg-white/6" />
+                          </div>
+                          <div className="h-5 w-16 rounded bg-white/8" />
                         </div>
-                        <Avatar name={item.name} size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-white/90">
-                            {item.name}
-                          </p>
-                          <p className="text-xs text-white/50">{item.city}</p>
+                      </CardInset>
+                    ))}
+                  </>
+                ) : topBladers.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-white/45">No rankings data</p>
+                ) : (
+                  topBladers.map((item) => (
+                    <Link key={item.id} to={routePaths.rankings}>
+                      <CardInset className="border-bleyd-accent/10 transition hover:border-bleyd-accent/30">
+                        <div className="flex items-center gap-2.5">
+                          <div className="inline-flex h-7 min-w-7 items-center justify-center rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/8 px-1 text-xs font-semibold text-bleyd-accent">
+                            #{item.rank}
+                          </div>
+                          <Avatar name={item.name} size="sm" />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-white/90">
+                              {item.name}
+                            </p>
+                            <p className="text-xs text-white/50">{item.city}</p>
+                          </div>
+                          <Badge tone="accent" className="shrink-0">
+                            {item.pointsLabel}
+                          </Badge>
                         </div>
-                        <Badge tone="accent" className="shrink-0">
-                          {item.pointsLabel}
-                        </Badge>
-                      </div>
-                    </CardInset>
-                  </Link>
-                ))}
+                      </CardInset>
+                    </Link>
+                  ))
+                )}
               </CardContent>
             </Card>
           </div>

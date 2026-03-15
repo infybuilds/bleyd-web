@@ -9,6 +9,7 @@ import { FeatureInProgressBadge } from '../components/ui/feature-in-progress-bad
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
+import { BladerProfileModal, type BladerProfileData } from '../components/rankings/BladerProfileModal'
 import { routePaths } from '../routes/route-paths'
 import { apiRequest } from '../services/http/client'
 import { cn } from '../utils/cn'
@@ -36,6 +37,8 @@ type RankingScoreResource = {
   matches_played?: number | null
   user?: {
     name?: string | null
+    first_name?: string | null
+    last_name?: string | null
     username?: string | null
     city?: string | null
     province?: string | null
@@ -46,9 +49,16 @@ type RankingScoreResource = {
 type RankingRow = {
   id: string
   rank: number
+  /** Resolved display name: first+last, then name, then username. */
   name: string
   subtitle: string
   points: string
+  /** Raw numeric points value for modal display. */
+  rawPoints: string
+  username: string | null
+  wins: number
+  losses: number
+  rankPosition: number | null
 }
 
 const MAX_RANKING_PLAYERS = 100
@@ -79,6 +89,20 @@ function selectRankingBoard(boards: RankingBoardResource[]) {
   )
 }
 
+function resolveDisplayName(user: RankingScoreResource['user']): string {
+  if (!user) return 'Unknown Blader'
+
+  const firstName = user.first_name?.trim() ?? ''
+  const lastName = user.last_name?.trim() ?? ''
+  const splitName = [firstName, lastName].filter(Boolean).join(' ')
+
+  if (splitName) return splitName
+  if (user.name?.trim()) return user.name.trim()
+  if (user.username?.trim()) return user.username.trim()
+
+  return 'Unknown Blader'
+}
+
 function toRankingRow(item: RankingScoreResource, fallbackRank: number): RankingRow {
   // Use presentation rank to avoid stale/duplicate DB rank positions
   // when mixed with newly included zero-match players.
@@ -86,7 +110,7 @@ function toRankingRow(item: RankingScoreResource, fallbackRank: number): Ranking
   const pointsValue =
     typeof item.points === 'number' ? item.points.toString() : (item.points ?? '0')
   const user = item.user
-  const name = user?.name ?? user?.username ?? 'Unknown Blader'
+  const name = resolveDisplayName(user)
   const city = user?.city?.trim() ?? ''
   const province = user?.province?.trim() ?? ''
   const subtitle =
@@ -100,10 +124,40 @@ function toRankingRow(item: RankingScoreResource, fallbackRank: number): Ranking
     name,
     subtitle,
     points: `${pointsValue} PTS`,
+    rawPoints: pointsValue,
+    username: user?.username?.trim() || null,
+    wins: item.wins ?? 0,
+    losses: item.losses ?? 0,
+    rankPosition: item.rank_position ?? null,
   }
 }
 
-function RankingRowCard({ row }: { row: RankingRow }) {
+function rowToProfile(row: RankingRow): BladerProfileData {
+  const [city = '', province = ''] = row.subtitle === 'Location not set'
+    ? ['', '']
+    : row.subtitle.includes(', ')
+      ? row.subtitle.split(', ')
+      : [row.subtitle, '']
+
+  return {
+    fullName: row.name,
+    username: row.username,
+    city,
+    province,
+    points: row.rawPoints,
+    wins: row.wins,
+    losses: row.losses,
+    rankPosition: row.rankPosition,
+  }
+}
+
+function RankingRowCard({
+  row,
+  onClick,
+}: {
+  row: RankingRow
+  onClick: () => void
+}) {
   const toneClass =
     row.rank === 1
       ? 'border-[#d2b84e]/35 bg-[#5a4f17]/25'
@@ -114,9 +168,12 @@ function RankingRowCard({ row }: { row: RankingRow }) {
           : 'border-white/8 bg-black/15'
 
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
       className={cn(
-        'grid gap-2.5 rounded-sm border px-3 py-2.5 transition hover:border-bleyd-accent/35',
+        'grid w-full gap-2.5 rounded-sm border px-3 py-2.5 text-left transition',
+        'hover:border-bleyd-accent/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50',
         toneClass,
         'grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center',
       )}
@@ -136,7 +193,7 @@ function RankingRowCard({ row }: { row: RankingRow }) {
           {row.points}
         </p>
       </div>
-    </div>
+    </button>
   )
 }
 
@@ -151,6 +208,8 @@ export function RankingsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [rulesetName, setRulesetName] = useState('Duel Ranking')
+  const [selectedProfile, setSelectedProfile] = useState<BladerProfileData | null>(null)
+  const [isModalOpen, setIsModalOpen] = useState(false)
 
   useEffect(() => {
     if (!isRankingsRouteActive) {
@@ -219,6 +278,11 @@ export function RankingsPage() {
 
     return rows.filter((row) => row.name.toLowerCase().includes(normalizedQuery))
   }, [rows, searchQuery])
+
+  function handleRowClick(row: RankingRow) {
+    setSelectedProfile(rowToProfile(row))
+    setIsModalOpen(true)
+  }
 
   return (
     <MainLayout>
@@ -306,7 +370,11 @@ export function RankingsPage() {
                     <div className="max-h-[65vh] min-h-[360px] overflow-y-auto pr-1">
                       <div className="space-y-2">
                         {filteredRows.map((row) => (
-                          <RankingRowCard key={row.id} row={row} />
+                          <RankingRowCard
+                            key={row.id}
+                            row={row}
+                            onClick={() => { handleRowClick(row) }}
+                          />
                         ))}
                       </div>
                     </div>
@@ -316,8 +384,13 @@ export function RankingsPage() {
             </Card>
           </section>
         </div>
-
       </div>
+
+      <BladerProfileModal
+        open={isModalOpen}
+        onOpenChange={setIsModalOpen}
+        profile={selectedProfile}
+      />
     </MainLayout>
   )
 }

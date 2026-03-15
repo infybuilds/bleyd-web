@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
+import { Lock, Loader2 } from 'lucide-react'
 
 import logoOnly from '../assets/branding/logo-only.png'
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Badge } from '../components/ui/badge'
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../components/ui/tooltip'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -352,15 +353,13 @@ export function ProfileSettingsPage() {
 
     const trimmedFirstName = form.first_name.trim()
     const trimmedLastName = form.last_name.trim()
-    const trimmedUsername = form.username.trim()
     const hasAnyLocation = Boolean(form.region_id || form.province_id || form.city_id)
     const hasCompleteLocation = Boolean(form.region_id && form.province_id && form.city_id)
 
-    if (!trimmedFirstName || !trimmedLastName || !trimmedUsername || !form.gender) {
+    if (!trimmedFirstName || !trimmedLastName || !form.gender) {
       const nextErrors: Record<string, string[]> = {}
       if (!trimmedFirstName) nextErrors.first_name = ['First name is required.']
       if (!trimmedLastName) nextErrors.last_name = ['Last name is required.']
-      if (!trimmedUsername) nextErrors.username = ['Username is required.']
       if (!form.gender) nextErrors.gender = ['Gender is required.']
       setFieldErrors(nextErrors)
       setFeedback({
@@ -391,7 +390,6 @@ export function ProfileSettingsPage() {
       const response = await updateAuthProfile({
         first_name: trimmedFirstName,
         last_name: trimmedLastName,
-        username: trimmedUsername,
         gender: form.gender,
         region_id: hasCompleteLocation ? Number(form.region_id) : undefined,
         province_id: hasCompleteLocation ? Number(form.province_id) : undefined,
@@ -405,7 +403,7 @@ export function ProfileSettingsPage() {
       const nextForm: FormState = {
         first_name: response.user.first_name ?? trimmedFirstName,
         last_name: response.user.last_name ?? trimmedLastName,
-        username: response.user.username ?? trimmedUsername,
+        username: response.user.username ?? form.username,
         gender: response.user.gender ?? form.gender,
         region_id: response.user.address?.region_id ? String(response.user.address.region_id) : '',
         province_id: response.user.address?.province_id ? String(response.user.address.province_id) : '',
@@ -523,18 +521,25 @@ export function ProfileSettingsPage() {
                         <label className="mb-1.5 block text-xs uppercase tracking-[0.12em] text-white/65">
                           Username
                         </label>
-                        <Input
-                          value={form.username}
-                          onChange={(event) => handleFormChange('username', event.target.value)}
-                          readOnly={!isEditing}
-                          placeholder="Username"
-                          className={cn(
-                            'text-white placeholder:text-white/35',
-                            !isEditing &&
-                              'border-white/10 bg-black/35 text-white/95 focus-visible:border-white/10 focus-visible:ring-0',
-                          )}
-                        />
-                        <FieldErrorText message={firstError(fieldErrors, 'username')} />
+                        <div className="relative">
+                          <Input
+                            value={form.username}
+                            readOnly
+                            className="cursor-default border-white/10 bg-black/35 pr-8 text-white/95 placeholder:text-white/35 focus-visible:border-white/10 focus-visible:ring-0"
+                          />
+                          <TooltipProvider delayDuration={200}>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                                  <Lock className="size-3.5 text-white/35" />
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                Usernames are permanent and cannot be changed.
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        </div>
                       </div>
                       <div>
                         <label className="mb-1.5 block text-xs uppercase tracking-[0.12em] text-white/65">

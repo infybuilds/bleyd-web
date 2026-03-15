@@ -16,6 +16,8 @@ type DuelResultModalProps = {
   onSubmitResult: (result: 'win' | 'loss') => void
   isSubmitting: boolean
   isActionDisabled: boolean
+  onReport: () => void
+  isReporting: boolean
   isCloseConfirmationRequired: boolean
   isCloseConfirmLoading: boolean
   onConfirmClose: () => Promise<boolean>
@@ -29,6 +31,8 @@ export function DuelResultModal({
   onSubmitResult,
   isSubmitting,
   isActionDisabled,
+  onReport,
+  isReporting,
   isCloseConfirmationRequired,
   isCloseConfirmLoading,
   onConfirmClose,
@@ -161,7 +165,7 @@ export function DuelResultModal({
               <Button
                 type="button"
                 onClick={() => onSubmitResult('win')}
-                disabled={isActionDisabled}
+                disabled={isActionDisabled || isReporting}
                 className="h-24 rounded-[2px] border border-bleyd-accent/70 bg-transparent text-4xl font-semibold uppercase tracking-[0.06em] text-bleyd-accent hover:bg-bleyd-accent/12 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {isSubmitting ? '...' : 'Win'}
@@ -172,7 +176,7 @@ export function DuelResultModal({
               <Button
                 type="button"
                 onClick={() => onSubmitResult('loss')}
-                disabled={isActionDisabled}
+                disabled={isActionDisabled || isReporting}
                 className="h-24 rounded-[2px] border border-bleyd-accent/70 bg-transparent text-4xl font-semibold uppercase tracking-[0.06em] text-bleyd-accent hover:bg-bleyd-accent/12 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {isSubmitting ? '...' : 'Lose'}
@@ -182,11 +186,12 @@ export function DuelResultModal({
             <div className="flex justify-center pb-4">
               <Button
                 type="button"
-                disabled
+                onClick={onReport}
+                disabled={isActionDisabled || isReporting || isSubmitting}
                 variant="outline"
-                className="h-9 rounded-[2px] border-white/20 px-8 text-[11px] uppercase tracking-[0.16em] text-white/35 cursor-not-allowed"
+                className="h-9 rounded-[2px] border-white/40 px-8 text-[11px] uppercase tracking-[0.16em] text-white/60 hover:border-white/60 hover:text-white/85 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                Report
+                {isReporting ? 'Reporting...' : 'Report'}
               </Button>
             </div>
 

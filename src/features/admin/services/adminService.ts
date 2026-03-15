@@ -301,6 +301,7 @@ export async function fetchAdminPlayers(boardId: number) {
   }
 }
 
+
 export async function resolveIncidentReport(
   reportId: number,
   payload: {
@@ -308,6 +309,8 @@ export async function resolveIncidentReport(
     decision_note: string
     severity?: 'low' | 'medium' | 'high' | 'critical'
     penalty_points?: number
+    penalty_target?: 'reporter' | 'reported_player'
+    reporter_penalty_points?: number
   },
 ) {
   try {

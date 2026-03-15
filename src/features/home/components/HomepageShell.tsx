@@ -19,7 +19,7 @@ import { logoutUser } from '../../auth/services/authService'
 import { routePaths } from '../../../routes/route-paths'
 import { useAppDispatch, useAppSelector } from '../../../store/hooks'
 import { signOut } from '../../../store/slices/authSlice'
-import { isGuestRole } from '../policies/homeRolePolicy'
+import { isAdminRole, isGuestRole } from '../policies/homeRolePolicy'
 
 export function HomepageShell() {
   const dispatch = useAppDispatch()
@@ -51,6 +51,7 @@ export function HomepageShell() {
   const envAuthToken = import.meta.env.VITE_DEMO_AUTH_TOKEN ?? null
 
   const role = authSession.isAuthenticated ? authSession.role : envRole
+  const isAdmin = isAdminRole(role)
   const authToken = authSession.isAuthenticated ? authSession.token : envAuthToken
   const actorUserId = authSession.isAuthenticated ? authSession.userId : null
 
@@ -207,79 +208,83 @@ export function HomepageShell() {
           onMarkNotificationRead={handleMarkNotificationRead}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         />
-        <StartDuelModal
-          open={isStartDuelModalOpen}
-          onOpenChange={handleStartDuelModalOpenChange}
-          isInviteLoading={isStartDuelLoading}
-          inviteCode={inviteCode}
-          inviteQrDataUrl={inviteQrDataUrl}
-          inviteErrorMessage={inviteErrorMessage}
-          opponentInviteCode={opponentInviteCode}
-          onOpponentInviteCodeChange={handleOpponentInviteCodeChange}
-          onSubmitInviteCode={handleSubmitOpponentInviteCode}
-          isSubmittingInviteCode={isInviteSubmitLoading}
-          submitMessage={inviteSubmitMessage}
-          submitMessageTone={inviteSubmitMessageTone}
-          isProgressMode={isStartDuelProgressMode}
-          duel={currentDuel}
-          currentDuelSeat={currentDuelSeat}
-          duelElapsedSeconds={duelElapsedSeconds}
-          progressPrimaryLabel={duelProgressPrimaryLabel}
-          progressPrimaryDisabled={isDuelProgressPrimaryDisabled}
-          onProgressPrimaryAction={handleDuelProgressPrimaryAction}
-          isProgressCloseConfirmationRequired={isDuelProgressCloseConfirmationRequired}
-          progressCloseWarningMessage={duelProgressCloseWarningMessage}
-          isConfirmingProgressClose={isDuelProgressExitLoading}
-          onConfirmProgressClose={handleConfirmDuelProgressClose}
-        />
-        <IncomingDuelInviteModal
-          open={isIncomingDuelPopupOpen}
-          onOpenChange={handleIncomingDuelPopupOpenChange}
-          duel={currentDuel}
-          onAccept={handleAcceptIncomingDuel}
-          onDecline={handleDeclineIncomingDuel}
-          isAccepting={isIncomingDuelAcceptLoading}
-          isDeclining={isIncomingDuelDeclineLoading}
-        />
-        <DuelResultModal
-          open={isDuelResultModalOpen}
-          onOpenChange={handleDuelResultModalOpenChange}
-          onSubmitResult={(result) => void handleSubmitDuelResult(result)}
-          isSubmitting={isDuelResultSubmitLoading}
-          isActionDisabled={isDuelResultActionDisabled}
-          onReport={() => void handleReportFromResultModal()}
-          isReporting={isDuelResultReportLoading}
-          isCloseConfirmationRequired={isDuelResultCloseConfirmationRequired}
-          isCloseConfirmLoading={isDuelResultExitLoading}
-          onConfirmClose={handleConfirmDuelResultClose}
-          message={duelResultMessage}
-          messageTone={duelResultMessageTone}
-        />
-        <DuelOutcomeModal
-          open={isDuelOutcomeModalOpen}
-          onOpenChange={handleDuelOutcomeModalOpenChange}
-          outcome={duelOutcome}
-          pointsDelta={duelOutcomePointsDelta}
-          opponentName={duelOutcomeOpponentName}
-          canReportOpponent={duelOutcomeCanReportOpponent}
-          onReportOpponent={(reason) => void handleReportVoidedOpponent(reason)}
-          isReportingOpponent={isDuelOutcomeReportLoading}
-          reportMessage={duelOutcomeReportMessage}
-          reportMessageTone={duelOutcomeReportMessageTone}
-          voidedMessageOverride={duelOutcomeVoidedMessageOverride}
-        />
-        <ReportedBlockModal
-          open={isReportedBlockModalOpen}
-          onOpenChange={handleReportedBlockModalOpenChange}
-          onOpenAppealChat={(_id) => {
-            setIsAppealChatOpen(true)
-          }}
-          reportId={reportedBlockReportId}
-          onConcede={() => void handleConcedeReport()}
-          isConcedeLoading={isConcedeLoading}
-          message={reportedBlockMessage}
-          messageTone={reportedBlockMessageTone}
-        />
+        {!isAdmin && (
+          <>
+            <StartDuelModal
+              open={isStartDuelModalOpen}
+              onOpenChange={handleStartDuelModalOpenChange}
+              isInviteLoading={isStartDuelLoading}
+              inviteCode={inviteCode}
+              inviteQrDataUrl={inviteQrDataUrl}
+              inviteErrorMessage={inviteErrorMessage}
+              opponentInviteCode={opponentInviteCode}
+              onOpponentInviteCodeChange={handleOpponentInviteCodeChange}
+              onSubmitInviteCode={handleSubmitOpponentInviteCode}
+              isSubmittingInviteCode={isInviteSubmitLoading}
+              submitMessage={inviteSubmitMessage}
+              submitMessageTone={inviteSubmitMessageTone}
+              isProgressMode={isStartDuelProgressMode}
+              duel={currentDuel}
+              currentDuelSeat={currentDuelSeat}
+              duelElapsedSeconds={duelElapsedSeconds}
+              progressPrimaryLabel={duelProgressPrimaryLabel}
+              progressPrimaryDisabled={isDuelProgressPrimaryDisabled}
+              onProgressPrimaryAction={handleDuelProgressPrimaryAction}
+              isProgressCloseConfirmationRequired={isDuelProgressCloseConfirmationRequired}
+              progressCloseWarningMessage={duelProgressCloseWarningMessage}
+              isConfirmingProgressClose={isDuelProgressExitLoading}
+              onConfirmProgressClose={handleConfirmDuelProgressClose}
+            />
+            <IncomingDuelInviteModal
+              open={isIncomingDuelPopupOpen}
+              onOpenChange={handleIncomingDuelPopupOpenChange}
+              duel={currentDuel}
+              onAccept={handleAcceptIncomingDuel}
+              onDecline={handleDeclineIncomingDuel}
+              isAccepting={isIncomingDuelAcceptLoading}
+              isDeclining={isIncomingDuelDeclineLoading}
+            />
+            <DuelResultModal
+              open={isDuelResultModalOpen}
+              onOpenChange={handleDuelResultModalOpenChange}
+              onSubmitResult={(result) => void handleSubmitDuelResult(result)}
+              isSubmitting={isDuelResultSubmitLoading}
+              isActionDisabled={isDuelResultActionDisabled}
+              onReport={() => void handleReportFromResultModal()}
+              isReporting={isDuelResultReportLoading}
+              isCloseConfirmationRequired={isDuelResultCloseConfirmationRequired}
+              isCloseConfirmLoading={isDuelResultExitLoading}
+              onConfirmClose={handleConfirmDuelResultClose}
+              message={duelResultMessage}
+              messageTone={duelResultMessageTone}
+            />
+            <DuelOutcomeModal
+              open={isDuelOutcomeModalOpen}
+              onOpenChange={handleDuelOutcomeModalOpenChange}
+              outcome={duelOutcome}
+              pointsDelta={duelOutcomePointsDelta}
+              opponentName={duelOutcomeOpponentName}
+              canReportOpponent={duelOutcomeCanReportOpponent}
+              onReportOpponent={(reason) => void handleReportVoidedOpponent(reason)}
+              isReportingOpponent={isDuelOutcomeReportLoading}
+              reportMessage={duelOutcomeReportMessage}
+              reportMessageTone={duelOutcomeReportMessageTone}
+              voidedMessageOverride={duelOutcomeVoidedMessageOverride}
+            />
+            <ReportedBlockModal
+              open={isReportedBlockModalOpen}
+              onOpenChange={handleReportedBlockModalOpenChange}
+              onOpenAppealChat={(_id) => {
+                setIsAppealChatOpen(true)
+              }}
+              reportId={reportedBlockReportId}
+              onConcede={() => void handleConcedeReport()}
+              isConcedeLoading={isConcedeLoading}
+              message={reportedBlockMessage}
+              messageTone={reportedBlockMessageTone}
+            />
+          </>
+        )}
         <AppealChatModal
           open={isAppealChatOpen}
           onOpenChange={setIsAppealChatOpen}

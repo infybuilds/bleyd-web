@@ -2201,6 +2201,9 @@ export function TournamentDetailPage() {
                     {isRegisteringTournament ? 'Registering...' : 'Register'}
                   </button>
                 ) : null}
+                {authSession.capabilities.can_access_admin_panel && !canRegisterToTournament && !isOrganizerOwner && !tournament?.viewer_player?.id ? (
+                  <p className="text-[11px] uppercase tracking-[0.1em] text-white/35">Admins cannot register</p>
+                ) : null}
               </CardContent>
             </Card>
           ) : (

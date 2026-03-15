@@ -29,13 +29,21 @@ export function canShowPointsPanelForRole(role: HomeRole): boolean {
   return !isGuestRole(role) && !isAdminRole(role)
 }
 
+export function canBrowsePublicSiteAsSpectator(role: HomeRole): boolean {
+  return isAdminRole(role) || isModeratorRole(role)
+}
+
+export function canShowDuelRestrictedHint(role: HomeRole): boolean {
+  return !isGuestRole(role) && !isDuelEligibleRole(role)
+}
+
 export function resolveHomeHrefByRole(role: HomeRole): string {
   if (isGuestRole(role)) {
     return routePaths.home
   }
 
   if (isAdminRole(role)) {
-    return routePaths.admin
+    return routePaths.home
   }
 
   return routePaths.dashboard

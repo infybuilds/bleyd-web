@@ -28,8 +28,11 @@ import { NotificationsPanel } from './NotificationsPanel'
 import type { HomeNotificationItem } from '../types/homepage'
 import type { HomeRole } from '../types/homepage'
 import {
+  canBrowsePublicSiteAsSpectator,
+  canShowDuelRestrictedHint,
   canShowNotificationsForRole,
   canShowPointsPanelForRole,
+  isAdminOrModeratorRole,
   isAdminRole,
   isDuelEligibleRole,
   isGuestRole,
@@ -129,17 +132,26 @@ export function HomeHeader({
   const shouldShowNotifications = canShowNotificationsForRole(role)
   const ctaDisabled = Boolean(startDuelDisabledReason) || isStartDuelLoading
   const homeHref = resolveHomeHrefByRole(role)
-  const navItems =
-    isGuestRole(role)
-      ? []
-      : isAdminRole(role)
-        ? ([
-            {
-              label: 'Admin',
-              href: routePaths.admin,
-              matches: [routePaths.admin],
-            },
-          ] as const)
+  const navItems = isGuestRole(role)
+    ? []
+    : canBrowsePublicSiteAsSpectator(role)
+      ? ([
+          {
+            label: 'Home',
+            href: routePaths.home,
+            matches: [routePaths.home],
+          },
+          {
+            label: 'Rankings',
+            href: routePaths.rankings,
+            matches: [routePaths.rankings, routePaths.ranking],
+          },
+          {
+            label: 'Tournaments',
+            href: routePaths.tournaments,
+            matches: [routePaths.tournaments, routePaths.events],
+          },
+        ] as const)
       : ([
           {
             label: 'Home',
@@ -294,6 +306,16 @@ export function HomeHeader({
                         Profile
                       </Link>
                     </SheetClose>
+                    {isAdminOrModeratorRole(role) ? (
+                      <SheetClose asChild>
+                        <Link
+                          to={routePaths.admin}
+                          className="inline-flex h-10 w-full items-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-bleyd-accent"
+                        >
+                          Admin Dashboard
+                        </Link>
+                      </SheetClose>
+                    ) : null}
                     {shouldShowNotifications ? (
                       <div className="space-y-2 rounded-sm border border-white/10 bg-white/[0.03] p-2.5">
                         <div className="flex items-center justify-between">
@@ -333,7 +355,16 @@ export function HomeHeader({
             </SheetContent>
           </Sheet>
 
-          {showStartDuel && isStartDuelRoleEligible ? (
+          {isAdminOrModeratorRole(role) ? (
+            <Link
+              to={routePaths.admin}
+              discover="none"
+              prefetch="none"
+              className="inline-flex h-10 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3.5 font-display text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 sm:h-8 sm:px-4 sm:text-[10px]"
+            >
+              Admin Dashboard
+            </Link>
+          ) : showStartDuel && isStartDuelRoleEligible ? (
             <Button
               size="sm"
               onClick={onStartDuel}
@@ -343,6 +374,11 @@ export function HomeHeader({
             >
               {isStartDuelLoading ? 'Starting...' : 'Start Duel'}
             </Button>
+          ) : null}
+          {canShowDuelRestrictedHint(role) ? (
+            <span className="hidden text-[10px] uppercase tracking-[0.12em] text-white/30 sm:inline">
+              Admins cannot duel
+            </span>
           ) : null}
 
           {canShowPointsPanelForRole(role) ? (

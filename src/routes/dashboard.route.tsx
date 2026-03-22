@@ -9,6 +9,7 @@ import { routePaths } from './route-paths'
 
 export default function DashboardRoute() {
   const authSession = useAppSelector((state) => state.auth)
+
   const isAllowed = canAccessMemberSurface(authSession)
   const redirectTo = canAccessAdminPanel(authSession) ? routePaths.admin : routePaths.login
 

@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useState } from 'react'
+
+import { Loader2, Plus, Sparkles, Users } from 'lucide-react'
+
+import { SiteNavbar } from '../components/layouts/SiteNavbar'
+import { MainLayout } from '../components/layouts/MainLayout'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
+import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
+import { ChildProfileCard } from '../features/parent/components/ChildProfileCard'
+import { ChildProfileDialog } from '../features/parent/components/ChildProfileDialog'
+import {
+  createChildProfile,
+  fetchChildren,
+  removeChildProfile,
+  updateChildProfile,
+} from '../features/parent/services/parentService'
+import { refreshAuthProfile } from '../features/auth/services/authService'
+import type {
+  ManagedChildProfile,
+  ManagedChildProfilesMeta,
+  SaveChildProfilePayload,
+} from '../features/parent/types/parent'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
+import { syncProfileSuccess } from '../store/slices/authSlice'
+import { cn } from '../utils/cn'
+
+export function ParentDashboardPage() {
+  const dispatch = useAppDispatch()
+  const { displayName } = useAppSelector((state) => state.auth)
+
+  const [children, setChildren] = useState<ManagedChildProfile[]>([])
+  const [meta, setMeta] = useState<ManagedChildProfilesMeta>({
+    count: 0,
+    limit: 3,
+    remaining: 3,
+  })
+  const [loading, setLoading] = useState(true)
+  const [feedback, setFeedback] = useState<{ tone: 'accent' | 'warning'; message: string } | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [activeChild, setActiveChild] = useState<ManagedChildProfile | null>(null)
+
+  const loadChildren = useCallback(async () => {
+    setLoading(true)
+    try {
+      const response = await fetchChildren()
+      setChildren(response.data)
+      setMeta(response.meta)
+    } catch (err) {
+      setFeedback({
+        tone: 'warning',
+        message: err instanceof Error ? err.message : 'Unable to load child profiles.',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadChildren()
+  }, [loadChildren])
+
+  const isAtLimit = meta.remaining <= 0
+  const dialogMode = activeChild ? 'edit' : 'create'
+
+  async function syncAuthProfiles() {
+    try {
+      const refreshedProfile = await refreshAuthProfile()
+      dispatch(syncProfileSuccess({
+        account: refreshedProfile.account,
+        activeProfile: refreshedProfile.active_profile,
+        profiles: refreshedProfile.profiles,
+        user: refreshedProfile.user,
+      }))
+    } catch {
+      // Keep local child profile state even if the auth switcher payload fails to refresh.
+    }
+  }
+
+  function handleOpenCreateDialog() {
+    if (isAtLimit) {
+      return
+    }
+
+    setActiveChild(null)
+    setDialogOpen(true)
+  }
+
+  function handleOpenEditDialog(child: ManagedChildProfile) {
+    setActiveChild(child)
+    setDialogOpen(true)
+  }
+
+  function handleDialogOpenChange(open: boolean) {
+    setDialogOpen(open)
+
+    if (!open) {
+      setActiveChild(null)
+    }
+  }
+
+  async function handleSaveChildProfile(payload: SaveChildProfilePayload) {
+    if (activeChild) {
+      const response = await updateChildProfile(activeChild.id, payload)
+      setChildren((current) =>
+        current.map((child) => (child.id === response.data.id ? response.data : child)),
+      )
+      setFeedback({
+        tone: 'accent',
+        message: response.message,
+      })
+    } else {
+      const response = await createChildProfile(payload)
+      setChildren((current) => [...current, response.data])
+      setMeta((current) => ({
+        ...current,
+        count: current.count + 1,
+        remaining: Math.max(0, current.remaining - 1),
+      }))
+      setFeedback({
+        tone: 'accent',
+        message: response.message,
+      })
+    }
+
+    await syncAuthProfiles()
+    setDialogOpen(false)
+    setActiveChild(null)
+  }
+
+  async function handleRemoveChild(child: ManagedChildProfile) {
+    if (!window.confirm(`Remove ${child.blader_name} from your managed child profiles?`)) {
+      return
+    }
+
+    try {
+      const response = await removeChildProfile(child.id)
+      setChildren((current) => current.filter((entry) => entry.id !== child.id))
+      setMeta((current) => ({
+        ...current,
+        count: Math.max(0, current.count - 1),
+        remaining: Math.min(current.limit, current.remaining + 1),
+      }))
+      setFeedback({
+        tone: 'accent',
+        message: response.message,
+      })
+      await syncAuthProfiles()
+    } catch (err) {
+      setFeedback({
+        tone: 'warning',
+        message: err instanceof Error ? err.message : 'Unable to remove child profile.',
+      })
+    }
+  }
+
+  return (
+    <MainLayout>
+      <div className="mx-auto min-h-screen w-full max-w-[1200px] px-2 py-3 sm:px-3 sm:py-4">
+        <SiteNavbar />
+
+        <section className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
+          <Card className="overflow-hidden">
+            <CardHeader className="border-b border-white/8">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="accent">Parent Dashboard</Badge>
+                    <Badge tone="muted">{displayName ?? 'Parent Account'}</Badge>
+                  </div>
+                  <div className="space-y-1">
+                    <CardTitle className="text-base sm:text-lg">Managed Child Profiles</CardTitle>
+                    <p className="max-w-2xl text-sm text-white/60">
+                      Create and maintain up to {meta.limit} child profiles under your parent account.
+                      Your own player account stays separate.
+                    </p>
+                  </div>
+                </div>
+
+                <Button onClick={handleOpenCreateDialog} disabled={isAtLimit} className="min-w-40 self-start lg:self-auto">
+                  <Plus className="size-4" aria-hidden="true" />
+                  {isAtLimit ? 'Profile Limit Reached' : 'Add Child Profile'}
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-4 pt-3">
+              <div className="grid gap-3 md:grid-cols-3">
+                <CardInset className="border-white/10 bg-[linear-gradient(180deg,rgba(100,198,194,0.12),rgba(100,198,194,0.02))]">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Profiles Created</p>
+                  <p className="mt-2 text-2xl font-semibold text-white">{meta.count}</p>
+                </CardInset>
+                <CardInset className="border-white/10">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Remaining Slots</p>
+                  <p className={cn('mt-2 text-2xl font-semibold', isAtLimit ? 'text-amber-200' : 'text-white')}>
+                    {meta.remaining}
+                  </p>
+                </CardInset>
+                <CardInset className="border-white/10">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Account Model</p>
+                  <p className="mt-2 inline-flex items-center gap-2 text-sm text-white/75">
+                    <Sparkles className="size-4 text-bleyd-accent" aria-hidden="true" />
+                    Parent and child records stay separate
+                  </p>
+                </CardInset>
+              </div>
+
+              {feedback ? (
+                <div
+                  aria-live="polite"
+                  className={cn(
+                    'rounded-md px-4 py-3 text-sm',
+                    feedback.tone === 'accent'
+                      ? 'border border-bleyd-accent/25 bg-bleyd-accent/8 text-bleyd-accent'
+                      : 'border border-amber-400/25 bg-amber-300/8 text-amber-100',
+                  )}
+                >
+                  {feedback.message}
+                </div>
+              ) : null}
+
+              {loading ? (
+                <CardInset aria-live="polite" className="flex min-h-64 items-center justify-center border-white/10 text-sm text-white/75">
+                  <Loader2 className="size-5 animate-spin text-bleyd-accent" aria-hidden="true" />
+                  <span className="ml-2">Loading child profiles…</span>
+                </CardInset>
+              ) : children.length === 0 ? (
+                <CardInset className="border-dashed border-white/15 bg-[linear-gradient(180deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01))] px-5 py-10 text-center sm:px-8">
+                  <Users className="mx-auto size-10 text-white/22" aria-hidden="true" />
+                  <h2 className="mt-4 text-lg font-semibold text-white">No child profiles yet</h2>
+                  <p className="mx-auto mt-2 max-w-lg text-sm text-white/55">
+                    Start by creating a managed child profile with its own blader name, identity details,
+                    and birthday. Child profiles do not need their own email or login.
+                  </p>
+                  <Button onClick={handleOpenCreateDialog} className="mt-5 min-w-44" disabled={isAtLimit}>
+                    <Plus className="size-4" aria-hidden="true" />
+                    Create First Child Profile
+                  </Button>
+                </CardInset>
+              ) : (
+                <div className="grid gap-3 lg:grid-cols-2">
+                  {children.map((child) => (
+                    <ChildProfileCard
+                      key={child.id}
+                      child={child}
+                      onEdit={handleOpenEditDialog}
+                      onRemove={handleRemoveChild}
+                    />
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </section>
+
+        <ChildProfileDialog
+          open={dialogOpen}
+          mode={dialogMode}
+          childProfile={activeChild}
+          onOpenChange={handleDialogOpenChange}
+          onSubmit={handleSaveChildProfile}
+        />
+      </div>
+    </MainLayout>
+  )
+}
+
+export default ParentDashboardPage

@@ -25,8 +25,12 @@ export function canShowNotificationsForRole(role: HomeRole): boolean {
   return !isGuestRole(role) && !isAdminRole(role)
 }
 
+export function isParentRole(role: HomeRole): boolean {
+  return role === 'parent'
+}
+
 export function canShowPointsPanelForRole(role: HomeRole): boolean {
-  return !isGuestRole(role) && !isAdminRole(role)
+  return !isGuestRole(role) && !isAdminRole(role) && !isParentRole(role)
 }
 
 export function canBrowsePublicSiteAsSpectator(role: HomeRole): boolean {
@@ -44,6 +48,10 @@ export function resolveHomeHrefByRole(role: HomeRole): string {
 
   if (isAdminRole(role)) {
     return routePaths.home
+  }
+
+  if (isParentRole(role)) {
+    return routePaths.parentDashboard
   }
 
   return routePaths.dashboard

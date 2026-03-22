@@ -1,6 +1,9 @@
-import axios from 'axios'
-
 import { apiAxios } from '../../../services/http/axiosClient'
+import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
+import {
+  fetchRankingBoards,
+  fetchRankingBoardScores,
+} from '../../rankings/services/rankingReadService'
 
 export type AdminOverview = {
   users_total: number
@@ -17,8 +20,26 @@ export type OrganizerRequestItem = {
   created_at: string | null
   requester_user?: {
     id: number
-    name?: string | null
-    username?: string | null
+    blader_name?: string | null
+    email?: string | null
+  } | null
+}
+
+export type ParentRequestItem = {
+  id: number
+  requester_user_id: number
+  status: 'for_verification' | 'approved' | 'declined' | 'cancelled'
+  reviewed_by_user_id: number | null
+  reviewed_at: string | null
+  created_at: string | null
+  requester_user?: {
+    id: number
+    blader_name?: string | null
+    email?: string | null
+  } | null
+  reviewed_by_user?: {
+    id: number
+    blader_name?: string | null
     email?: string | null
   } | null
 }
@@ -39,18 +60,15 @@ export type IncidentReportItem = {
   reported_user_strike_count: number | null
   reporter_user?: {
     id: number
-    name?: string | null
-    username?: string | null
+    blader_name?: string | null
   } | null
   reported_user?: {
     id: number
-    name?: string | null
-    username?: string | null
+    blader_name?: string | null
   } | null
   resolved_by_user?: {
     id: number
-    name?: string | null
-    username?: string | null
+    blader_name?: string | null
   } | null
   created_at: string | null
   updated_at: string | null
@@ -65,8 +83,7 @@ export type IncidentReportComment = {
   created_at: string | null
   author_user?: {
     id: number
-    username?: string | null
-    name?: string | null
+    blader_name?: string | null
   } | null
 }
 
@@ -86,9 +103,8 @@ export type PlayerItem = {
   losses: number | null
   matches_played: number | null
   user?: {
-    id: number
-    name?: string | null
-    username?: string | null
+    id?: number | null
+    blader_name?: string | null
     suspended_at?: string | null
   } | null
 }
@@ -105,8 +121,7 @@ export type OrganizerGrantItem = {
   is_active_now: boolean
   user?: {
     id: number
-    name?: string | null
-    username?: string | null
+    blader_name?: string | null
     email?: string | null
     profile_image_url?: string | null
   } | null
@@ -120,6 +135,10 @@ type OrganizerRequestCollectionResponse = {
   data: OrganizerRequestItem[]
 }
 
+type ParentRequestCollectionResponse = {
+  data: ParentRequestItem[]
+}
+
 type IncidentReportCollectionResponse = {
   data: IncidentReportItem[]
 }
@@ -130,26 +149,6 @@ type IncidentReportCommentCollectionResponse = {
 
 type OrganizerGrantCollectionResponse = {
   data: OrganizerGrantItem[]
-}
-
-type PlayerCollectionResponse = {
-  data: PlayerItem[]
-}
-
-function resolveApiErrorMessage(error: unknown, fallback: string) {
-  if (axios.isAxiosError(error)) {
-    const message = error.response?.data && typeof error.response.data === 'object'
-      ? (error.response.data as { message?: string }).message
-      : undefined
-
-    return message || error.message || fallback
-  }
-
-  if (error instanceof Error && error.message.trim()) {
-    return error.message
-  }
-
-  return fallback
 }
 
 export async function fetchAdminOverview() {
@@ -191,6 +190,39 @@ export async function reviewOrganizerRequest(
     return response.data.data
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to review organizer request.'))
+  }
+}
+
+export async function fetchPendingParentRequests() {
+  try {
+    const response = await apiAxios.get<ParentRequestCollectionResponse>(
+      '/parent-requests',
+      {
+        params: {
+          status: 'for_verification',
+          per_page: 25,
+        },
+      },
+    )
+
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load parent requests.'))
+  }
+}
+
+export async function reviewParentRequest(
+  requestId: number,
+  status: 'approved' | 'declined',
+) {
+  try {
+    const response = await apiAxios.patch<DataEnvelope<ParentRequestItem>>(
+      `/parent-requests/${requestId}`,
+      { status },
+    )
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to review parent request.'))
   }
 }
 
@@ -279,11 +311,13 @@ export async function unsuspendAdminPlayer(userId: number) {
 
 export async function fetchAdminRankingBoards() {
   try {
-    const response = await apiAxios.get<DataEnvelope<RankingBoardItem[]>>(
-      '/rankings/boards',
-      { params: { is_active: 1, per_page: 50 } },
-    )
-    return response.data.data ?? []
+    const boards = await fetchRankingBoards({ activeOnly: true })
+    return boards.map((board) => ({
+      id: Number(board.id),
+      name: board.name ?? board.ruleset?.name ?? null,
+      is_active: board.is_active ?? undefined,
+      season_key: board.season_key ?? null,
+    }))
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load ranking boards.'))
   }
@@ -291,11 +325,34 @@ export async function fetchAdminRankingBoards() {
 
 export async function fetchAdminPlayers(boardId: number) {
   try {
-    const response = await apiAxios.get<PlayerCollectionResponse>(
-      `/rankings/boards/${boardId}/scores`,
-      { params: { sort_by: 'rank_position', sort_dir: 'asc', per_page: 100 } },
-    )
-    return response.data.data ?? []
+    const players = await fetchRankingBoardScores({
+      boardId,
+      sortBy: 'rank_position',
+      sortDir: 'asc',
+      perPage: 100,
+    })
+
+    return players.map((player) => ({
+      id: Number(player.id),
+      user_id:
+        typeof player.user_id === 'number'
+          ? player.user_id
+          : typeof player.user?.id === 'number'
+            ? player.user.id
+            : 0,
+      rank_position: player.rank_position ?? null,
+      points: player.points ?? null,
+      wins: player.wins ?? null,
+      losses: player.losses ?? null,
+      matches_played: player.matches_played ?? null,
+      user: player.user
+        ? {
+            id: typeof player.user.id === 'number' ? player.user.id : 0,
+            blader_name: player.user.blader_name ?? null,
+            suspended_at: player.user.suspended_at ?? null,
+          }
+        : null,
+    }))
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load players.'))
   }

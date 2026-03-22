@@ -1,5 +1,11 @@
 import { apiRequest, getApiBaseUrl } from '../../../services/http/client'
 import { resolveApiAssetUrl } from '../../../utils/asset-url'
+import {
+  fetchRankingBoardScores,
+  invalidateRankingReadQueries,
+  resolveRankingBoard,
+  type RankingScoreResource,
+} from '../../rankings/services/rankingReadService'
 import type {
   HomeNotificationItem,
   TopBlader,
@@ -18,28 +24,10 @@ type TournamentResource = {
   banner_url?: string | null
   format?: { name?: string | null } | null
   type?: { name?: string | null } | null
-  organizer?: { username?: string | null; name?: string | null } | null
-  organizer_user?: { username?: string | null; name?: string | null } | null
+  organizer?: { blader_name?: string | null } | null
+  organizer_user?: { blader_name?: string | null } | null
   city?: { name?: string | null } | string | null
   location?: { city?: string | null; name?: string | null } | null
-}
-
-type RankingBoardResource = {
-  id: number | string
-  is_active?: boolean
-}
-
-type RankingScoreResource = {
-  id: number | string
-  rank_position?: number | null
-  points?: string | number | null
-  user?: {
-    username?: string | null
-    display_name?: string | null
-    city?: string | null
-    profile?: { city?: string | null } | null
-  } | null
-  city?: string | null
 }
 
 type UserNotificationResource = {
@@ -58,12 +46,12 @@ type UnreadCountResponse = {
 type DuelInviteResponse = {
   invite_token?: string
   invite_url?: string
-  username?: string
+  blader_name?: string
 }
 
 type DuelChallengePayload = {
   invite_token?: string
-  username?: string
+  blader_name?: string
   duel_mode?: string
 }
 
@@ -82,8 +70,7 @@ type IncidentReportActionPayload = {
 
 export type DuelParticipantResource = {
   id: number
-  username?: string | null
-  name?: string | null
+  blader_name?: string | null
 }
 
 export type DuelResource = {
@@ -127,6 +114,17 @@ export type HomepageFetchResult<T> = {
   source: 'mock' | 'api'
 }
 
+export type DuelHistoryItem = {
+  id: number
+  duel_code?: string | null
+  status: string
+  result: 'win' | 'loss' | 'pending' | 'cancelled' | 'declined' | 'invalid' | 'reported'
+  opponent: { id: number; blader_name?: string | null } | null
+  points_delta: number | null
+  occurred_at?: string | null
+  created_at?: string | null
+}
+
 export type DuelStreamStatePayload = {
   duel_id?: number | null
   status?: DuelResource['status'] | null
@@ -136,9 +134,7 @@ export type DuelStreamStatePayload = {
   open_report_id?: number | null
 }
 
-const topBladersSessionCache = new Map<string, HomepageFetchResult<TopBlader[]>>()
 const homepageInFlightRequests = new Map<string, Promise<unknown>>()
-let resolvedHomepageRankingBoardId: string | null = null
 const DEFAULT_DUEL_CURRENT_TIMEOUT_MS = 30000
 
 function resolveDuelCurrentTimeoutMs() {
@@ -163,10 +159,6 @@ function withInFlightRequest<T>(key: string, factory: () => Promise<T>): Promise
   homepageInFlightRequests.set(key, requestPromise as Promise<unknown>)
 
   return requestPromise
-}
-
-function topBladersCacheKey(preferredBoardId?: string) {
-  return preferredBoardId ? `preferred:${preferredBoardId}` : 'preferred:auto'
 }
 
 function formatDateLabel(value?: string | null) {
@@ -215,7 +207,7 @@ function formatTournamentLabel(value?: string | null) {
     .replace(/\b\w/g, (char) => char.toUpperCase())
 }
 
-function formatTimeAgo(value?: string | null) {
+export function formatTimeAgo(value?: string | null) {
   if (!value) {
     return 'Recently'
   }
@@ -257,10 +249,7 @@ function toTournamentListItem(resource: TournamentResource): TournamentListItem 
     timeLabel: formatTimeLabel(resource.starts_at),
     formatLabel: formatTournamentLabel(resource.format?.name ?? resource.type?.name),
     bannerUrl: resolveApiAssetUrl(resource.banner_url ?? null),
-    organizer:
-      organizer?.username ??
-      organizer?.name ??
-      'Unknown Organizer',
+    organizer: organizer?.blader_name ?? 'Unknown Organizer',
   }
 }
 
@@ -272,7 +261,7 @@ function toTopBlader(item: RankingScoreResource, index: number): TopBlader {
   return {
     id: String(item.id),
     rank: item.rank_position && item.rank_position > 0 ? item.rank_position : index + 1,
-    name: user?.display_name ?? user?.username ?? 'Unknown Blader',
+    name: user?.blader_name ?? 'Unknown Blader',
     city: user?.profile?.city ?? user?.city ?? item.city ?? 'Unknown City',
     points: `${pointsValue} PTS`,
   }
@@ -308,57 +297,32 @@ export async function fetchHomepageTopBladers(
   signal?: AbortSignal,
   options?: { bypassCache?: boolean },
 ): Promise<HomepageFetchResult<TopBlader[]>> {
-  const cacheKey = topBladersCacheKey(preferredBoardId)
-
-  if (!options?.bypassCache) {
-    const cached = topBladersSessionCache.get(cacheKey)
-    if (cached) {
-      return cached
-    }
+  if (options?.bypassCache) {
+    await invalidateRankingReadQueries()
   }
 
-  const requestKey = `homepage:topbladers:${cacheKey}`
-  return withInFlightRequest(requestKey, async () => {
-    const explicitBoardId = preferredBoardId?.trim()
-    const cachedBoardId = resolvedHomepageRankingBoardId?.trim()
-    let selectedBoardId = explicitBoardId || cachedBoardId
-
-    if (!selectedBoardId) {
-      const boardsResponse = await apiRequest<DataEnvelope<RankingBoardResource[]>>(
-        '/rankings/boards?is_active=1&per_page=10',
-        { signal },
-      )
-
-      const boards = boardsResponse.data ?? []
-      const selectedBoard =
-        boards.find((board) => String(board.id) === preferredBoardId) ??
-        boards.find((board) => board.is_active !== false) ??
-        boards[0]
-
-      if (!selectedBoard) {
-        const emptyResult = { data: [], source: 'api' } satisfies HomepageFetchResult<TopBlader[]>
-        topBladersSessionCache.set(cacheKey, emptyResult)
-        return emptyResult
-      }
-
-      selectedBoardId = String(selectedBoard.id)
-      resolvedHomepageRankingBoardId = selectedBoardId
-    }
-
-    const scoresResponse = await apiRequest<DataEnvelope<RankingScoreResource[]>>(
-      `/rankings/boards/${selectedBoardId}/scores?sort_by=points&sort_dir=desc&per_page=5`,
-      { signal },
-    )
-
-    const result = {
-      data: (scoresResponse.data ?? []).map((item, index) => toTopBlader(item, index)),
-      source: 'api',
-    } satisfies HomepageFetchResult<TopBlader[]>
-
-    topBladersSessionCache.set(cacheKey, result)
-
-    return result
+  const selectedBoard = await resolveRankingBoard({
+    preferredBoardId,
+    activeOnly: true,
+    signal,
   })
+
+  if (!selectedBoard) {
+    return { data: [], source: 'api' }
+  }
+
+  const scores = await fetchRankingBoardScores({
+    boardId: selectedBoard.id,
+    perPage: 5,
+    sortBy: 'points',
+    sortDir: 'desc',
+    signal,
+  })
+
+  return {
+    data: scores.map((item, index) => toTopBlader(item, index)),
+    source: 'api',
+  }
 }
 
 export async function fetchHomepageNotifications(
@@ -746,4 +710,20 @@ export async function concedeIncidentReport(
     token,
     body: payload,
   })
+}
+
+export async function fetchDuelHistory(
+  token: string | null,
+  signal?: AbortSignal,
+): Promise<HomepageFetchResult<DuelHistoryItem[]>> {
+  if (!token) {
+    return { data: [], source: 'api' }
+  }
+
+  const response = await apiRequest<DataEnvelope<DuelHistoryItem[]>>(
+    '/duels/history?per_page=10',
+    { token, signal },
+  )
+
+  return { data: response.data ?? [], source: 'api' }
 }

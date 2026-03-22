@@ -1,4 +1,4 @@
-import { MapPin, Trophy, User } from 'lucide-react'
+import { MapPin, Trophy } from 'lucide-react'
 
 import {
   Dialog,
@@ -8,9 +8,7 @@ import {
 } from '../ui/dialog'
 
 export type BladerProfileData = {
-  /** Display name: first_name + last_name resolved by toRankingRow */
-  fullName: string
-  username: string | null
+  blader_name: string
   city: string
   province: string
   points: string
@@ -62,13 +60,7 @@ export function BladerProfileModal({ open, onOpenChange, profile }: Props) {
         <div className="space-y-4">
           {/* Identity */}
           <div className="space-y-0.5">
-            <p className="text-base font-semibold text-white/95">{profile.fullName}</p>
-            {profile.username ? (
-              <div className="flex items-center gap-1.5">
-                <User className="size-3 text-bleyd-accent/70" aria-hidden="true" />
-                <p className="text-xs text-bleyd-accent/80">@{profile.username}</p>
-              </div>
-            ) : null}
+            <p className="text-base font-semibold text-white/95">{profile.blader_name}</p>
             {location ? (
               <div className="flex items-center gap-1.5">
                 <MapPin className="size-3 text-white/40" aria-hidden="true" />

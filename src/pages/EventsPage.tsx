@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, ChevronRight, MapPin, Search } from 'lucide-react'
 
@@ -8,10 +8,12 @@ import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import {
   AuthApiError,
+  cancelOrganizerRequest,
   createOrganizerRequest,
   fetchAuthProfile,
-  invalidateAuthProfileCache,
+  refreshAuthProfile,
 } from '../features/auth/services/authService'
+import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import { routePaths } from '../routes/route-paths'
 import { apiRequest } from '../services/http/client'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
@@ -22,6 +24,7 @@ import { cn } from '../utils/cn'
 type TournamentRow = {
   id: string
   title: string
+  statusKey: string
   city: string
   dateLabel: string
   timeLabel: string
@@ -41,6 +44,14 @@ type TournamentRow = {
   viewerWaitingForAdminCheckIn: boolean | null
 }
 
+type TournamentTab =
+  | 'tournaments'
+  | 'ongoing'
+  | 'your'
+  | 'joined'
+  | 'joined_history'
+  | 'organizer_history'
+
 type DataEnvelope<T> = {
   data: T
 }
@@ -49,14 +60,14 @@ type TournamentResource = {
   id: number | string
   slug?: string | null
   title?: string | null
+  status?: string | null
   starts_at?: string | null
   banner_url?: string | null
   format?: { name?: string | null } | null
   type?: { name?: string | null } | null
   organizer_user_id?: number | null
   organizer_user?: {
-    username?: string | null
-    name?: string | null
+    blader_name?: string | null
   } | null
   registration?: {
     require_check_in?: boolean
@@ -131,6 +142,35 @@ function formatTournamentLabel(value?: string | null) {
     .replace(/\b\w/g, (char) => char.toUpperCase())
 }
 
+function normalizeStatusKey(raw?: string | null) {
+  if (!raw) {
+    return ''
+  }
+
+  return raw.toLowerCase().trim().replace(/[-\s]+/g, '_')
+}
+
+function hasTournamentStarted(startsAt?: string | null) {
+  if (!startsAt) {
+    return false
+  }
+
+  const startsAtDate = new Date(startsAt)
+  if (Number.isNaN(startsAtDate.getTime())) {
+    return false
+  }
+
+  return new Date() >= startsAtDate
+}
+
+function isHistoricalTournament(statusKey: string) {
+  return statusKey === 'completed' || statusKey === 'cancelled'
+}
+
+function isStartedTournament(item: TournamentRow) {
+  return item.statusKey === 'ongoing' || hasTournamentStarted(item.startsAt)
+}
+
 function resolveCheckInOpensAt(item: TournamentRow) {
   if (!item.startsAt || !item.requireCheckIn || !item.checkInDuration || item.checkInDuration < 1) {
     return null
@@ -145,9 +185,12 @@ function resolveCheckInOpensAt(item: TournamentRow) {
 }
 
 function toTournamentRow(resource: TournamentResource): TournamentRow {
+  const statusKey = normalizeStatusKey(resource.status)
+
   return {
     id: String(resource.slug ?? resource.id),
     title: resource.title?.trim() || 'Untitled Tournament',
+    statusKey,
     city: resource.city?.name || (resource.city_id ? `City #${resource.city_id}` : 'TBA'),
     dateLabel: formatDateLabel(resource.starts_at),
     timeLabel: formatTimeLabel(resource.starts_at),
@@ -174,10 +217,7 @@ function toTournamentRow(resource: TournamentResource): TournamentRow {
       typeof resource.viewer_waiting_for_admin_check_in === 'boolean'
         ? resource.viewer_waiting_for_admin_check_in
         : null,
-    organizer:
-      resource.organizer_user?.username ||
-      resource.organizer_user?.name ||
-      'Unknown Organizer',
+    organizer: resource.organizer_user?.blader_name || 'Unknown Organizer',
   }
 }
 
@@ -200,12 +240,19 @@ function canPlayerOpenTournament(item: TournamentRow) {
 function resolveTournamentAction(
   item: TournamentRow,
   options: { viewerUserId: number | null },
-): 'open' | 'register' | 'waiting' | 'check_in' | 'opens_at' {
+): 'open' | 'register' | 'waiting' | 'check_in' | 'opens_at' | 'closed' {
   const { viewerUserId } = options
 
   const isOwnedByViewer = viewerUserId !== null && item.organizerUserId === viewerUserId
   if (isOwnedByViewer) {
     return 'open'
+  }
+
+  const isFinished = isHistoricalTournament(item.statusKey)
+  const isStarted = isStartedTournament(item)
+
+  if (!item.viewerPlayerId && (isFinished || isStarted)) {
+    return 'closed'
   }
 
   if (canPlayerOpenTournament(item)) {
@@ -303,7 +350,7 @@ function TournamentCard({
   onCheckIn,
 }: {
   item: TournamentRow
-  action: 'open' | 'register' | 'waiting' | 'check_in' | 'opens_at'
+  action: 'open' | 'register' | 'waiting' | 'check_in' | 'opens_at' | 'closed'
   isRegistering: boolean
   isCheckingIn: boolean
   feedback?: { tone: 'accent' | 'warning'; message: string }
@@ -318,6 +365,11 @@ function TournamentCard({
         : 'Not available'
   const checkInOpensAt = resolveCheckInOpensAt(item)
   const opensAtLabel = checkInOpensAt ? `Opens @ ${formatTimeLabel(checkInOpensAt)}` : 'Not open yet'
+  const closedLabel = isHistoricalTournament(item.statusKey)
+    ? 'Finished'
+    : isStartedTournament(item)
+      ? 'Started'
+      : 'Closed'
 
   return (
     <CardInset className="border-white/8 p-3 transition hover:border-bleyd-accent/30">
@@ -373,7 +425,7 @@ function TournamentCard({
               disabled={isRegistering}
               className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isRegistering ? 'Registering...' : 'Register'}
+              {isRegistering ? 'Registering…' : 'Register'}
             </button>
           ) : null}
           {action === 'waiting' ? (
@@ -401,7 +453,16 @@ function TournamentCard({
               disabled={isCheckingIn}
               className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isCheckingIn ? 'Checking in...' : 'Check in'}
+              {isCheckingIn ? 'Checking in…' : 'Check in'}
+            </button>
+          ) : null}
+          {action === 'closed' ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex h-8 items-center justify-center rounded-sm border border-white/20 bg-black/15 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white/68"
+            >
+              {closedLabel}
             </button>
           ) : null}
         </div>
@@ -418,6 +479,7 @@ function TournamentCard({
 export function EventsPage() {
   const dispatch = useAppDispatch()
   const authSession = useAppSelector((state) => state.auth)
+  const accountOwnerUserId = getAccountOwnerUserId(authSession, { requireAccountProfile: true })
   const canCreateTournament = authSession.capabilities.can_create_tournament
   const canRequestOrganizerRole =
     !canCreateTournament && authSession.capabilities.can_request_organizer
@@ -427,8 +489,10 @@ export function EventsPage() {
   const [isLoadingTournaments, setIsLoadingTournaments] = useState(true)
   const [tournamentsError, setTournamentsError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [activeTab, setActiveTab] = useState<TournamentTab>('tournaments')
   const [reloadKey, setReloadKey] = useState(0)
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false)
+  const [isCancellingRequest, setIsCancellingRequest] = useState(false)
   const [registeringTournamentId, setRegisteringTournamentId] = useState<string | null>(null)
   const [checkingInTournamentId, setCheckingInTournamentId] = useState<string | null>(null)
   const [registrationFeedbackByTournament, setRegistrationFeedbackByTournament] = useState<
@@ -453,7 +517,12 @@ export function EventsPage() {
           return
         }
 
-        dispatch(syncProfileSuccess({ user: refreshedProfile.user }))
+        dispatch(syncProfileSuccess({
+          account: refreshedProfile.account,
+          activeProfile: refreshedProfile.active_profile,
+          profiles: refreshedProfile.profiles,
+          user: refreshedProfile.user,
+        }))
       } catch {
         // Keep existing UI state when profile refresh fails.
       }
@@ -462,7 +531,7 @@ export function EventsPage() {
     return () => {
       isCancelled = true
     }
-  }, [authSession.isAuthenticated, canCreateTournament, dispatch])
+  }, [authSession.isAuthenticated, authSession.userId, canCreateTournament, dispatch])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -473,7 +542,7 @@ export function EventsPage() {
 
         try {
           const params = new URLSearchParams({
-            per_page: '25',
+            per_page: '100',
             sort_by: 'starts_at',
             sort_dir: 'asc',
           })
@@ -514,7 +583,67 @@ export function EventsPage() {
       window.clearTimeout(timeoutId)
       controller.abort()
     }
-  }, [authSession.token, reloadKey, searchQuery])
+  }, [authSession.token, authSession.userId, reloadKey, searchQuery])
+
+  const isAuthenticated = authSession.isAuthenticated
+
+  const availableTabs: Array<{ id: TournamentTab; label: string }> = useMemo(
+    () => [
+      { id: 'tournaments', label: 'Tournaments' },
+      { id: 'ongoing', label: 'Ongoing Tournaments' },
+      ...(canCreateTournament ? [{ id: 'your' as const, label: 'Your Tournaments' }] : []),
+      ...(isAuthenticated
+        ? [
+            { id: 'joined' as const, label: 'Joined Tournaments' },
+            { id: 'joined_history' as const, label: 'Joined History' },
+          ]
+        : []),
+      ...(canCreateTournament
+        ? [{ id: 'organizer_history' as const, label: 'Organizer History' }]
+        : []),
+    ],
+    [canCreateTournament, isAuthenticated],
+  )
+
+  useEffect(() => {
+    if (!availableTabs.some((tab) => tab.id === activeTab)) {
+      setActiveTab('tournaments')
+    }
+  }, [activeTab, availableTabs])
+
+  const filteredTournaments = tournaments.filter((item) => {
+    const isHistorical = isHistoricalTournament(item.statusKey)
+    const isStarted = isStartedTournament(item)
+    const isOngoing = item.statusKey === 'ongoing' || (isStarted && !isHistorical)
+    const isOwnedByViewer = accountOwnerUserId !== null && item.organizerUserId === accountOwnerUserId
+    const isJoinedByViewer = item.viewerPlayerId !== null
+
+    switch (activeTab) {
+      case 'tournaments':
+        return !isOngoing && !isHistorical
+      case 'ongoing':
+        return isOngoing && !isHistorical
+      case 'your':
+        return isOwnedByViewer && !isHistorical
+      case 'joined':
+        return isJoinedByViewer && !isHistorical
+      case 'joined_history':
+        return isJoinedByViewer && isHistorical
+      case 'organizer_history':
+        return isOwnedByViewer && isHistorical
+      default:
+        return true
+    }
+  })
+
+  const emptyMessageByTab: Record<TournamentTab, string> = {
+    tournaments: 'No tournaments found.',
+    ongoing: 'No ongoing tournaments right now.',
+    your: 'You have no active tournaments.',
+    joined: 'You have not joined any active tournaments.',
+    joined_history: 'No joined tournament history yet.',
+    organizer_history: 'No organizer tournament history yet.',
+  }
 
   async function handleRequestOrganizerAccess() {
     if (!canRequestOrganizerRole || isSubmittingRequest) {
@@ -532,9 +661,13 @@ export function EventsPage() {
       })
 
       try {
-        invalidateAuthProfileCache()
-        const refreshedProfile = await fetchAuthProfile()
-        dispatch(syncProfileSuccess({ user: refreshedProfile.user }))
+        const refreshedProfile = await refreshAuthProfile()
+        dispatch(syncProfileSuccess({
+          account: refreshedProfile.account,
+          activeProfile: refreshedProfile.active_profile,
+          profiles: refreshedProfile.profiles,
+          user: refreshedProfile.user,
+        }))
       } catch {
         // Keep the success state even when profile re-sync fails.
       }
@@ -550,6 +683,48 @@ export function EventsPage() {
       })
     } finally {
       setIsSubmittingRequest(false)
+    }
+  }
+
+  async function handleCancelOrganizerRequest() {
+    const requestId = authSession.capabilities.pending_organizer_request_id
+    if (!requestId || isCancellingRequest) {
+      return
+    }
+
+    setIsCancellingRequest(true)
+    setRequestFeedback(null)
+
+    try {
+      await cancelOrganizerRequest(requestId)
+      setRequestFeedback({
+        tone: 'accent',
+        message: 'Organizer request cancelled.',
+      })
+
+      try {
+        const refreshedProfile = await refreshAuthProfile()
+        dispatch(syncProfileSuccess({
+          account: refreshedProfile.account,
+          activeProfile: refreshedProfile.active_profile,
+          profiles: refreshedProfile.profiles,
+          user: refreshedProfile.user,
+        }))
+      } catch {
+        // Keep success state even when profile re-sync fails.
+      }
+    } catch (error) {
+      const message =
+        error instanceof AuthApiError
+          ? error.message
+          : 'Unable to cancel organizer request right now.'
+
+      setRequestFeedback({
+        tone: 'warning',
+        message,
+      })
+    } finally {
+      setIsCancellingRequest(false)
     }
   }
 
@@ -713,7 +888,7 @@ export function EventsPage() {
                       <div className="flex items-center gap-2">
                         <CalendarDays className="size-4 text-bleyd-accent" aria-hidden="true" />
                         <CardTitle className="text-sm sm:text-base">Tournaments</CardTitle>
-                        <Badge tone="accent">Public</Badge>
+                        <Badge tone="accent">{availableTabs.find((tab) => tab.id === activeTab)?.label ?? 'Public'}</Badge>
                       </div>
                       <p className="text-xs text-white/55">
                         Live list from API.
@@ -735,19 +910,27 @@ export function EventsPage() {
                           disabled={isSubmittingRequest}
                           className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:border-bleyd-accent/75 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {isSubmittingRequest ? 'Submitting...' : 'Request organizer'}
+                          {isSubmittingRequest ? 'Submitting…' : 'Request organizer'}
                         </button>
                       ) : null}
                       {!canCreateTournament && hasPendingOrganizerRequest ? (
-                        <span className="inline-flex h-9 items-center justify-center rounded-sm border border-white/18 bg-black/20 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/70">
-                          Request pending
-                        </span>
+                        <button
+                          type="button"
+                          onClick={handleCancelOrganizerRequest}
+                          disabled={isCancellingRequest}
+                          className="inline-flex h-9 items-center justify-center rounded-sm border border-white/18 bg-black/20 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/70 transition hover:border-[#f2b36f]/50 hover:bg-[#f2b36f]/10 hover:text-[#f2b36f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f2b36f]/60 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {isCancellingRequest ? 'Cancelling…' : 'Cancel request'}
+                        </button>
                       ) : null}
                       <label className="flex h-9 w-full items-center gap-2 rounded-sm border border-white/10 bg-black/20 px-3 text-white/70 sm:w-64">
                         <Search className="size-4 text-bleyd-accent/80" aria-hidden="true" />
                         <input
                           type="search"
-                          placeholder="Search tournament..."
+                          aria-label="Search tournaments"
+                          name="tournament-search"
+                          autoComplete="off"
+                          placeholder="Search tournaments…"
                           value={searchQuery}
                           onChange={(event) => {
                             setSearchQuery(event.target.value)
@@ -759,6 +942,24 @@ export function EventsPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-2 pt-3">
+                  <div className="flex flex-wrap gap-2 border-b border-white/8 pb-2">
+                    {availableTabs.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        aria-pressed={activeTab === tab.id}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={cn(
+                          'inline-flex h-8 items-center justify-center rounded-sm border px-3 text-[11px] font-semibold uppercase tracking-[0.12em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70',
+                          activeTab === tab.id
+                            ? 'border-bleyd-accent/80 bg-bleyd-accent/20 text-bleyd-accent'
+                            : 'border-white/15 bg-black/20 text-white/70 hover:border-white/30 hover:text-white',
+                        )}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
                   <div className="hidden grid-cols-[1.8fr_1fr_1fr_0.8fr_auto] gap-3 border-b border-white/8 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/85 md:grid">
                     <span>Title</span>
                     <span>City</span>
@@ -768,7 +969,7 @@ export function EventsPage() {
                   </div>
                   {isLoadingTournaments ? (
                     <CardInset className="border-white/8 px-3 py-5">
-                      <p className="text-xs text-white/65">Loading tournaments...</p>
+                      <p className="text-xs text-white/65">Loading tournaments…</p>
                     </CardInset>
                   ) : tournamentsError ? (
                     <CardInset className="border-[#f2b36f]/40 px-3 py-5">
@@ -783,19 +984,19 @@ export function EventsPage() {
                         Retry
                       </button>
                     </CardInset>
-                  ) : tournaments.length === 0 ? (
+                  ) : filteredTournaments.length === 0 ? (
                     <CardInset className="border-white/8 px-3 py-5">
                       <p className="text-xs text-white/65">
-                        No tournaments found.
+                        {emptyMessageByTab[activeTab]}
                       </p>
                     </CardInset>
                   ) : (
-                    tournaments.map((item) => (
+                    filteredTournaments.map((item) => (
                       <TournamentCard
                         key={item.id}
                         item={item}
                         action={resolveTournamentAction(item, {
-                          viewerUserId: authSession.userId,
+                          viewerUserId: accountOwnerUserId,
                         })}
                         isRegistering={registeringTournamentId === item.id}
                         isCheckingIn={checkingInTournamentId === item.id}

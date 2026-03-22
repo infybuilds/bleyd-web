@@ -19,6 +19,7 @@ import {
   fetchMyReports,
   fetchReportComments,
 } from '../features/incidents/services/incidentsService'
+import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import type { ReportCommentResource, ReportResource } from '../features/incidents/types/incidents'
 import { useAppSelector } from '../store/hooks'
 import { cn } from '../utils/cn'
@@ -410,8 +411,7 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
             <ul className="flex flex-col gap-2">
               {comments.map((c) => {
                 const authorName =
-                  c.author_user?.username ??
-                  c.author_user?.name ??
+                  c.author_user?.blader_name ??
                   'Admin'
                 return (
                   <li
@@ -453,7 +453,8 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
 
 export function MyReportsPage() {
   const authSession = useAppSelector((state) => state.auth)
-  const { token, userId } = authSession
+  const { token } = authSession
+  const accountOwnerUserId = getAccountOwnerUserId(authSession)
 
   const [reports, setReports] = useState<ReportResource[]>([])
   const [loading, setLoading] = useState(true)
@@ -469,7 +470,7 @@ export function MyReportsPage() {
         const all = await fetchMyReports(token, controller.signal)
         const mine = all.filter(
           (r) =>
-            r.reported_user_id === userId &&
+            r.reported_user_id === accountOwnerUserId &&
             ACTIONABLE_STATUSES.includes(r.status),
         )
         setReports(mine)
@@ -485,7 +486,7 @@ export function MyReportsPage() {
     void load()
 
     return () => controller.abort()
-  }, [token, userId])
+  }, [accountOwnerUserId, token])
 
   function removeReport(id: number) {
     setReports((prev) => prev.filter((r) => r.id !== id))

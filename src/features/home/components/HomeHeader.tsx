@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 
-import { Bell, Menu } from 'lucide-react'
+import { Bell, Check, Loader2, Menu } from 'lucide-react'
 
 import bleydTextDarkMode from '../../../assets/branding/bleyd-text-dark-mode-cropped.png'
 import logoOnly from '../../../assets/branding/logo-only.png'
@@ -25,6 +25,7 @@ import {
 import { routePaths } from '../../../routes/route-paths'
 import { cn } from '../../../utils/cn'
 import { NotificationsPanel } from './NotificationsPanel'
+import type { AuthProfileKind, AuthProfileOption } from '../../../store/slices/authSlice'
 import type { HomeNotificationItem } from '../types/homepage'
 import type { HomeRole } from '../types/homepage'
 import {
@@ -32,8 +33,6 @@ import {
   canShowDuelRestrictedHint,
   canShowNotificationsForRole,
   canShowPointsPanelForRole,
-  isAdminOrModeratorRole,
-  isAdminRole,
   isDuelEligibleRole,
   isGuestRole,
   resolveHomeHrefByRole,
@@ -85,10 +84,89 @@ function NavPill({
   )
 }
 
+function formatProfileKindLabel(kind?: AuthProfileKind | null) {
+  return kind === 'child' ? 'Child Profile' : 'Account Profile'
+}
+
+function ProfileSwitcherList({
+  profiles,
+  activeProfileId,
+  onSelectProfile,
+  isProfileSwitching,
+  mobile = false,
+}: {
+  profiles: AuthProfileOption[]
+  activeProfileId?: number | null
+  onSelectProfile?: (profileId: number) => void
+  isProfileSwitching?: boolean
+  mobile?: boolean
+}) {
+  if (!onSelectProfile || profiles.length <= 1) {
+    return null
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className="font-display text-[11px] uppercase tracking-[0.12em] text-white/45">
+        Switch Profile
+      </p>
+      <div className="space-y-1.5">
+        {profiles.map((profile) => {
+          const isActive = profile.id === activeProfileId
+
+          return (
+            <button
+              key={profile.id}
+              type="button"
+              onClick={() => onSelectProfile(profile.id)}
+              disabled={isProfileSwitching || isActive}
+              className={cn(
+                'flex w-full items-center justify-between gap-3 rounded-sm border px-3 py-2 text-left transition',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-default',
+                mobile ? 'bg-white/[0.03]' : 'bg-white/[0.04]',
+                isActive
+                  ? 'border-bleyd-accent/35 text-white'
+                  : 'border-white/10 text-white/82 hover:border-white/20 hover:bg-white/7',
+              )}
+            >
+              <div className="min-w-0">
+                <p className="truncate font-display text-[11px] uppercase tracking-[0.1em] text-white/92">
+                  {profile.blader_name}
+                </p>
+                <p className="text-[10px] uppercase tracking-[0.08em] text-white/42">
+                  {formatProfileKindLabel(profile.kind)}
+                </p>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 text-[10px] uppercase tracking-[0.08em] text-white/55">
+                {isProfileSwitching && isActive ? (
+                  <>
+                    <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                    Syncing
+                  </>
+                ) : isActive ? (
+                  <>
+                    <Check className="size-3 text-bleyd-accent" aria-hidden="true" />
+                    Active
+                  </>
+                ) : (
+                  'Switch'
+                )}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 type HomeHeaderProps = {
   role: HomeRole
   displayName?: string
   points?: number
+  activeProfileId?: number | null
+  activeProfileKind?: AuthProfileKind | null
+  profiles?: AuthProfileOption[]
   unreadCount?: number
   notifications?: HomeNotificationItem[]
   notificationsLoading?: boolean
@@ -97,9 +175,15 @@ type HomeHeaderProps = {
   startDuelDisabledReason?: string
   duelFeedbackMessage?: string | null
   duelFeedbackTone?: 'accent' | 'warning' | 'muted'
+  showDuelHistoryLink?: boolean
+  showParentDashboardLink?: boolean
+  showParentRequestReviewLink?: boolean
+  showAdminDashboardLink?: boolean
   showStartDuel?: boolean
   onStartDuel: () => void
+  onSelectProfile?: (profileId: number) => void
   onLogout?: () => void
+  isProfileSwitching?: boolean
   isLogoutLoading?: boolean
   onNotificationsOpenChange?: (open: boolean) => void
   onMarkNotificationRead: (id: string) => void
@@ -110,6 +194,9 @@ export function HomeHeader({
   role,
   displayName,
   points,
+  activeProfileId = null,
+  activeProfileKind = null,
+  profiles = [],
   unreadCount = 0,
   notifications = [],
   notificationsLoading = false,
@@ -118,9 +205,15 @@ export function HomeHeader({
   startDuelDisabledReason,
   duelFeedbackMessage,
   duelFeedbackTone = 'muted',
+  showDuelHistoryLink = false,
+  showParentDashboardLink = false,
+  showParentRequestReviewLink = false,
+  showAdminDashboardLink = false,
   showStartDuel = true,
   onStartDuel,
+  onSelectProfile,
   onLogout,
+  isProfileSwitching = false,
   isLogoutLoading = false,
   onNotificationsOpenChange,
   onMarkNotificationRead,
@@ -294,10 +387,17 @@ export function HomeHeader({
                           {displayName ?? 'User'}
                         </p>
                         <p className="text-[11px] uppercase tracking-[0.08em] text-white/45">
-                          {role}
+                          {formatProfileKindLabel(activeProfileKind)} · {role}
                         </p>
                       </div>
                     </div>
+                    <ProfileSwitcherList
+                      profiles={profiles}
+                      activeProfileId={activeProfileId}
+                      onSelectProfile={onSelectProfile}
+                      isProfileSwitching={isProfileSwitching}
+                      mobile
+                    />
                     <SheetClose asChild>
                       <Link
                         to={routePaths.profile}
@@ -306,7 +406,37 @@ export function HomeHeader({
                         Profile
                       </Link>
                     </SheetClose>
-                    {isAdminOrModeratorRole(role) ? (
+                    {showDuelHistoryLink ? (
+                      <SheetClose asChild>
+                        <Link
+                          to={routePaths.duelHistory}
+                          className="inline-flex h-10 w-full items-center rounded-sm border border-white/10 bg-white/5 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-white/85"
+                        >
+                          Duel History
+                        </Link>
+                      </SheetClose>
+                    ) : null}
+                    {showParentDashboardLink ? (
+                      <SheetClose asChild>
+                        <Link
+                          to={routePaths.parentDashboard}
+                          className="inline-flex h-10 w-full items-center rounded-sm border border-white/10 bg-white/5 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-white/85"
+                        >
+                          Parent Dashboard
+                        </Link>
+                      </SheetClose>
+                    ) : null}
+                    {showParentRequestReviewLink ? (
+                      <SheetClose asChild>
+                        <Link
+                          to={routePaths.parentRequests}
+                          className="inline-flex h-10 w-full items-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-bleyd-accent"
+                        >
+                          Parent Requests
+                        </Link>
+                      </SheetClose>
+                    ) : null}
+                    {showAdminDashboardLink ? (
                       <SheetClose asChild>
                         <Link
                           to={routePaths.admin}
@@ -351,11 +481,11 @@ export function HomeHeader({
                     ) : null}
                   </div>
                 )}
-              </div>
-            </SheetContent>
-          </Sheet>
+                </div>
+              </SheetContent>
+            </Sheet>
 
-          {isAdminOrModeratorRole(role) ? (
+          {showAdminDashboardLink ? (
             <Link
               to={routePaths.admin}
               discover="none"
@@ -363,6 +493,15 @@ export function HomeHeader({
               className="inline-flex h-10 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3.5 font-display text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 sm:h-8 sm:px-4 sm:text-[10px]"
             >
               Admin Dashboard
+            </Link>
+          ) : showParentRequestReviewLink ? (
+            <Link
+              to={routePaths.parentRequests}
+              discover="none"
+              prefetch="none"
+              className="inline-flex h-10 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3.5 font-display text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 sm:h-8 sm:px-4 sm:text-[10px]"
+            >
+              Parent Requests
             </Link>
           ) : showStartDuel && isStartDuelRoleEligible ? (
             <Button
@@ -377,7 +516,7 @@ export function HomeHeader({
           ) : null}
           {canShowDuelRestrictedHint(role) ? (
             <span className="hidden text-[10px] uppercase tracking-[0.12em] text-white/30 sm:inline">
-              Admins cannot duel
+              This role cannot duel
             </span>
           ) : null}
 
@@ -455,17 +594,32 @@ export function HomeHeader({
                   <img src={logoOnly} alt="Bleyd" className="size-6 object-contain" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" sideOffset={8} className="w-48 border-white/10 bg-black/90 text-white backdrop-blur-sm">
+              <DropdownMenuContent align="end" sideOffset={8} className="w-64 border-white/10 bg-black/90 text-white backdrop-blur-sm">
                 <div className="flex items-center gap-2 px-3 py-2">
                   <img src={logoOnly} alt="Bleyd" className="size-6 shrink-0 object-contain" />
                   <div className="min-w-0">
                     <p className="truncate font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-white/90">
                       {displayName ?? 'User'}
                     </p>
-                    <p className="text-[10px] uppercase tracking-[0.06em] text-white/45">{role}</p>
+                    <p className="text-[10px] uppercase tracking-[0.06em] text-white/45">
+                      {formatProfileKindLabel(activeProfileKind)} · {role}
+                    </p>
                   </div>
                 </div>
                 <DropdownMenuSeparator className="bg-white/10" />
+                {profiles.length > 1 ? (
+                  <>
+                    <div className="px-3 py-2">
+                      <ProfileSwitcherList
+                        profiles={profiles}
+                        activeProfileId={activeProfileId}
+                        onSelectProfile={onSelectProfile}
+                        isProfileSwitching={isProfileSwitching}
+                      />
+                    </div>
+                    <DropdownMenuSeparator className="bg-white/10" />
+                  </>
+                ) : null}
                 <DropdownMenuItem asChild>
                   <Link
                     to={routePaths.profile}
@@ -474,6 +628,46 @@ export function HomeHeader({
                     Profile
                   </Link>
                 </DropdownMenuItem>
+                {showDuelHistoryLink ? (
+                  <DropdownMenuItem asChild>
+                    <Link
+                      to={routePaths.duelHistory}
+                      className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
+                    >
+                      Duel History
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {showParentDashboardLink ? (
+                  <DropdownMenuItem asChild>
+                    <Link
+                      to={routePaths.parentDashboard}
+                      className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
+                    >
+                      Parent Dashboard
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {showParentRequestReviewLink ? (
+                  <DropdownMenuItem asChild>
+                    <Link
+                      to={routePaths.parentRequests}
+                      className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
+                    >
+                      Parent Requests
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {showAdminDashboardLink ? (
+                  <DropdownMenuItem asChild>
+                    <Link
+                      to={routePaths.admin}
+                      className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
+                    >
+                      Admin Dashboard
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
                 {onLogout ? (
                   <>
                     <DropdownMenuSeparator className="bg-white/10" />

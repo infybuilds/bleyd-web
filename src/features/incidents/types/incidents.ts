@@ -17,6 +17,6 @@ export type ReportCommentResource = {
   comment: string
   is_internal: boolean
   author_user_id: number | null
-  author_user?: { username?: string | null; name?: string | null } | null
+  author_user?: { blader_name?: string | null } | null
   created_at: string | null
 }

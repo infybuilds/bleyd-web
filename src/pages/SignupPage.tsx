@@ -17,9 +17,9 @@ import logoDarkMode from '../assets/branding/logo-dark-mode.png'
 import { MainLayout } from '../components/layouts/MainLayout'
 import {
   AuthApiError,
-  fetchCities,
-  fetchProvinces,
-  fetchRegions,
+  getCitiesQueryOptions,
+  getProvincesQueryOptions,
+  getRegionsQueryOptions,
   registerUser,
   resendVerificationEmail,
   type AuthLocationOption,
@@ -31,6 +31,7 @@ import { cn } from '../utils/cn'
 type SignupStep = 'account' | 'identity' | 'location' | 'agreements' | 'success'
 
 type SignupFormState = {
+  accountType: 'player' | 'parent'
   bladerName: string
   email: string
   password: string
@@ -38,6 +39,7 @@ type SignupFormState = {
   firstName: string
   lastName: string
   gender: '' | 'male' | 'female' | 'do_not_specify'
+  birthday: string
   regionId: string
   provinceId: string
   cityId: string
@@ -56,6 +58,7 @@ const SIGNUP_STEPS: Array<{ key: Exclude<SignupStep, 'success'>; label: string }
 ]
 
 const initialFormState: SignupFormState = {
+  accountType: 'player',
   bladerName: '',
   email: '',
   password: '',
@@ -63,6 +66,7 @@ const initialFormState: SignupFormState = {
   firstName: '',
   lastName: '',
   gender: '',
+  birthday: '',
   regionId: '',
   provinceId: '',
   cityId: '',
@@ -78,11 +82,13 @@ type SignupDraft = {
   step: Exclude<SignupStep, 'success'>
   form: Pick<
     SignupFormState,
+    | 'accountType'
     | 'bladerName'
     | 'email'
     | 'firstName'
     | 'lastName'
     | 'gender'
+    | 'birthday'
     | 'regionId'
     | 'provinceId'
     | 'cityId'
@@ -127,6 +133,10 @@ function readSignupDraft(): SignupDraft | null {
       expiresAt: expiresAt.toISOString(),
       step,
       form: {
+        accountType:
+          parsed.form?.accountType === 'parent'
+            ? 'parent'
+            : 'player',
         bladerName: String(parsed.form?.bladerName ?? ''),
         email: String(parsed.form?.email ?? ''),
         firstName: String(parsed.form?.firstName ?? ''),
@@ -137,6 +147,7 @@ function readSignupDraft(): SignupDraft | null {
           parsed.form?.gender === 'do_not_specify'
             ? parsed.form.gender
             : '',
+        birthday: String(parsed.form?.birthday ?? ''),
         regionId: String(parsed.form?.regionId ?? ''),
         provinceId: String(parsed.form?.provinceId ?? ''),
         cityId: String(parsed.form?.cityId ?? ''),
@@ -167,11 +178,13 @@ function writeSignupDraft(
     expiresAt: new Date(now + SIGNUP_DRAFT_TTL_MS).toISOString(),
     step,
     form: {
+      accountType: form.accountType,
       bladerName: form.bladerName,
       email: form.email,
       firstName: form.firstName,
       lastName: form.lastName,
       gender: form.gender,
+      birthday: form.birthday,
       regionId: form.regionId,
       provinceId: form.provinceId,
       cityId: form.cityId,
@@ -205,6 +218,7 @@ function hasSignupDraftContent(form: SignupFormState, consents: ConsentState) {
       form.firstName ||
       form.lastName ||
       form.gender ||
+      form.birthday ||
       form.regionId ||
       form.provinceId ||
       form.cityId ||
@@ -520,13 +534,14 @@ function SignupStepProgress({
 
 function mapApiFieldToUiKey(field: string): keyof SignupFormState | 'consents' | null {
   const map: Record<string, keyof SignupFormState> = {
-    username: 'bladerName',
+    blader_name: 'bladerName',
     email: 'email',
     password: 'password',
     password_confirmation: 'passwordConfirmation',
     first_name: 'firstName',
     last_name: 'lastName',
     gender: 'gender',
+    birthday: 'birthday',
     region_id: 'regionId',
     province_id: 'provinceId',
     city_id: 'cityId',
@@ -547,7 +562,7 @@ function stepForField(field: string): Exclude<SignupStep, 'success'> {
     return 'account'
   }
 
-  if (uiKey === 'firstName' || uiKey === 'lastName' || uiKey === 'gender') {
+  if (uiKey === 'firstName' || uiKey === 'lastName' || uiKey === 'gender' || uiKey === 'birthday') {
     return 'identity'
   }
 
@@ -580,26 +595,16 @@ export function SignupPage() {
   const provinceId = Number(form.provinceId)
   const hasValidProvinceId = Number.isFinite(provinceId) && provinceId > 0
 
-  const regionsQuery = useQuery({
-    queryKey: ['auth', 'locations', 'regions'],
-    queryFn: (context: { signal: AbortSignal }) => fetchRegions(context.signal),
-    staleTime: 60 * 60 * 1000,
-  })
+  const regionsQuery = useQuery(getRegionsQueryOptions())
 
   const provincesQuery = useQuery({
-    queryKey: ['auth', 'locations', 'provinces', regionId],
-    queryFn: (context: { signal: AbortSignal }) =>
-      fetchProvinces(regionId, context.signal),
+    ...getProvincesQueryOptions(hasValidRegionId ? regionId : 0),
     enabled: hasValidRegionId,
-    staleTime: 60 * 60 * 1000,
   })
 
   const citiesQuery = useQuery({
-    queryKey: ['auth', 'locations', 'cities', provinceId],
-    queryFn: (context: { signal: AbortSignal }) =>
-      fetchCities(provinceId, context.signal),
+    ...getCitiesQueryOptions(hasValidProvinceId ? provinceId : 0),
     enabled: hasValidProvinceId,
-    staleTime: 60 * 60 * 1000,
   })
 
   const registerMutation = useMutation({
@@ -702,6 +707,9 @@ export function SignupPage() {
       if (!form.gender) {
         errors.gender = 'Please select a gender option.'
       }
+      if (!form.birthday) {
+        errors.birthday = 'Birthday is required.'
+      }
     }
 
     if (step === 'location') {
@@ -799,7 +807,8 @@ export function SignupPage() {
         first_name: form.firstName.trim(),
         last_name: form.lastName.trim(),
         gender: form.gender as 'male' | 'female' | 'do_not_specify',
-        username: form.bladerName.trim(),
+        birthday: form.birthday,
+        blader_name: form.bladerName.trim(),
         email: form.email.trim(),
         password: form.password,
         password_confirmation: form.passwordConfirmation,
@@ -986,6 +995,15 @@ export function SignupPage() {
                                   onChange={(value) => setFieldValue('lastName', value)}
                                   error={fieldErrors.lastName}
                                 />
+                                <TextField
+                                  id="signup-birthday"
+                                  label="Birthday"
+                                  type="date"
+                                  autoComplete="bday"
+                                  value={form.birthday}
+                                  onChange={(value) => setFieldValue('birthday', value)}
+                                  error={fieldErrors.birthday}
+                                />
                               </div>
 
                               <div className="space-y-1.5">
@@ -1110,6 +1128,12 @@ export function SignupPage() {
                                   <span className="text-white/55">Name</span>
                                   <span className="font-semibold text-white/90">
                                     {[form.firstName, form.lastName].filter(Boolean).join(' ') || '—'}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="text-white/55">Birthday</span>
+                                  <span className="font-semibold text-white/90">
+                                    {form.birthday || '—'}
                                   </span>
                                 </div>
                               </div>
@@ -1245,7 +1269,7 @@ export function SignupPage() {
                                 Registration Complete
                               </p>
                               <h1 className="mt-1 text-2xl font-semibold italic text-white">
-                                Welcome, {registered?.user.username ?? form.bladerName}!
+                                Welcome, {registered?.user.blader_name ?? form.bladerName}!
                               </h1>
                               <p className="mt-2 text-sm leading-6 text-white/70">
                                 {registered?.message ??
@@ -1261,7 +1285,7 @@ export function SignupPage() {
                               <div className="flex items-center justify-between gap-3">
                                 <span className="text-white/55">Blader Name</span>
                                 <span className="font-semibold text-white/90">
-                                  {registered?.user.username ?? form.bladerName}
+                                  {registered?.user.blader_name ?? form.bladerName}
                                 </span>
                               </div>
                               <div className="flex items-center justify-between gap-3">

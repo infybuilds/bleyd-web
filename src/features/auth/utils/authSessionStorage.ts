@@ -6,17 +6,27 @@ import {
 
 export const AUTH_STORAGE_KEY = 'bleyd.auth-session.v1'
 
+export type PersistedAuthProfileSummary = {
+  id: number
+  kind: 'account' | 'child'
+  blader_name: string
+}
+
 export type PersistedAuthSession = {
-  version: 1
-  role: 'player' | 'organizer' | 'admin' | 'moderator'
+  version: 2
+  role: 'player' | 'organizer' | 'admin' | 'moderator' | 'parent'
   userId: number | null
+  accountUserId: number | null
+  activeProfileKind: 'account' | 'child' | null
   displayName: string
   points: number | null
   token: string | null
   capabilities: AuthCapabilities
+  profiles: PersistedAuthProfileSummary[]
 }
 
 export type AuthPersistenceMode = 'session' | 'local'
+type ParsedPersistedAuthSession = Partial<Omit<PersistedAuthSession, 'version'> & { version: 1 | 2 }>
 
 function getStorage(mode: AuthPersistenceMode): Storage | null {
   if (typeof window === 'undefined') {
@@ -55,9 +65,9 @@ export function readStoredAuthSession():
 
   for (const candidate of candidates) {
     try {
-      const parsed = JSON.parse(candidate.raw) as Partial<PersistedAuthSession> | null
+      const parsed = JSON.parse(candidate.raw) as ParsedPersistedAuthSession | null
 
-      if (!parsed || parsed.version !== 1) {
+      if (!parsed || (parsed.version !== 1 && parsed.version !== 2)) {
         continue
       }
 
@@ -65,7 +75,8 @@ export function readStoredAuthSession():
         parsed.role !== 'player' &&
         parsed.role !== 'organizer' &&
         parsed.role !== 'admin' &&
-        parsed.role !== 'moderator'
+        parsed.role !== 'moderator' &&
+        parsed.role !== 'parent'
       ) {
         continue
       }
@@ -73,9 +84,19 @@ export function readStoredAuthSession():
       return {
         source: candidate.source,
         session: {
-          version: 1,
+          version: 2,
           role: parsed.role,
           userId: typeof parsed.userId === 'number' && parsed.userId > 0 ? parsed.userId : null,
+          accountUserId:
+            typeof parsed.accountUserId === 'number' && parsed.accountUserId > 0
+              ? parsed.accountUserId
+              : typeof parsed.userId === 'number' && parsed.userId > 0
+                ? parsed.userId
+                : null,
+          activeProfileKind:
+            parsed.activeProfileKind === 'child' || parsed.activeProfileKind === 'account'
+              ? parsed.activeProfileKind
+              : 'account',
           displayName:
             typeof parsed.displayName === 'string' && parsed.displayName.trim()
               ? parsed.displayName.trim()
@@ -88,6 +109,31 @@ export function readStoredAuthSession():
               : deriveAuthCapabilitiesFromRole(parsed.role),
             parsed.role,
           ),
+          profiles: Array.isArray(parsed.profiles)
+            ? parsed.profiles.flatMap((entry) => {
+                if (!entry || typeof entry !== 'object') {
+                  return []
+                }
+
+                const profile = entry as Partial<PersistedAuthProfileSummary>
+                if (
+                  typeof profile.id !== 'number' ||
+                  profile.id <= 0 ||
+                  (profile.kind !== 'account' && profile.kind !== 'child')
+                ) {
+                  return []
+                }
+
+                return [{
+                  id: profile.id,
+                  kind: profile.kind,
+                  blader_name:
+                    typeof profile.blader_name === 'string' && profile.blader_name.trim()
+                      ? profile.blader_name.trim()
+                      : 'Bleyd Profile',
+                }]
+              })
+            : [],
         },
       }
     } catch {
@@ -138,4 +184,8 @@ export function clearStoredAuthSession() {
 
 export function getStoredAccessToken(): string | null {
   return readStoredAuthSession()?.session.token ?? null
+}
+
+export function getStoredActiveProfileId(): number | null {
+  return readStoredAuthSession()?.session.userId ?? null
 }

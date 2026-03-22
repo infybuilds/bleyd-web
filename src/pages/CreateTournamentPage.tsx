@@ -1,4 +1,3 @@
-import axios from 'axios'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, CalendarPlus2 } from 'lucide-react'
@@ -13,6 +12,7 @@ import {
 } from '../features/auth/services/authService'
 import { apiAxios } from '../services/http/axiosClient'
 import { routePaths } from '../routes/route-paths'
+import { resolveApiErrorMessage } from '../utils/resolve-api-error-message'
 
 type CreateTournamentResponse = {
   data: {
@@ -41,45 +41,6 @@ function toSlug(raw: string) {
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
-}
-
-function resolveApiErrorMessage(error: unknown) {
-  if (axios.isAxiosError(error)) {
-    const payload = error.response?.data as
-      | {
-        message?: string
-        errors?: Record<string, string[] | string>
-      }
-      | undefined
-
-    if (payload?.errors) {
-      const firstError = Object.values(payload.errors).flatMap((entry) => {
-        if (Array.isArray(entry)) {
-          return entry.map((item) => String(item))
-        }
-
-        return [String(entry)]
-      })[0]
-
-      if (firstError) {
-        return firstError
-      }
-    }
-
-    if (typeof payload?.message === 'string' && payload.message.trim()) {
-      return payload.message
-    }
-
-    if (typeof error.message === 'string' && error.message.trim()) {
-      return error.message
-    }
-  }
-
-  if (error instanceof Error && error.message.trim()) {
-    return error.message
-  }
-
-  return 'Unable to create tournament right now.'
 }
 
 function appendFormField(
@@ -121,6 +82,8 @@ export function CreateTournamentPage() {
   const [locationError, setLocationError] = useState<string | null>(null)
   const [startDate, setStartDate] = useState('')
   const [startTime, setStartTime] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [isTentative, setIsTentative] = useState(false)
   const [requireCheckIn, setRequireCheckIn] = useState(false)
   const [checkInDuration, setCheckInDuration] = useState('')
@@ -290,6 +253,7 @@ export function CreateTournamentPage() {
         has_placement_matches: boolean
         max_players?: number
         starts_at?: string
+        ends_at?: string
         region_id?: number
         province_id?: number
         city_id?: number
@@ -334,6 +298,7 @@ export function CreateTournamentPage() {
 
       const trimmedStartDate = startDate.trim()
       const trimmedStartTime = startTime.trim()
+      let parsedStart: Date | null = null
       if (trimmedStartDate || trimmedStartTime) {
         if (!trimmedStartDate || !trimmedStartTime) {
           setSubmitError('Start date and time are both required.')
@@ -341,7 +306,7 @@ export function CreateTournamentPage() {
           return
         }
 
-        const parsedStart = new Date(`${trimmedStartDate}T${trimmedStartTime}`)
+        parsedStart = new Date(`${trimmedStartDate}T${trimmedStartTime}`)
         if (Number.isNaN(parsedStart.getTime())) {
           setSubmitError('Start date and time is invalid.')
           setIsSubmitting(false)
@@ -349,6 +314,31 @@ export function CreateTournamentPage() {
         }
 
         payload.starts_at = parsedStart.toISOString()
+      }
+
+      const trimmedEndDate = endDate.trim()
+      const trimmedEndTime = endTime.trim()
+      if (trimmedEndDate || trimmedEndTime) {
+        if (!trimmedEndDate || !trimmedEndTime) {
+          setSubmitError('End date and time are both required.')
+          setIsSubmitting(false)
+          return
+        }
+
+        const parsedEnd = new Date(`${trimmedEndDate}T${trimmedEndTime}`)
+        if (Number.isNaN(parsedEnd.getTime())) {
+          setSubmitError('End date and time is invalid.')
+          setIsSubmitting(false)
+          return
+        }
+
+        if (parsedStart && parsedEnd.getTime() < parsedStart.getTime()) {
+          setSubmitError('End date and time must be after the start date and time.')
+          setIsSubmitting(false)
+          return
+        }
+
+        payload.ends_at = parsedEnd.toISOString()
       }
 
       const formData = new FormData()
@@ -360,6 +350,7 @@ export function CreateTournamentPage() {
       appendFormField(formData, 'description', payload.description)
       appendFormField(formData, 'max_players', payload.max_players)
       appendFormField(formData, 'starts_at', payload.starts_at)
+      appendFormField(formData, 'ends_at', payload.ends_at)
       appendFormField(formData, 'region_id', payload.region_id)
       appendFormField(formData, 'province_id', payload.province_id)
       appendFormField(formData, 'city_id', payload.city_id)
@@ -659,40 +650,79 @@ export function CreateTournamentPage() {
                     </label>
                   ) : null}
 
-                  <div className="grid gap-2 sm:grid-cols-[1fr_160px_auto] sm:items-end">
-                    <label className="block">
-                      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                        Start Date
-                      </span>
-                      <input
-                        type="date"
-                        value={startDate}
-                        onChange={(event) => setStartDate(event.target.value)}
-                        className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                        Start Time
-                      </span>
-                      <input
-                        type="time"
-                        step={60}
-                        value={startTime}
-                        onChange={(event) => setStartTime(event.target.value)}
-                        className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
-                      />
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/85 sm:pb-1">
-                      <input
-                        type="checkbox"
-                        checked={isTentative}
-                        onChange={(event) => setIsTentative(event.target.checked)}
-                        className="size-3.5 accent-bleyd-accent"
-                      />
-                      Mark as tentative
-                    </label>
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Tournament Start
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="block">
+                          <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                            Start Date
+                          </span>
+                          <input
+                            type="date"
+                            value={startDate}
+                            onChange={(event) => setStartDate(event.target.value)}
+                            className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                            Start Time
+                          </span>
+                          <input
+                            type="time"
+                            step={60}
+                            value={startTime}
+                            onChange={(event) => setStartTime(event.target.value)}
+                            className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Tournament End
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="block">
+                          <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                            End Date
+                          </span>
+                          <input
+                            type="date"
+                            value={endDate}
+                            onChange={(event) => setEndDate(event.target.value)}
+                            className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                            End Time
+                          </span>
+                          <input
+                            type="time"
+                            step={60}
+                            value={endTime}
+                            onChange={(event) => setEndTime(event.target.value)}
+                            className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                          />
+                        </label>
+                      </div>
+                    </div>
                   </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/85">
+                    <input
+                      type="checkbox"
+                      checked={isTentative}
+                      onChange={(event) => setIsTentative(event.target.checked)}
+                      className="size-3.5 accent-bleyd-accent"
+                    />
+                    Mark start time as tentative
+                  </label>
 
                   <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/90">
                     <input

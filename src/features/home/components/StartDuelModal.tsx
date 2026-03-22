@@ -67,14 +67,8 @@ export function StartDuelModal({
   const hasInviteData = Boolean(inviteCode) || Boolean(inviteQrDataUrl)
   const [isProgressCloseWarningOpen, setIsProgressCloseWarningOpen] = useState(false)
 
-  const leftPlayerName =
-    duel?.challenger?.username ??
-    duel?.challenger?.name ??
-    'Player 1'
-  const rightPlayerName =
-    duel?.user?.username ??
-    duel?.user?.name ??
-    'Player 2'
+  const leftPlayerName = duel?.challenger?.blader_name ?? 'Player 1'
+  const rightPlayerName = duel?.user?.blader_name ?? 'Player 2'
 
   useEffect(() => {
     if (!open) {

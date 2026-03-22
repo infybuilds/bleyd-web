@@ -125,7 +125,7 @@ export function AppealChatModal({
             messages.map((msg) => {
               const isOwn = msg.user_id === currentUserId
               const authorLabel =
-                msg.author_user?.username ?? msg.author_user?.name ?? `User #${msg.user_id}`
+                msg.author_user?.blader_name ?? `User #${msg.user_id}`
 
               return (
                 <div

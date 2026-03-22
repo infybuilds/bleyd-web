@@ -3,6 +3,7 @@ import axios, { AxiosHeaders, type AxiosError, type AxiosResponse } from 'axios'
 import {
   clearStoredAuthSession,
   getStoredAccessToken,
+  getStoredActiveProfileId,
 } from '../../features/auth/utils/authSessionStorage'
 import { store } from '../../store'
 import { signOut } from '../../store/slices/authSlice'
@@ -29,6 +30,17 @@ apiAxios.interceptors.request.use((config) => {
     config.headers = headers
   }
 
+  const activeProfileId = getStoredActiveProfileId()
+  if (activeProfileId && activeProfileId > 0) {
+    const headers =
+      config.headers instanceof AxiosHeaders
+        ? config.headers
+        : new AxiosHeaders(config.headers)
+
+    headers.set('X-Active-Player-Profile', String(activeProfileId))
+    config.headers = headers
+  }
+
   return config
 })
 
@@ -38,25 +50,38 @@ apiAxios.interceptors.response.use(
     const axiosError = axios.isAxiosError(error) ? error : undefined
     const response = axiosError?.response
     const contentType = response?.headers?.['content-type']
+    const isJsonResponse = String(contentType ?? '').includes('application/json')
+
+    if (axiosError?.response?.status === 401) {
+      clearStoredAuthSession()
+      store.dispatch(signOut())
+    }
 
     if (
       response &&
       typeof response.data === 'string' &&
-      !String(contentType ?? '').includes('application/json')
+      !isJsonResponse
     ) {
-      const preview = response.data.slice(0, 120).replace(/\s+/g, ' ').trim()
+      const normalizedText = response.data.trim()
+      const looksLikeMarkup = normalizedText.startsWith('<')
       const url = `${response.config?.baseURL ?? ''}${response.config?.url ?? ''}`
+
+      if (!looksLikeMarkup) {
+        response.data = {
+          message:
+            normalizedText || (response.status === 401 ? 'Unauthenticated.' : `HTTP ${response.status}`),
+        }
+
+        return Promise.reject(axiosError ?? error)
+      }
+
+      const preview = response.data.slice(0, 120).replace(/\s+/g, ' ').trim()
 
       return Promise.reject(
         new Error(
           `Expected JSON from ${url || 'API'} but received ${contentType || 'unknown content-type'}${preview ? `: ${preview}` : ''}`,
         ),
       )
-    }
-
-    if (axiosError?.response?.status === 401) {
-      clearStoredAuthSession()
-      store.dispatch(signOut())
     }
 
     return Promise.reject(error)

@@ -96,16 +96,14 @@ function resolveDuelSeat(
   }
 
   const challengedCandidates = [
-    normalizeComparableName(duel.user?.username),
-    normalizeComparableName(duel.user?.name),
+    normalizeComparableName(duel.user?.blader_name),
   ]
   if (challengedCandidates.includes(actor)) {
     return 'challenged'
   }
 
   const challengerCandidates = [
-    normalizeComparableName(duel.challenger?.username),
-    normalizeComparableName(duel.challenger?.name),
+    normalizeComparableName(duel.challenger?.blader_name),
   ]
   if (challengerCandidates.includes(actor)) {
     return 'challenger'
@@ -128,14 +126,6 @@ function getElapsedDuelSeconds(duel: DuelResource | null, nowMs: number): number
   const startedMs = parseDateMs(duel.started_at)
   if (startedMs === null) return 0
   return Math.max(0, Math.floor((nowMs - startedMs) / 1000))
-}
-
-function formatElapsed(seconds: number) {
-  const safeSeconds = Math.max(0, seconds)
-  const minutes = Math.floor(safeSeconds / 60)
-  const remainingSeconds = safeSeconds % 60
-
-  return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`
 }
 
 function getActiveDuelStatusMessage(
@@ -216,18 +206,14 @@ function resolveOpponentDisplayName(
   seat: DuelSeat,
 ) {
   if (seat === 'challenger') {
-    return duel.user?.username ?? duel.user?.name ?? 'other player'
+    return duel.user?.blader_name ?? 'other player'
   }
 
   if (seat === 'challenged') {
-    return duel.challenger?.username ?? duel.challenger?.name ?? 'other player'
+    return duel.challenger?.blader_name ?? 'other player'
   }
 
-  return duel.user?.username
-    ?? duel.user?.name
-    ?? duel.challenger?.username
-    ?? duel.challenger?.name
-    ?? 'other player'
+  return duel.user?.blader_name ?? duel.challenger?.blader_name ?? 'other player'
 }
 
 function duelOutcomeDismissedStorageKey(actorUserId?: number | null) {

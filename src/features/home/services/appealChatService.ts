@@ -8,7 +8,7 @@ export interface AppealChatMessage {
   message: string
   created_at: string
   updated_at: string
-  author_user: { id: number; name: string; username: string } | null
+  author_user: { id: number; blader_name: string } | null
 }
 
 type DataEnvelope<T> = {

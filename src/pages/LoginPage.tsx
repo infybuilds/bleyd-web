@@ -1,6 +1,6 @@
 import type { FormEvent, ReactNode } from 'react'
-import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
   Chrome,
@@ -169,6 +169,17 @@ export function LoginPage() {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const verifiedParam = searchParams.get('verified')
+  const verifiedBanner = useMemo(() => {
+    if (verifiedParam === '1') {
+      return { tone: 'success' as const, message: 'Email verified successfully! You can now sign in.' }
+    }
+    if (verifiedParam === 'invalid') {
+      return { tone: 'warning' as const, message: 'Invalid or expired verification link. Please request a new one.' }
+    }
+    return null
+  }, [verifiedParam])
   const [loginValue, setLoginValue] = useState('')
   const [passwordValue, setPasswordValue] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
@@ -213,6 +224,9 @@ export function LoginPage() {
       dispatch(
         signInSuccess({
           accessToken: result.access_token,
+          account: result.account,
+          activeProfile: result.active_profile,
+          profiles: result.profiles,
           user: result.user,
           remember: rememberMe,
         }),
@@ -306,6 +320,19 @@ export function LoginPage() {
                         Use your account to access dashboard features.
                       </p>
                     </div>
+
+                    {verifiedBanner ? (
+                      <div
+                        className={cn(
+                          'mb-4 rounded-sm border px-3 py-2.5 text-sm',
+                          verifiedBanner.tone === 'success'
+                            ? 'border-emerald-400/25 bg-emerald-400/8 text-emerald-200'
+                            : 'border-amber-400/20 bg-amber-300/5 text-amber-100/90',
+                        )}
+                      >
+                        {verifiedBanner.message}
+                      </div>
+                    ) : null}
 
                     <div className="grid grid-cols-2 gap-2">
                       <SocialAuthButton

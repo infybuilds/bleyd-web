@@ -10,52 +10,22 @@ import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { BladerProfileModal, type BladerProfileData } from '../components/rankings/BladerProfileModal'
+import {
+  fetchRankingBoardScores,
+  resolveRankingBoard,
+  type RankingScoreResource,
+} from '../features/rankings/services/rankingReadService'
 import { routePaths } from '../routes/route-paths'
-import { apiRequest } from '../services/http/client'
 import { cn } from '../utils/cn'
-
-type DataEnvelope<T> = {
-  data: T
-}
-
-type RankingBoardResource = {
-  id: number | string
-  is_active?: boolean | null
-  ruleset?: {
-    code?: string | null
-    name?: string | null
-  } | null
-}
-
-type RankingScoreResource = {
-  id: number | string
-  rank_position?: number | null
-  points?: string | number | null
-  wins?: number | null
-  losses?: number | null
-  draws?: number | null
-  matches_played?: number | null
-  user?: {
-    name?: string | null
-    first_name?: string | null
-    last_name?: string | null
-    username?: string | null
-    city?: string | null
-    province?: string | null
-    profile_image_url?: string | null
-  } | null
-}
 
 type RankingRow = {
   id: string
   rank: number
-  /** Resolved display name: first+last, then name, then username. */
   name: string
   subtitle: string
   points: string
   /** Raw numeric points value for modal display. */
   rawPoints: string
-  username: string | null
   wins: number
   losses: number
   rankPosition: number | null
@@ -81,28 +51,6 @@ function isRouteActive(pathname: string, routePath: string) {
   )
 }
 
-function selectRankingBoard(boards: RankingBoardResource[]) {
-  return (
-    boards.find((board) => board.ruleset?.code === 'duel_ranking' && board.is_active !== false) ??
-    boards.find((board) => board.ruleset?.code === 'duel_ranking') ??
-    null
-  )
-}
-
-function resolveDisplayName(user: RankingScoreResource['user']): string {
-  if (!user) return 'Unknown Blader'
-
-  const firstName = user.first_name?.trim() ?? ''
-  const lastName = user.last_name?.trim() ?? ''
-  const splitName = [firstName, lastName].filter(Boolean).join(' ')
-
-  if (splitName) return splitName
-  if (user.name?.trim()) return user.name.trim()
-  if (user.username?.trim()) return user.username.trim()
-
-  return 'Unknown Blader'
-}
-
 function toRankingRow(item: RankingScoreResource, fallbackRank: number): RankingRow {
   // Use presentation rank to avoid stale/duplicate DB rank positions
   // when mixed with newly included zero-match players.
@@ -110,7 +58,7 @@ function toRankingRow(item: RankingScoreResource, fallbackRank: number): Ranking
   const pointsValue =
     typeof item.points === 'number' ? item.points.toString() : (item.points ?? '0')
   const user = item.user
-  const name = resolveDisplayName(user)
+  const name = user?.blader_name?.trim() || 'Unknown Blader'
   const city = user?.city?.trim() ?? ''
   const province = user?.province?.trim() ?? ''
   const subtitle =
@@ -125,7 +73,6 @@ function toRankingRow(item: RankingScoreResource, fallbackRank: number): Ranking
     subtitle,
     points: `${pointsValue} PTS`,
     rawPoints: pointsValue,
-    username: user?.username?.trim() || null,
     wins: item.wins ?? 0,
     losses: item.losses ?? 0,
     rankPosition: item.rank_position ?? null,
@@ -140,8 +87,7 @@ function rowToProfile(row: RankingRow): BladerProfileData {
       : [row.subtitle, '']
 
   return {
-    fullName: row.name,
-    username: row.username,
+    blader_name: row.name,
     city,
     province,
     points: row.rawPoints,
@@ -207,7 +153,6 @@ export function RankingsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [rulesetName, setRulesetName] = useState('Duel Ranking')
   const [selectedProfile, setSelectedProfile] = useState<BladerProfileData | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
 
@@ -224,27 +169,27 @@ export function RankingsPage() {
       setErrorMessage(null)
 
       try {
-        const boardsResponse = await apiRequest<DataEnvelope<RankingBoardResource[]>>(
-          '/rankings/boards?per_page=100',
-          { signal: controller.signal },
-        )
-        const selectedBoard = selectRankingBoard(boardsResponse.data ?? [])
+        const selectedBoard = await resolveRankingBoard({
+          rulesetCode: 'duel_ranking',
+          signal: controller.signal,
+        })
 
         if (!selectedBoard) {
-          setRulesetName('Duel Ranking')
           setRows([])
           return
         }
 
-        setRulesetName(selectedBoard.ruleset?.name?.trim() || 'Duel Ranking')
-
-        const scoresResponse = await apiRequest<DataEnvelope<RankingScoreResource[]>>(
-          `/rankings/boards/${selectedBoard.id}/scores?sort_by=points&sort_dir=desc&include_unranked=1&per_page=${MAX_RANKING_PLAYERS}`,
-          { signal: controller.signal },
-        )
+        const scores = await fetchRankingBoardScores({
+          boardId: selectedBoard.id,
+          sortBy: 'points',
+          sortDir: 'desc',
+          includeUnranked: true,
+          perPage: MAX_RANKING_PLAYERS,
+          signal: controller.signal,
+        })
 
         setRows(
-          (scoresResponse.data ?? []).slice(0, MAX_RANKING_PLAYERS).map((item, index) => (
+          scores.slice(0, MAX_RANKING_PLAYERS).map((item, index) => (
             toRankingRow(item, index + 1)
           )),
         )

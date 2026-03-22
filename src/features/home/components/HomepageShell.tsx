@@ -13,6 +13,14 @@ import { StartDuelModal } from './StartDuelModal'
 import { TopBladersSection } from './TopBladersSection'
 import { TournamentSection } from './TournamentSection'
 import { SiteFooter } from '../../../components/layouts/SiteFooter'
+import {
+  canAccessAdminPanel,
+  canAccessDuelHistory,
+  canAccessParentDashboard,
+  canReviewParentRequests,
+  getAccountOwnerUserId,
+} from '../../auth/policies/authPolicy'
+import { useActiveProfileSwitcher } from '../../auth/hooks/useActiveProfileSwitcher'
 import { newsItems } from '../data/mockHomepageData'
 import { useHomepageModules } from '../hooks/useHomepageModules'
 import { logoutUser } from '../../auth/services/authService'
@@ -25,6 +33,12 @@ export function HomepageShell() {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const authSession = useAppSelector((state) => state.auth)
+  const {
+    isProfileSwitching,
+    profileSwitchFeedback,
+    clearProfileSwitchFeedback,
+    handleSelectProfile,
+  } = useActiveProfileSwitcher(authSession)
   const topBladersSectionRef = useRef<HTMLDivElement | null>(null)
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
   const [isAppealChatOpen, setIsAppealChatOpen] = useState(false)
@@ -54,6 +68,7 @@ export function HomepageShell() {
   const isAdmin = isAdminRole(role)
   const authToken = authSession.isAuthenticated ? authSession.token : envAuthToken
   const actorUserId = authSession.isAuthenticated ? authSession.userId : null
+  const accountOwnerUserId = getAccountOwnerUserId(authSession)
 
   const {
     viewer,
@@ -193,6 +208,14 @@ export function HomepageShell() {
             authSession.isAuthenticated ? (authSession.displayName ?? viewer.displayName) : viewer.displayName
           }
           points={authSession.isAuthenticated ? (authSession.points ?? viewer.points) : viewer.points}
+          activeProfileId={authSession.userId}
+          activeProfileKind={authSession.activeProfileKind}
+          profiles={authSession.profiles}
+          isProfileSwitching={isProfileSwitching}
+          showAdminDashboardLink={canAccessAdminPanel(authSession)}
+          showDuelHistoryLink={canAccessDuelHistory(authSession)}
+          showParentDashboardLink={canAccessParentDashboard(authSession)}
+          showParentRequestReviewLink={canReviewParentRequests(authSession)}
           unreadCount={notificationUnreadCount}
           notifications={notificationsState.data}
           notificationsLoading={notificationsState.status === 'loading'}
@@ -202,12 +225,28 @@ export function HomepageShell() {
           duelFeedbackMessage={duelFeedbackMessage}
           duelFeedbackTone={duelFeedbackTone}
           onStartDuel={onStartDuel}
+          onSelectProfile={authSession.isAuthenticated ? handleSelectProfile : undefined}
           onLogout={onLogout}
           isLogoutLoading={isLogoutLoading}
           onNotificationsOpenChange={handleNotificationsMenuOpenChange}
           onMarkNotificationRead={handleMarkNotificationRead}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         />
+        {profileSwitchFeedback ? (
+          <div className="mt-2 rounded-md border border-amber-400/25 bg-amber-300/8 px-3 py-2 text-xs text-amber-100">
+            <div className="flex items-start justify-between gap-2">
+              <p aria-live="polite">{profileSwitchFeedback.message}</p>
+              <button
+                type="button"
+                onClick={clearProfileSwitchFeedback}
+                className="shrink-0 text-white/55 transition hover:text-white/85"
+                aria-label="Dismiss profile switch message"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        ) : null}
         {!isAdmin && (
           <>
             <StartDuelModal
@@ -274,7 +313,7 @@ export function HomepageShell() {
             <ReportedBlockModal
               open={isReportedBlockModalOpen}
               onOpenChange={handleReportedBlockModalOpenChange}
-              onOpenAppealChat={(_id) => {
+              onOpenAppealChat={() => {
                 setIsAppealChatOpen(true)
               }}
               reportId={reportedBlockReportId}
@@ -289,7 +328,7 @@ export function HomepageShell() {
           open={isAppealChatOpen}
           onOpenChange={setIsAppealChatOpen}
           reportId={reportedBlockReportId}
-          currentUserId={actorUserId}
+          currentUserId={accountOwnerUserId}
           canSend={true}
           token={isGuestRole(role) ? null : authToken}
         />

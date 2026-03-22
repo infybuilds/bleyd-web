@@ -16,6 +16,11 @@ import type {
   PublicHomeTournamentTeaser,
 } from '../data/mockPublicHomeData'
 import { apiRequest } from '../../../services/http/client'
+import {
+  fetchRankingBoardScores,
+  resolveRankingBoard,
+  type RankingScoreResource,
+} from '../../rankings/services/rankingReadService'
 
 // ---------------------------------------------------------------------------
 // Private resource shapes (matches TournamentResource / RankingScoreResource
@@ -30,24 +35,6 @@ type TournamentResource = {
   title?: string | null
   starts_at?: string | null
   city?: { name?: string | null } | null
-}
-
-type RankingBoardResource = {
-  id: number | string
-  is_active?: boolean
-}
-
-type RankingScoreResource = {
-  id: number | string
-  rank_position?: number | null
-  points?: string | number | null
-  user?: {
-    /** API field is `name`, not `display_name` — confirmed in RankingScoreResource.php */
-    name?: string | null
-    username?: string | null
-    /** city is already the city name string when the user address relation is loaded */
-    city?: string | null
-  } | null
 }
 
 // ---------------------------------------------------------------------------
@@ -98,7 +85,7 @@ function toPublicRankingTeaser(
       item.rank_position != null && item.rank_position > 0
         ? item.rank_position
         : index + 1,
-    name: item.user?.name ?? item.user?.username ?? 'Unknown Blader',
+    name: item.user?.blader_name ?? 'Unknown Blader',
     city: item.user?.city ?? 'Unknown City',
     pointsLabel: `${points} PTS`,
   }
@@ -131,33 +118,32 @@ export async function fetchPublicHomeUpcomingTournaments(
 
 /**
  * Fetches the top 5 bladers by points from the first active ranking board.
- * Performs two sequential requests: board discovery then scores fetch.
+ * Uses the shared ranking read layer so public/home/member surfaces reuse the
+ * same board discovery and caching strategy.
  * Returns an empty array if no active board is found or either request fails.
  */
 export async function fetchPublicHomeTopBladers(
   signal?: AbortSignal,
 ): Promise<PublicHomeRankingTeaser[]> {
   try {
-    const boardsResponse = await apiRequest<DataEnvelope<RankingBoardResource[]>>(
-      '/rankings/boards?is_active=1&per_page=10',
-      { signal },
-    )
-
-    const boards = boardsResponse.data ?? []
-    const selectedBoard =
-      boards.find((board) => board.is_active !== false) ?? boards[0]
+    const selectedBoard = await resolveRankingBoard({
+      activeOnly: true,
+      signal,
+    })
 
     if (!selectedBoard) {
       return []
     }
 
-    const boardId = String(selectedBoard.id)
-    const scoresResponse = await apiRequest<DataEnvelope<RankingScoreResource[]>>(
-      `/rankings/boards/${boardId}/scores?sort_by=points&sort_dir=desc&per_page=5`,
-      { signal },
-    )
+    const scores = await fetchRankingBoardScores({
+      boardId: selectedBoard.id,
+      perPage: 5,
+      sortBy: 'points',
+      sortDir: 'desc',
+      signal,
+    })
 
-    return (scoresResponse.data ?? []).map((item, index) =>
+    return scores.map((item, index) =>
       toPublicRankingTeaser(item, index),
     )
   } catch {

@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
+import {
+  canAccessAdminPanel,
+  canAccessDuelHistory,
+  canAccessParentDashboard,
+  canReviewParentRequests,
+} from '../../features/auth/policies/authPolicy'
+import { useActiveProfileSwitcher } from '../../features/auth/hooks/useActiveProfileSwitcher'
 import { logoutUser } from '../../features/auth/services/authService'
 import { HomeHeader } from '../../features/home/components/HomeHeader'
 import type { HomeRole } from '../../features/home/types/homepage'
@@ -18,6 +25,12 @@ export function SiteNavbar({ sticky = false }: SiteNavbarProps) {
   const navigate = useNavigate()
   const authSession = useAppSelector((state) => state.auth)
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
+  const {
+    isProfileSwitching,
+    profileSwitchFeedback,
+    clearProfileSwitchFeedback,
+    handleSelectProfile,
+  } = useActiveProfileSwitcher(authSession)
 
   const role: HomeRole = authSession.isAuthenticated ? authSession.role : 'guest'
 
@@ -54,6 +67,14 @@ export function SiteNavbar({ sticky = false }: SiteNavbarProps) {
         role={role}
         displayName={authSession.displayName ?? undefined}
         points={authSession.points ?? undefined}
+        activeProfileId={authSession.userId}
+        activeProfileKind={authSession.activeProfileKind}
+        profiles={authSession.profiles}
+        isProfileSwitching={isProfileSwitching}
+        showAdminDashboardLink={canAccessAdminPanel(authSession)}
+        showDuelHistoryLink={canAccessDuelHistory(authSession)}
+        showParentDashboardLink={canAccessParentDashboard(authSession)}
+        showParentRequestReviewLink={canReviewParentRequests(authSession)}
         notifications={[]}
         notificationsLoading={false}
         notificationsErrorMessage={undefined}
@@ -63,12 +84,28 @@ export function SiteNavbar({ sticky = false }: SiteNavbarProps) {
         duelFeedbackTone="muted"
         showStartDuel={false}
         onStartDuel={handleStartDuel}
+        onSelectProfile={authSession.isAuthenticated ? handleSelectProfile : undefined}
         onLogout={authSession.isAuthenticated ? handleLogout : undefined}
         isLogoutLoading={isLogoutLoading}
         onNotificationsOpenChange={() => {}}
         onMarkNotificationRead={() => {}}
         onMarkAllNotificationsRead={() => {}}
       />
+      {profileSwitchFeedback ? (
+        <div className="mt-2 rounded-md border border-amber-400/25 bg-amber-300/8 px-3 py-2 text-xs text-amber-100">
+          <div className="flex items-start justify-between gap-2">
+            <p aria-live="polite">{profileSwitchFeedback.message}</p>
+            <button
+              type="button"
+              onClick={clearProfileSwitchFeedback}
+              className="shrink-0 text-white/55 transition hover:text-white/85"
+              aria-label="Dismiss profile switch message"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

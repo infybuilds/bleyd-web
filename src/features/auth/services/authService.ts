@@ -1,8 +1,12 @@
+import { queryOptions } from '@tanstack/react-query'
 import axios, { type AxiosError } from 'axios'
 
+import { queryClient } from '../../../lib/query-client'
+import { withExternalAbortSignal } from '../../../lib/query-helpers'
 import { apiAxios } from '../../../services/http/axiosClient'
 import { resolveApiAssetUrl } from '../../../utils/asset-url'
 import type { AuthCapabilities } from '../types/authCapabilities'
+import { readStoredAuthSession } from '../utils/authSessionStorage'
 
 type LocationEnvelope<T> = {
   data: T[]
@@ -20,7 +24,8 @@ export type RegisterPayload = {
   first_name: string
   last_name: string
   gender: 'male' | 'female' | 'do_not_specify'
-  username: string
+  birthday: string
+  blader_name: string
   email: string
   password: string
   password_confirmation: string
@@ -31,12 +36,16 @@ export type RegisterPayload = {
 
 export type RegisterResponse = {
   message: string
+  account?: AuthAccount
+  active_profile?: AuthProfileSummary
+  profiles?: AuthProfileSummary[]
   user: {
     id: number
     email: string
-    username: string
+    blader_name: string
     first_name?: string | null
     last_name?: string | null
+    birthday?: string | null
     roles?: string[]
     email_verified_at?: string | null
     address?: {
@@ -50,14 +59,47 @@ export type RegisterResponse = {
   }
 }
 
-export type AuthUser = {
+export type AuthAccount = {
   id: number
-  name?: string | null
-  email: string
-  username: string
+  email?: string | null
+  blader_name?: string | null
+  roles?: string[]
+}
+
+export type AuthProfileSummary = {
+  id: number
+  kind: 'account' | 'child'
+  owner_user_id?: number | null
+  user_id?: number | null
+  child_profile_id?: number | null
+  blader_name: string
   first_name?: string | null
   last_name?: string | null
   gender?: 'male' | 'female' | 'do_not_specify' | null
+  birthday?: string | null
+  profile_image_path?: string | null
+  profile_image_url?: string | null
+  address?: {
+    region_id?: number | null
+    province_id?: number | null
+    city_id?: number | null
+    region?: string | null
+    province?: string | null
+    city?: string | null
+  } | null
+}
+
+export type AuthUser = {
+  id: number
+  account_user_id?: number | null
+  active_profile_id?: number | null
+  active_profile_kind?: 'account' | 'child' | null
+  email: string
+  blader_name: string
+  first_name?: string | null
+  last_name?: string | null
+  gender?: 'male' | 'female' | 'do_not_specify' | null
+  birthday?: string | null
   profile_image_path?: string | null
   profile_image_url?: string | null
   roles?: string[]
@@ -82,18 +124,24 @@ export type LoginPayload = {
 export type LoginResponse = {
   token_type: 'Bearer' | string
   access_token: string
+  account: AuthAccount
+  active_profile: AuthProfileSummary
+  profiles: AuthProfileSummary[]
   user: AuthUser
 }
 
 export type AuthProfileResponse = {
+  account: AuthAccount
+  active_profile: AuthProfileSummary
+  profiles: AuthProfileSummary[]
   user: AuthUser
 }
 
 export type UpdateProfilePayload = {
   first_name?: string
   last_name?: string
-  username?: string
   gender?: 'male' | 'female' | 'do_not_specify'
+  birthday?: string
   region_id?: number
   province_id?: number
   city_id?: number
@@ -103,6 +151,9 @@ export type UpdateProfilePayload = {
 
 export type UpdateProfileResponse = {
   message: string
+  account: AuthAccount
+  active_profile: AuthProfileSummary
+  profiles: AuthProfileSummary[]
   user: AuthUser
 }
 
@@ -118,15 +169,44 @@ export type OrganizerRequestResponse = {
   message: string
 }
 
-const AUTH_PROFILE_CACHE_TTL_MS = 15_000
-let authProfileInFlight: Promise<AuthProfileResponse> | null = null
-let authProfileCached:
-  | { fetchedAt: number; value: AuthProfileResponse }
-  | null = null
+export type ParentRequestItem = {
+  id: number
+  requester_user_id: number
+  status: 'for_verification' | 'approved' | 'declined' | 'cancelled'
+}
+
+export type ParentRequestResponse = {
+  data: ParentRequestItem
+}
+
+const AUTH_PROFILE_STALE_TIME_MS = 15_000
+const LOCATION_QUERY_STALE_TIME_MS = 60 * 60 * 1000
+
+const authQueryKeys = {
+  profile: (tokenKey: string) => ['auth', 'profile', tokenKey] as const,
+  locations: {
+    regions: () => ['auth', 'locations', 'regions'] as const,
+    provinces: (regionId: number) => ['auth', 'locations', 'provinces', regionId] as const,
+    cities: (provinceId: number) => ['auth', 'locations', 'cities', provinceId] as const,
+  },
+}
+
+function currentProfileTokenKey() {
+  const stored = readStoredAuthSession()
+
+  if (!stored?.session.token) {
+    return 'guest'
+  }
+
+  if (typeof stored.session.userId === 'number' && stored.session.userId > 0) {
+    return `user:${stored.session.userId}`
+  }
+
+  return `role:${stored.session.role}`
+}
 
 export function invalidateAuthProfileCache() {
-  authProfileCached = null
-  authProfileInFlight = null
+  void queryClient.removeQueries({ queryKey: ['auth', 'profile'] })
 }
 
 export class AuthApiError extends Error {
@@ -217,43 +297,137 @@ function normalizeAuthUser(user: AuthUser): AuthUser {
   }
 }
 
-export async function fetchRegions(signal?: AbortSignal) {
-  try {
-    const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
-      '/locations/regions',
-      { signal },
-    )
-
-    return response.data.data ?? []
-  } catch (error) {
-    throw toAuthApiError(error, 'Unable to load regions.')
+function normalizeAuthProfile(profile: AuthProfileSummary): AuthProfileSummary {
+  return {
+    ...profile,
+    profile_image_url: resolveApiAssetUrl(profile.profile_image_url ?? null),
   }
 }
 
-export async function fetchProvinces(regionId: number, signal?: AbortSignal) {
-  try {
-    const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
-      `/locations/regions/${regionId}/provinces`,
-      { signal },
-    )
-
-    return response.data.data ?? []
-  } catch (error) {
-    throw toAuthApiError(error, 'Unable to load provinces.')
+function normalizeAuthProfileResponse(response: AuthProfileResponse): AuthProfileResponse {
+  return {
+    ...response,
+    active_profile: normalizeAuthProfile(response.active_profile),
+    profiles: Array.isArray(response.profiles)
+      ? response.profiles.map((profile) => normalizeAuthProfile(profile))
+      : [],
+    user: normalizeAuthUser(response.user),
   }
 }
 
-export async function fetchCities(provinceId: number, signal?: AbortSignal) {
-  try {
-    const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
-      `/locations/provinces/${provinceId}/cities`,
-      { signal },
-    )
+function normalizeLoginResponse(response: LoginResponse): LoginResponse {
+  const normalized = normalizeAuthProfileResponse(response)
 
-    return response.data.data ?? []
-  } catch (error) {
-    throw toAuthApiError(error, 'Unable to load cities.')
+  return {
+    ...response,
+    ...normalized,
   }
+}
+
+function normalizeUpdateProfileResponse(response: UpdateProfileResponse): UpdateProfileResponse {
+  const normalized = normalizeAuthProfileResponse(response)
+
+  return {
+    ...response,
+    ...normalized,
+  }
+}
+
+function getAuthProfileQueryKey() {
+  return authQueryKeys.profile(currentProfileTokenKey())
+}
+
+export function getRegionsQueryOptions() {
+  return queryOptions({
+    queryKey: authQueryKeys.locations.regions(),
+    staleTime: LOCATION_QUERY_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      try {
+        const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
+          '/locations/regions',
+          { signal },
+        )
+
+        return response.data.data ?? []
+      } catch (error) {
+        throw toAuthApiError(error, 'Unable to load regions.')
+      }
+    },
+  })
+}
+
+export function getProvincesQueryOptions(regionId: number) {
+  return queryOptions({
+    queryKey: authQueryKeys.locations.provinces(regionId),
+    staleTime: LOCATION_QUERY_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      try {
+        const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
+          `/locations/regions/${regionId}/provinces`,
+          { signal },
+        )
+
+        return response.data.data ?? []
+      } catch (error) {
+        throw toAuthApiError(error, 'Unable to load provinces.')
+      }
+    },
+  })
+}
+
+export function getCitiesQueryOptions(provinceId: number) {
+  return queryOptions({
+    queryKey: authQueryKeys.locations.cities(provinceId),
+    staleTime: LOCATION_QUERY_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      try {
+        const response = await apiAxios.get<LocationEnvelope<AuthLocationOption>>(
+          `/locations/provinces/${provinceId}/cities`,
+          { signal },
+        )
+
+        return response.data.data ?? []
+      } catch (error) {
+        throw toAuthApiError(error, 'Unable to load cities.')
+      }
+    },
+  })
+}
+
+export function getAuthProfileQueryOptions() {
+  return queryOptions({
+    queryKey: getAuthProfileQueryKey(),
+    staleTime: AUTH_PROFILE_STALE_TIME_MS,
+    queryFn: async ({ signal }) => {
+      try {
+        const response = await apiAxios.get<AuthProfileResponse>('/auth/profile', { signal })
+        return normalizeAuthProfileResponse(response.data)
+      } catch (error) {
+        throw toAuthApiError(error, 'Unable to load your profile.')
+      }
+    },
+  })
+}
+
+export function fetchRegions(signal?: AbortSignal) {
+  return withExternalAbortSignal(
+    queryClient.fetchQuery(getRegionsQueryOptions()),
+    signal,
+  )
+}
+
+export function fetchProvinces(regionId: number, signal?: AbortSignal) {
+  return withExternalAbortSignal(
+    queryClient.fetchQuery(getProvincesQueryOptions(regionId)),
+    signal,
+  )
+}
+
+export function fetchCities(provinceId: number, signal?: AbortSignal) {
+  return withExternalAbortSignal(
+    queryClient.fetchQuery(getCitiesQueryOptions(provinceId)),
+    signal,
+  )
 }
 
 export async function registerUser(payload: RegisterPayload) {
@@ -265,7 +439,7 @@ export async function registerUser(payload: RegisterPayload) {
   }
 }
 
-export async function loginUser(payload: LoginPayload) {
+export async function loginUser(payload: LoginPayload): Promise<LoginResponse> {
   const login = payload.login.trim()
 
   try {
@@ -275,45 +449,23 @@ export async function loginUser(payload: LoginPayload) {
       device_name: payload.device_name?.trim() || 'bleyd-web',
     })
 
-    return response.data
+    invalidateAuthProfileCache()
+    return normalizeLoginResponse(response.data)
   } catch (error) {
     throw toAuthApiError(error, 'Unable to sign in right now.')
   }
 }
 
-export async function fetchAuthProfile() {
-  const now = Date.now()
-  if (
-    authProfileCached &&
-    now - authProfileCached.fetchedAt < AUTH_PROFILE_CACHE_TTL_MS
-  ) {
-    return authProfileCached.value
-  }
+export function fetchAuthProfile(signal?: AbortSignal) {
+  return withExternalAbortSignal(
+    queryClient.fetchQuery(getAuthProfileQueryOptions()),
+    signal,
+  )
+}
 
-  if (authProfileInFlight) {
-    return authProfileInFlight
-  }
-
-  authProfileInFlight = (async () => {
-    try {
-      const response = await apiAxios.get<AuthProfileResponse>('/auth/profile')
-      const normalizedResponse: AuthProfileResponse = {
-        user: normalizeAuthUser(response.data.user),
-      }
-
-      authProfileCached = {
-        fetchedAt: Date.now(),
-        value: normalizedResponse,
-      }
-      return normalizedResponse
-    } catch (error) {
-      throw toAuthApiError(error, 'Unable to load your profile.')
-    } finally {
-      authProfileInFlight = null
-    }
-  })()
-
-  return authProfileInFlight
+export function refreshAuthProfile(signal?: AbortSignal) {
+  invalidateAuthProfileCache()
+  return fetchAuthProfile(signal)
 }
 
 function appendIfPresent(formData: FormData, key: string, value: string | number | boolean | null | undefined) {
@@ -324,13 +476,13 @@ function appendIfPresent(formData: FormData, key: string, value: string | number
   formData.append(key, String(value))
 }
 
-export async function updateAuthProfile(payload: UpdateProfilePayload) {
+export async function updateAuthProfile(payload: UpdateProfilePayload): Promise<UpdateProfileResponse> {
   const formData = new FormData()
 
   appendIfPresent(formData, 'first_name', payload.first_name)
   appendIfPresent(formData, 'last_name', payload.last_name)
-  appendIfPresent(formData, 'username', payload.username)
   appendIfPresent(formData, 'gender', payload.gender)
+  appendIfPresent(formData, 'birthday', payload.birthday)
   appendIfPresent(formData, 'region_id', payload.region_id)
   appendIfPresent(formData, 'province_id', payload.province_id)
   appendIfPresent(formData, 'city_id', payload.city_id)
@@ -345,18 +497,16 @@ export async function updateAuthProfile(payload: UpdateProfilePayload) {
 
   try {
     const response = await apiAxios.patch<UpdateProfileResponse>('/auth/profile', formData)
-    const normalizedUser = normalizeAuthUser(response.data.user)
-    const nextProfile = { user: normalizedUser }
+    const nextProfile = normalizeUpdateProfileResponse(response.data)
 
-    authProfileCached = {
-      fetchedAt: Date.now(),
-      value: nextProfile,
-    }
+    queryClient.setQueryData(getAuthProfileQueryKey(), {
+      account: nextProfile.account,
+      active_profile: nextProfile.active_profile,
+      profiles: nextProfile.profiles,
+      user: nextProfile.user,
+    } satisfies AuthProfileResponse)
 
-    return {
-      ...response.data,
-      user: normalizedUser,
-    }
+    return nextProfile
   } catch (error) {
     throw toAuthApiError(error, 'Unable to update your profile.')
   }
@@ -365,6 +515,7 @@ export async function updateAuthProfile(payload: UpdateProfilePayload) {
 export async function logoutUser() {
   try {
     const response = await apiAxios.post<LogoutResponse>('/auth/logout')
+    invalidateAuthProfileCache()
     return response.data
   } catch (error) {
     throw toAuthApiError(error, 'Unable to log out right now.')
@@ -390,5 +541,32 @@ export async function createOrganizerRequest() {
     return response.data
   } catch (error) {
     throw toAuthApiError(error, 'Unable to submit organizer request.')
+  }
+}
+
+export async function cancelOrganizerRequest(requestId: number) {
+  try {
+    const response = await apiAxios.delete<OrganizerRequestResponse>(`/organizer-requests/${requestId}`)
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to cancel organizer request.')
+  }
+}
+
+export async function createParentRequest() {
+  try {
+    const response = await apiAxios.post<ParentRequestResponse>('/parent-requests')
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to submit parent request.')
+  }
+}
+
+export async function cancelParentRequest(requestId: number) {
+  try {
+    const response = await apiAxios.delete<ParentRequestResponse>(`/parent-requests/${requestId}`)
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to cancel parent request.')
   }
 }

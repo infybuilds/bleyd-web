@@ -1,6 +1,7 @@
 export const routePaths = {
   home: '/',
   dashboard: '/dashboard',
+  duelHistory: '/duel-history',
   profile: '/profile',
   admin: '/admin',
   login: '/login',
@@ -14,6 +15,8 @@ export const routePaths = {
   tournamentDetailPattern: '/tournaments/:idOrSlug',
   tournamentDetail: (idOrSlug: string) => `/tournaments/${idOrSlug}`,
   tournamentEdit: (idOrSlug: string) => `/tournaments/${idOrSlug}/edit`,
+  parentDashboard: '/parent',
+  parentRequests: '/parent-requests',
   myReports: '/my-reports',
   notFound: '/404',
 } as const

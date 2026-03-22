@@ -28,6 +28,7 @@ import {
   type PlayerItem,
   type RankingBoardItem,
 } from '../features/admin/services/adminService'
+import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import { AppealChatModal } from '../features/home/components/AppealChatModal'
 import { useAppSelector } from '../store/hooks'
 import { cn } from '../utils/cn'
@@ -79,6 +80,7 @@ function formatDateOnly(value?: string | null) {
 export function AdminPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const authSession = useAppSelector((state) => state.auth)
+  const accountOwnerUserId = getAccountOwnerUserId(authSession)
 
   const requestedSection = searchParams.get('section')
   const activeSection =
@@ -177,7 +179,6 @@ export function AdminPage() {
 
   useEffect(() => {
     void loadAdminData()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function handleReview(requestId: number, status: 'approved' | 'declined') {
@@ -585,8 +586,7 @@ export function AdminPage() {
                                     <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
                                       <div className="inline-flex items-center gap-2">
                                         <Users className="size-4 text-white/55" aria-hidden="true" />
-                                        {request.requester_user?.username
-                                          || request.requester_user?.name
+                                        {request.requester_user?.blader_name
                                           || `User #${request.requester_user_id}`}
                                       </div>
                                     </td>
@@ -699,15 +699,13 @@ export function AdminPage() {
                                       <tr>
                                         {/* Reported User */}
                                         <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
-                                          {report.reported_user?.username
-                                            || report.reported_user?.name
+                                          {report.reported_user?.blader_name
                                             || `User #${report.reported_user_id ?? 'N/A'}`}
                                         </td>
 
                                         {/* Reporter */}
                                         <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
-                                          {report.reporter_user?.username
-                                            || report.reporter_user?.name
+                                          {report.reporter_user?.blader_name
                                             || (report.reporter_is_anonymous
                                               ? 'Anonymous'
                                               : `User #${report.reporter_user_id ?? 'N/A'}`)}
@@ -839,8 +837,7 @@ export function AdminPage() {
                                                     <div className="flex-1">
                                                       <div className="flex flex-wrap items-center gap-2">
                                                         <span className="text-[11px] font-semibold text-white/80">
-                                                          {comment.author_user?.username
-                                                            || comment.author_user?.name
+                                                          {comment.author_user?.blader_name
                                                             || `User #${comment.author_user_id ?? 'N/A'}`}
                                                         </span>
                                                         <span className="text-[10px] text-white/45">
@@ -895,8 +892,7 @@ export function AdminPage() {
                                     <AlertTriangle className="size-5 text-amber-400" aria-hidden="true" />
                                     <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
                                       Decide Report —{' '}
-                                      {decisionTargetReport?.reported_user?.username
-                                        ?? decisionTargetReport?.reported_user?.name
+                                      {decisionTargetReport?.reported_user?.blader_name
                                         ?? `User #${decisionTargetReport?.reported_user_id ?? 'N/A'}`}
                                     </DialogTitle>
                                   </div>
@@ -1034,7 +1030,7 @@ export function AdminPage() {
                             open={isAppealChatOpen}
                             onOpenChange={setIsAppealChatOpen}
                             reportId={appealChatReportId}
-                            currentUserId={authSession.userId}
+                            currentUserId={accountOwnerUserId}
                             canSend={true}
                             token={authSession.token}
                           />
@@ -1102,7 +1098,7 @@ export function AdminPage() {
                                     <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
                                       <div className="flex items-center gap-2">
                                         <Users className="size-4 shrink-0 text-white/55" aria-hidden="true" />
-                                        <span>{player.user?.username || player.user?.name || `Player #${player.user_id}`}</span>
+                                        <span>{player.user?.blader_name || `Player #${player.user_id}`}</span>
                                         {player.user?.suspended_at ? (
                                           <span className="inline-flex rounded-sm border border-red-500/40 bg-red-500/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-red-400">
                                             Suspended
@@ -1190,7 +1186,7 @@ export function AdminPage() {
                               <p className="text-sm text-white/75">
                                 Adjusting points for{' '}
                                 <span className="font-semibold text-white">
-                                  {editTargetPlayer?.user?.username ?? editTargetPlayer?.user?.name ?? `Player #${editTargetPlayer?.id}`}
+                                  {editTargetPlayer?.user?.blader_name ?? `Player #${editTargetPlayer?.id}`}
                                 </span>
                               </p>
 
@@ -1258,7 +1254,7 @@ export function AdminPage() {
                               <p className="text-sm text-white/75">
                                 You are about to suspend{' '}
                                 <span className="font-semibold text-white">
-                                  {suspendTargetPlayer?.user?.username ?? suspendTargetPlayer?.user?.name ?? `Player #${suspendTargetPlayer?.id}`}
+                                  {suspendTargetPlayer?.user?.blader_name ?? `Player #${suspendTargetPlayer?.id}`}
                                 </span>
                                 . They will be immediately logged out and will not be able to log in, join tournaments, or duel.
                               </p>
@@ -1337,7 +1333,7 @@ export function AdminPage() {
                                 {organizerGrants.map((grant) => (
                                   <tr key={grant.id}>
                                     <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
-                                      {grant.user?.username || grant.user?.name || `User #${grant.user_id}`}
+                                      {grant.user?.blader_name || `User #${grant.user_id}`}
                                     </td>
                                     <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
                                       {grant.user?.email || 'N/A'}

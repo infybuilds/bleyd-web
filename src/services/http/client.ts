@@ -1,4 +1,6 @@
-type HttpMethod = 'GET' | 'POST' | 'PATCH'
+import { getStoredActiveProfileId } from '../../features/auth/utils/authSessionStorage'
+
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 
 type RequestOptions = {
   method?: HttpMethod
@@ -54,6 +56,11 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${token}`)
   }
 
+  const activeProfileId = getStoredActiveProfileId()
+  if (token && activeProfileId && activeProfileId > 0) {
+    headers.set('X-Active-Player-Profile', String(activeProfileId))
+  }
+
   const requestTimeoutMs = resolveRequestTimeoutMs(timeoutMs)
   const timeoutController = new AbortController()
   const timeoutId = setTimeout(() => {
@@ -83,7 +90,19 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const text = await response.text()
-    const message = text || `HTTP ${response.status}`
+    let message = text || `HTTP ${response.status}`
+
+    if (text) {
+      try {
+        const parsed = JSON.parse(text) as { message?: string } | null
+        if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+          message = parsed.message.trim()
+        }
+      } catch {
+        // Not JSON — use raw text as-is.
+      }
+    }
+
     throw new Error(message)
   }
 

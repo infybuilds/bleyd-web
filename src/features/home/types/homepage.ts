@@ -38,6 +38,7 @@ export type HomeRole =
   | 'organizer'
   | 'admin'
   | 'moderator'
+  | 'parent'
 
 export type HomeViewer = {
   role: HomeRole

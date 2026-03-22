@@ -1,7 +1,6 @@
-import axios from 'axios'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarPlus2 } from 'lucide-react'
+import { ArrowLeft, CalendarPlus2, Lock } from 'lucide-react'
 
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
@@ -11,9 +10,11 @@ import {
   fetchRegions,
   type AuthLocationOption,
 } from '../features/auth/services/authService'
+import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import { apiAxios } from '../services/http/axiosClient'
 import { apiRequest } from '../services/http/client'
 import { routePaths } from '../routes/route-paths'
+import { resolveApiErrorMessage } from '../utils/resolve-api-error-message'
 import { useAppSelector } from '../store/hooks'
 
 type TournamentResource = {
@@ -23,7 +24,9 @@ type TournamentResource = {
   description?: string | null
   status?: string | null
   starts_at?: string | null
+  ends_at?: string | null
   organizer_user_id?: number | null
+  has_placement_matches?: boolean | null
   format?: { name?: string | null } | null
   type?: { name?: string | null } | null
   registration?: {
@@ -42,10 +45,6 @@ type TournamentResource = {
 }
 
 type DataEnvelope<T> = { data: T }
-
-type BracketType = 'single_stage' | 'two_stage'
-type FeeType = 'free' | 'paid'
-type FinalStage = 'single_elimination' | 'double_elimination' | 'swiss' | 'round_robin'
 
 const EDITABLE_STATUSES = ['draft', 'registration_open']
 
@@ -68,25 +67,6 @@ function toSlug(raw: string) {
     .replace(/^-|-$/g, '')
 }
 
-function resolveApiErrorMessage(error: unknown) {
-  if (axios.isAxiosError(error)) {
-    const payload = error.response?.data as
-      | { message?: string; errors?: Record<string, string[] | string> }
-      | undefined
-    if (payload?.errors) {
-      const firstError = Object.values(payload.errors).flatMap((entry) => {
-        if (Array.isArray(entry)) return entry.map((item) => String(item))
-        return [String(entry)]
-      })[0]
-      if (firstError) return firstError
-    }
-    if (typeof payload?.message === 'string' && payload.message.trim()) return payload.message
-    if (typeof error.message === 'string' && error.message.trim()) return error.message
-  }
-  if (error instanceof Error && error.message.trim()) return error.message
-  return 'Unable to update tournament right now.'
-}
-
 function parseDateTimeToInputs(isoString?: string | null): { date: string; time: string } {
   if (!isoString) return { date: '', time: '' }
   const d = new Date(isoString)
@@ -97,10 +77,23 @@ function parseDateTimeToInputs(isoString?: string | null): { date: string; time:
   return { date, time }
 }
 
+function formatDictionaryLabel(raw?: string | null) {
+  const value = raw?.trim()
+  if (!value) {
+    return 'Not configured'
+  }
+
+  return value
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
 export function EditTournamentPage() {
   const { idOrSlug } = useParams<{ idOrSlug: string }>()
   const navigate = useNavigate()
   const authSession = useAppSelector((state) => state.auth)
+  const accountOwnerUserId = getAccountOwnerUserId(authSession, { requireAccountProfile: true })
 
   const [isLoadingTournament, setIsLoadingTournament] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -111,9 +104,6 @@ export function EditTournamentPage() {
   const [urlSegment, setUrlSegment] = useState('')
   const [description, setDescription] = useState('')
   const [bannerFile, setBannerFile] = useState<File | null>(null)
-  const [feeType, setFeeType] = useState<FeeType>('free')
-  const [hasParticipantCap, setHasParticipantCap] = useState(false)
-  const [participantCap, setParticipantCap] = useState('')
   const [regionId, setRegionId] = useState('')
   const [provinceId, setProvinceId] = useState('')
   const [cityId, setCityId] = useState('')
@@ -126,12 +116,12 @@ export function EditTournamentPage() {
   const [locationError, setLocationError] = useState<string | null>(null)
   const [startDate, setStartDate] = useState('')
   const [startTime, setStartTime] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [isTentative, setIsTentative] = useState(false)
   const [requireCheckIn, setRequireCheckIn] = useState(false)
   const [checkInDuration, setCheckInDuration] = useState('')
   const [checkInAdminOnly, setCheckInAdminOnly] = useState(true)
-  const [bracketType, setBracketType] = useState<BracketType>('single_stage')
-  const [finalStage, setFinalStage] = useState<FinalStage>('single_elimination')
   const [hasPlacementMatches, setHasPlacementMatches] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -142,6 +132,20 @@ export function EditTournamentPage() {
 
   const normalizedSlug = useMemo(() => toSlug(urlSegment), [urlSegment])
   const slugPreview = normalizedSlug ? `bleyd.ph/${normalizedSlug}` : 'bleyd.ph/<slug>'
+  const tournamentFormatLabel = useMemo(() => {
+    const typeName = tournament?.type?.name ?? null
+    const formatName = tournament?.format?.name ?? null
+
+    if (typeName && formatName) {
+      return `${formatDictionaryLabel(typeName)} / ${formatDictionaryLabel(formatName)}`
+    }
+
+    return formatDictionaryLabel(formatName ?? typeName)
+  }, [tournament])
+  const registrationFeeLabel = useMemo(
+    () => formatDictionaryLabel(tournament?.registration?.fee_type ?? null),
+    [tournament],
+  )
 
   const statusKey = normalizeStatusKey(tournament?.status)
   const isEditable = EDITABLE_STATUSES.includes(statusKey)
@@ -172,9 +176,9 @@ export function EditTournamentPage() {
         const organizerId = data?.organizer_user_id ?? null
         const isOrganizer = Boolean(
           authSession.isAuthenticated &&
-            authSession.userId &&
+            accountOwnerUserId &&
             organizerId &&
-            authSession.userId === organizerId,
+            accountOwnerUserId === organizerId,
         )
 
         if (!isOrganizer) {
@@ -187,34 +191,10 @@ export function EditTournamentPage() {
         setUrlSegment(data.slug?.trim() ?? '')
         setDescription(data.description?.trim() ?? '')
 
-        const formatName = data.format?.name?.toLowerCase().trim() ?? ''
-        const typeName = data.type?.name?.toLowerCase().trim() ?? ''
-
-        if (typeName === 'double_stage') {
-          setBracketType('two_stage')
-        } else {
-          setBracketType('single_stage')
-        }
-
-        if (
-          formatName === 'single_elimination' ||
-          formatName === 'double_elimination' ||
-          formatName === 'swiss' ||
-          formatName === 'round_robin'
-        ) {
-          setFinalStage(formatName as FinalStage)
-        }
-
-        const feeValue = data.registration?.fee_type?.toLowerCase().trim()
-        if (feeValue === 'paid') {
-          setFeeType('paid')
-        } else {
-          setFeeType('free')
-        }
-
         setRequireCheckIn(data.registration?.require_check_in === true)
         setCheckInAdminOnly(data.registration?.check_in_admin_only !== false)
         setIsTentative(data.registration?.is_tentative === true)
+        setHasPlacementMatches(data.has_placement_matches === true)
 
         const duration = data.registration?.check_in_duration
         if (duration && duration > 0) {
@@ -224,6 +204,9 @@ export function EditTournamentPage() {
         const { date, time } = parseDateTimeToInputs(data.starts_at)
         setStartDate(date)
         setStartTime(time)
+        const { date: endDateValue, time: endTimeValue } = parseDateTimeToInputs(data.ends_at)
+        setEndDate(endDateValue)
+        setEndTime(endTimeValue)
 
         const rId = String(data.region_id ?? data.region?.id ?? '')
         const pId = String(data.province_id ?? data.province?.id ?? '')
@@ -247,7 +230,7 @@ export function EditTournamentPage() {
     })()
 
     return () => { controller.abort() }
-  }, [authSession.isAuthenticated, authSession.token, authSession.userId, idOrSlug, navigate])
+  }, [accountOwnerUserId, authSession.isAuthenticated, authSession.token, idOrSlug, navigate])
 
   // Load regions
   useEffect(() => {
@@ -370,8 +353,6 @@ export function EditTournamentPage() {
     try {
       const payload: Record<string, unknown> = {
         title: trimmedTitle,
-        type_name: bracketType === 'two_stage' ? 'double_stage' : 'single_stage',
-        format_name: finalStage,
         has_placement_matches: hasPlacementMatches,
       }
 
@@ -408,6 +389,39 @@ export function EditTournamentPage() {
 
         startsAt = parsedStart.toISOString()
         payload.starts_at = startsAt
+      } else if (tournament?.starts_at) {
+        payload.starts_at = ''
+      }
+
+      const trimmedEndDate = endDate.trim()
+      const trimmedEndTime = endTime.trim()
+
+      if (trimmedEndDate || trimmedEndTime) {
+        if (!trimmedEndDate || !trimmedEndTime) {
+          setSubmitError('End date and time are both required.')
+          setIsSubmitting(false)
+          return
+        }
+
+        const parsedEnd = new Date(`${trimmedEndDate}T${trimmedEndTime}`)
+        if (Number.isNaN(parsedEnd.getTime())) {
+          setSubmitError('End date and time is invalid.')
+          setIsSubmitting(false)
+          return
+        }
+
+        if (startsAt) {
+          const parsedStart = new Date(startsAt)
+          if (!Number.isNaN(parsedStart.getTime()) && parsedEnd.getTime() < parsedStart.getTime()) {
+            setSubmitError('End date and time must be after the start date and time.')
+            setIsSubmitting(false)
+            return
+          }
+        }
+
+        payload.ends_at = parsedEnd.toISOString()
+      } else if (tournament?.ends_at) {
+        payload.ends_at = ''
       }
 
       const formData = new FormData()
@@ -430,8 +444,6 @@ export function EditTournamentPage() {
 
       const registrationPayload: Record<string, unknown> = {
         registration_type: 'open_signup',
-        fee_type: feeType,
-        require_payment: feeType === 'paid',
         require_check_in: requireCheckIn,
         check_in_admin_only: requireCheckIn ? checkInAdminOnly : false,
         is_tentative: isTentative,
@@ -471,7 +483,7 @@ export function EditTournamentPage() {
           <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
             <SiteNavbar />
             <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
-              <p className="text-sm text-white/65">Loading tournament...</p>
+              <p className="text-sm text-white/65">Loading Tournament…</p>
             </section>
           </div>
         </div>
@@ -493,7 +505,7 @@ export function EditTournamentPage() {
                   className="mt-3 inline-flex items-center gap-1 text-xs text-white/70 transition hover:text-white"
                 >
                   <ArrowLeft className="size-3.5" aria-hidden="true" />
-                  Back to tournament
+                  Back to Tournament
                 </Link>
               ) : null}
             </section>
@@ -523,7 +535,7 @@ export function EditTournamentPage() {
                   className="inline-flex h-9 items-center justify-center gap-2 rounded-sm border border-white/12 bg-black/30 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white/80 transition hover:border-white/25 hover:text-white"
                 >
                   <ArrowLeft className="size-3.5" aria-hidden="true" />
-                  Back to tournament
+                  Back to Tournament
                 </Link>
               ) : null}
             </div>
@@ -545,9 +557,11 @@ export function EditTournamentPage() {
                       Tournament Name
                     </span>
                     <input
+                      name="title"
+                      autoComplete="off"
                       value={title}
                       onChange={(event) => setTitle(event.target.value)}
-                      placeholder="Enter tournament name"
+                      placeholder="Enter tournament name…"
                       className={inputClass}
                       maxLength={255}
                       required
@@ -559,6 +573,8 @@ export function EditTournamentPage() {
                       Tournament URL
                     </span>
                     <input
+                      name="slug"
+                      autoComplete="off"
                       value={urlSegment}
                       onChange={(event) => setUrlSegment(event.target.value)}
                       placeholder="bleyd.ph/your-slug"
@@ -573,9 +589,11 @@ export function EditTournamentPage() {
                       Description
                     </span>
                     <textarea
+                      name="description"
+                      autoComplete="off"
                       value={description}
                       onChange={(event) => setDescription(event.target.value)}
-                      placeholder="Add tournament details..."
+                      placeholder="Add tournament details…"
                       rows={5}
                       className="w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 py-2 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
                     />
@@ -586,6 +604,7 @@ export function EditTournamentPage() {
                       Replace Banner Image
                     </span>
                     <input
+                      name="banner"
                       type="file"
                       accept="image/*"
                       onChange={(event) => {
@@ -612,13 +631,14 @@ export function EditTournamentPage() {
                           Region
                         </span>
                         <select
+                          name="region_id"
                           value={regionId}
                           onChange={(event) => setRegionId(event.target.value)}
                           disabled={isLoadingRegions}
                           className={selectClass}
                         >
                           <option value="">
-                            {isLoadingRegions ? 'Loading regions...' : 'Select region'}
+                            {isLoadingRegions ? 'Loading Regions…' : 'Select region…'}
                           </option>
                           {regionOptions.map((option) => (
                             <option key={option.id} value={String(option.id)}>
@@ -633,13 +653,14 @@ export function EditTournamentPage() {
                           Province
                         </span>
                         <select
+                          name="province_id"
                           value={provinceId}
                           onChange={(event) => setProvinceId(event.target.value)}
                           disabled={!regionId || isLoadingProvinces}
                           className={selectClass}
                         >
                           <option value="">
-                            {isLoadingProvinces ? 'Loading provinces...' : 'Select province'}
+                            {isLoadingProvinces ? 'Loading Provinces…' : 'Select province…'}
                           </option>
                           {provinceOptions.map((option) => (
                             <option key={option.id} value={String(option.id)}>
@@ -654,13 +675,14 @@ export function EditTournamentPage() {
                           City
                         </span>
                         <select
+                          name="city_id"
                           value={cityId}
                           onChange={(event) => setCityId(event.target.value)}
                           disabled={!provinceId || isLoadingCities}
                           className={selectClass}
                         >
                           <option value="">
-                            {isLoadingCities ? 'Loading cities...' : 'Select city'}
+                            {isLoadingCities ? 'Loading Cities…' : 'Select city…'}
                           </option>
                           {cityOptions.map((option) => (
                             <option key={option.id} value={String(option.id)}>
@@ -677,32 +699,20 @@ export function EditTournamentPage() {
 
                   <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
                     <div>
-                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                        Registration Fee
-                      </p>
-                      <div className="inline-flex overflow-hidden rounded-sm border border-white/12">
-                        <button
-                          type="button"
-                          onClick={() => setFeeType('free')}
-                          className={`h-8 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
-                            feeType === 'free'
-                              ? 'bg-bleyd-accent text-black'
-                              : 'bg-black/30 text-white/75 hover:bg-black/45'
-                          }`}
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Registration Fee
+                        </p>
+                        <span
+                          className="inline-flex size-7 items-center justify-center rounded-full border border-white/12 bg-black/20 text-white/58"
+                          title="Locked after creation"
                         >
-                          Free
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFeeType('paid')}
-                          className={`h-8 border-l border-white/12 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
-                            feeType === 'paid'
-                              ? 'bg-bleyd-accent text-black'
-                              : 'bg-black/30 text-white/75 hover:bg-black/45'
-                          }`}
-                        >
-                          Paid
-                        </button>
+                          <Lock className="size-3.5" aria-hidden="true" />
+                          <span className="sr-only">Locked after creation</span>
+                        </span>
+                      </div>
+                      <div className="rounded-sm border border-white/12 bg-black/20 px-3 py-2 text-sm text-white/88">
+                        {registrationFeeLabel}
                       </div>
                     </div>
                   </div>
@@ -710,35 +720,78 @@ export function EditTournamentPage() {
 
                 <div className="space-y-4">
                   <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                      Tournament Start
-                    </p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <label className="block">
-                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
-                          Date
-                        </span>
-                        <input
-                          type="date"
-                          value={startDate}
-                          onChange={(event) => setStartDate(event.target.value)}
-                          className={inputClass}
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
-                          Time
-                        </span>
-                        <input
-                          type="time"
-                          value={startTime}
-                          onChange={(event) => setStartTime(event.target.value)}
-                          className={inputClass}
-                        />
-                      </label>
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      <div className="space-y-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Tournament Start
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <label className="block">
+                            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                              Date
+                            </span>
+                            <input
+                              name="starts_at_date"
+                              autoComplete="off"
+                              type="date"
+                              value={startDate}
+                              onChange={(event) => setStartDate(event.target.value)}
+                              className={inputClass}
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                              Time
+                            </span>
+                            <input
+                              name="starts_at_time"
+                              autoComplete="off"
+                              type="time"
+                              value={startTime}
+                              onChange={(event) => setStartTime(event.target.value)}
+                              className={inputClass}
+                            />
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Tournament End
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <label className="block">
+                            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                              Date
+                            </span>
+                            <input
+                              name="ends_at_date"
+                              autoComplete="off"
+                              type="date"
+                              value={endDate}
+                              onChange={(event) => setEndDate(event.target.value)}
+                              className={inputClass}
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                              Time
+                            </span>
+                            <input
+                              name="ends_at_time"
+                              autoComplete="off"
+                              type="time"
+                              value={endTime}
+                              onChange={(event) => setEndTime(event.target.value)}
+                              className={inputClass}
+                            />
+                          </label>
+                        </div>
+                      </div>
                     </div>
                     <label className="flex items-center gap-2 text-sm text-white/78">
                       <input
+                        name="is_tentative"
                         type="checkbox"
                         checked={isTentative}
                         onChange={(event) => setIsTentative(event.target.checked)}
@@ -754,6 +807,7 @@ export function EditTournamentPage() {
                     </p>
                     <label className="flex items-center gap-2 text-sm text-white/78">
                       <input
+                        name="require_check_in"
                         type="checkbox"
                         checked={requireCheckIn}
                         onChange={(event) => setRequireCheckIn(event.target.checked)}
@@ -768,16 +822,19 @@ export function EditTournamentPage() {
                             Check-in window (minutes before start)
                           </span>
                           <input
+                            name="check_in_duration"
+                            autoComplete="off"
                             type="number"
                             min={1}
                             value={checkInDuration}
                             onChange={(event) => setCheckInDuration(event.target.value)}
-                            placeholder="e.g. 30"
+                            placeholder="e.g. 30…"
                             className={inputClass}
                           />
                         </label>
                         <label className="flex items-center gap-2 text-sm text-white/78">
                           <input
+                            name="check_in_admin_only"
                             type="checkbox"
                             checked={checkInAdminOnly}
                             onChange={(event) => setCheckInAdminOnly(event.target.checked)}
@@ -790,61 +847,26 @@ export function EditTournamentPage() {
                   </div>
 
                   <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                      Tournament Format
-                    </p>
-                    <div>
-                      <p className="mb-1.5 text-[11px] text-white/65">Bracket type</p>
-                      <div className="inline-flex overflow-hidden rounded-sm border border-white/12">
-                        <button
-                          type="button"
-                          onClick={() => setBracketType('single_stage')}
-                          className={`h-8 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
-                            bracketType === 'single_stage'
-                              ? 'bg-bleyd-accent text-black'
-                              : 'bg-black/30 text-white/75 hover:bg-black/45'
-                          }`}
-                        >
-                          Single Stage
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBracketType('two_stage')}
-                          className={`h-8 border-l border-white/12 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
-                            bracketType === 'two_stage'
-                              ? 'bg-bleyd-accent text-black'
-                              : 'bg-black/30 text-white/75 hover:bg-black/45'
-                          }`}
-                        >
-                          Two Stage
-                        </button>
-                      </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Tournament Format
+                      </p>
+                      <span
+                        className="inline-flex size-7 items-center justify-center rounded-full border border-white/12 bg-black/20 text-white/58"
+                        title="Locked after creation"
+                      >
+                        <Lock className="size-3.5" aria-hidden="true" />
+                        <span className="sr-only">Locked after creation</span>
+                      </span>
                     </div>
                     <div>
-                      <p className="mb-1.5 text-[11px] text-white/65">
-                        {bracketType === 'two_stage' ? 'Finals format' : 'Format'}
-                      </p>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        {(['single_elimination', 'double_elimination', 'swiss', 'round_robin'] as FinalStage[]).map(
-                          (format) => (
-                            <button
-                              key={format}
-                              type="button"
-                              onClick={() => setFinalStage(format)}
-                              className={`h-8 rounded-sm border px-2 text-xs font-semibold uppercase tracking-[0.1em] transition ${
-                                finalStage === format
-                                  ? 'border-bleyd-accent bg-bleyd-accent/20 text-white'
-                                  : 'border-white/12 bg-black/30 text-white/75 hover:border-white/25 hover:bg-black/45'
-                              }`}
-                            >
-                              {format.replace(/_/g, ' ')}
-                            </button>
-                          ),
-                        )}
+                      <div className="rounded-sm border border-white/12 bg-black/20 px-3 py-2 text-sm text-white/88">
+                        {tournamentFormatLabel}
                       </div>
                     </div>
                     <label className="flex items-center gap-2 text-sm text-white/78">
                       <input
+                        name="has_placement_matches"
                         type="checkbox"
                         checked={hasPlacementMatches}
                         onChange={(event) => setHasPlacementMatches(event.target.checked)}
@@ -864,7 +886,7 @@ export function EditTournamentPage() {
                       disabled={isSubmitting}
                       className="inline-flex h-10 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent px-4 text-sm font-semibold uppercase tracking-[0.12em] text-black shadow-[0_0_0_1px_rgba(100,198,194,0.35),0_0_24px_rgba(100,198,194,0.18)] transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {isSubmitting ? 'Saving...' : 'Save Changes'}
+                      {isSubmitting ? 'Saving…' : 'Save Changes'}
                     </button>
                   ) : null}
                 </div>

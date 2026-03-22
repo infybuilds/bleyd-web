@@ -8,9 +8,11 @@ import { routePaths } from '../routes/route-paths'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import { apiRequest } from '../services/http/client'
 import { useAppSelector } from '../store/hooks'
 import { cn } from '../utils/cn'
+import { resolveApiErrorMessage } from '../utils/resolve-api-error-message'
 
 type DetailTab = 'bracket' | 'standings' | 'stations' | 'players' | 'confirmations'
 
@@ -26,6 +28,7 @@ type TournamentResource = {
   title?: string | null
   status?: string | null
   starts_at?: string | null
+  ends_at?: string | null
   players_count?: number | null
   format?: {
     id?: number | null
@@ -128,8 +131,7 @@ type TournamentPlayerResource = {
   checked_in_at?: string | null
   user?: {
     id: number
-    username?: string | null
-    name?: string | null
+    blader_name?: string | null
   } | null
 }
 
@@ -179,6 +181,22 @@ function formatDateTime(value?: string | null) {
   }).format(date)
 }
 
+function formatScheduleRange(start?: string | null, end?: string | null) {
+  if (!start && !end) {
+    return 'TBA'
+  }
+
+  if (start && !end) {
+    return formatDateTime(start)
+  }
+
+  if (!start && end) {
+    return `Ends ${formatDateTime(end)}`
+  }
+
+  return `${formatDateTime(start)} to ${formatDateTime(end)}`
+}
+
 function formatTimeOnly(value?: string | Date | null) {
   if (!value) {
     return 'TBA'
@@ -219,40 +237,6 @@ function formatLabelFromKey(raw?: string | null) {
     .join(' ')
 }
 
-function resolveApiErrorMessage(error: unknown) {
-  if (error instanceof Error) {
-    const raw = error.message?.trim()
-    if (!raw) {
-      return 'Unable to process request right now.'
-    }
-
-    try {
-      const parsed = JSON.parse(raw) as
-        | { message?: string; errors?: Record<string, string[] | string> }
-        | null
-      if (parsed?.errors) {
-        const firstError = Object.values(parsed.errors)
-          .flatMap((entry) => (Array.isArray(entry) ? entry : [entry]))
-          .map((entry) => String(entry).trim())
-          .find(Boolean)
-        if (firstError) {
-          return firstError
-        }
-      }
-
-      if (typeof parsed?.message === 'string' && parsed.message.trim()) {
-        return parsed.message.trim()
-      }
-    } catch {
-      // Keep raw error message when parsing fails.
-    }
-
-    return raw
-  }
-
-  return 'Unable to process request right now.'
-}
-
 function parseScore(value: string) {
   const trimmed = value.trim()
   if (!trimmed) {
@@ -291,6 +275,7 @@ function canViewerOpenTournamentData(options: {
 export function TournamentDetailPage() {
   const { idOrSlug } = useParams<{ idOrSlug: string }>()
   const authSession = useAppSelector((state) => state.auth)
+  const accountOwnerUserId = getAccountOwnerUserId(authSession, { requireAccountProfile: true })
   const [activeTab, setActiveTab] = useState<DetailTab>('bracket')
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingStandings, setIsLoadingStandings] = useState(false)
@@ -362,9 +347,9 @@ export function TournamentDetailPage() {
         const organizerId = nextTournament?.organizer_user_id ?? null
         const isOrganizerOwner = Boolean(
           authSession.isAuthenticated &&
-            authSession.userId &&
+            accountOwnerUserId &&
             organizerId &&
-            authSession.userId === organizerId,
+            accountOwnerUserId === organizerId,
         )
         const viewerStatus = normalizeFormatKey(nextTournament?.viewer_player?.status)
         const requireCheckIn = nextTournament?.registration?.require_check_in === true
@@ -439,7 +424,7 @@ export function TournamentDetailPage() {
     return () => {
       controller.abort()
     }
-  }, [authSession.isAuthenticated, authSession.token, authSession.userId, idOrSlug, reloadKey])
+  }, [accountOwnerUserId, authSession.isAuthenticated, authSession.token, idOrSlug, reloadKey])
 
   const formatKey = useMemo(() => {
     const explicitFormat = normalizeFormatKey(tournament?.format?.name)
@@ -502,9 +487,9 @@ export function TournamentDetailPage() {
       : null
   const isOrganizerOwner = Boolean(
     authSession.isAuthenticated &&
-      authSession.userId &&
+      accountOwnerUserId &&
       tournament?.organizer_user_id &&
-      authSession.userId === tournament.organizer_user_id,
+      accountOwnerUserId === tournament.organizer_user_id,
   )
   const canViewTournamentData =
     viewerCanOpenFromApi ??
@@ -586,7 +571,7 @@ export function TournamentDetailPage() {
 
     players.forEach((player) => {
       const fallback = player.user_id ? `Player #${player.user_id}` : `Player #${player.id}`
-      const label = player.user?.username || player.user?.name || fallback
+      const label = player.user?.blader_name || fallback
       mapping.set(player.id, label)
     })
 
@@ -737,7 +722,7 @@ export function TournamentDetailPage() {
       return {
         id: player.id,
         rank: player.final_rank ?? inferredRankByPlayerId.get(player.id) ?? null,
-        name: player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`,
+        name: player.user?.blader_name || `Player #${player.user_id ?? player.id}`,
         record: `${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`,
         wins: player.wins ?? 0,
         losses: player.losses ?? 0,
@@ -1662,8 +1647,7 @@ export function TournamentDetailPage() {
                       const value = row[column]
                       const participant =
                         column === 'participant' && typeof value === 'object' && value !== null
-                          ? (value as Record<string, unknown>).username ??
-                            (value as Record<string, unknown>).name ??
+                          ? (value as Record<string, unknown>).blader_name ??
                             `Player #${String((value as Record<string, unknown>).id ?? '?')}`
                           : value
 
@@ -2157,7 +2141,7 @@ export function TournamentDetailPage() {
                 {players.map((player) => (
                   <tr key={player.id}>
                     <td className="whitespace-nowrap px-2.5 py-2 text-white/82">
-                      {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
+                      {player.user?.blader_name || `Player #${player.user_id ?? player.id}`}
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
                       {formatLabelFromKey(player.status)}
@@ -2183,7 +2167,7 @@ export function TournamentDetailPage() {
                             setDeleteTargetPlayer(player)
                           }}
                           className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-                          aria-label={`Remove ${player.user?.username ?? 'player'}`}
+                          aria-label={`Remove ${player.user?.blader_name ?? 'player'}`}
                         >
                           <Trash2 className="size-3.5" aria-hidden="true" />
                         </button>
@@ -2218,7 +2202,7 @@ export function TournamentDetailPage() {
             <p className="text-sm text-white/75">
               Are you sure you want to remove{' '}
               <span className="font-semibold text-white">
-                {deleteTargetPlayer?.user?.username ?? deleteTargetPlayer?.user?.name ?? `Player #${deleteTargetPlayer?.id}`}
+                {deleteTargetPlayer?.user?.blader_name ?? `Player #${deleteTargetPlayer?.id}`}
               </span>{' '}
               from this tournament? This action cannot be undone.
             </p>
@@ -2287,7 +2271,7 @@ export function TournamentDetailPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                      {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
+                      {player.user?.blader_name || `Player #${player.user_id ?? player.id}`}
                     </p>
                     <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
                   </div>
@@ -2315,7 +2299,7 @@ export function TournamentDetailPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                      {player.user?.username || player.user?.name || `Player #${player.user_id ?? player.id}`}
+                      {player.user?.blader_name || `Player #${player.user_id ?? player.id}`}
                     </p>
                     <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
                   </div>
@@ -2375,7 +2359,7 @@ export function TournamentDetailPage() {
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">
                   <CalendarDays className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
-                  {formatDateTime(tournament?.starts_at)}
+                  {formatScheduleRange(tournament?.starts_at, tournament?.ends_at)}
                 </span>
               </div>
             </div>

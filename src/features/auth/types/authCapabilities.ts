@@ -4,9 +4,16 @@ export type AuthCapabilities = {
   can_create_tournament: boolean
   can_request_organizer: boolean
   has_pending_organizer_request: boolean
+  pending_organizer_request_id: number | null
+  can_request_parent: boolean
+  has_pending_parent_request: boolean
+  pending_parent_request_id: number | null
+  can_review_parent_requests: boolean
+  is_parent: boolean
+  can_view_children: boolean
 }
 
-export type AuthCapabilityRole = 'guest' | 'player' | 'organizer' | 'admin' | 'moderator'
+export type AuthCapabilityRole = 'guest' | 'player' | 'organizer' | 'admin' | 'moderator' | 'parent'
 
 export const defaultAuthCapabilities: AuthCapabilities = {
   can_access_admin_panel: false,
@@ -14,6 +21,13 @@ export const defaultAuthCapabilities: AuthCapabilities = {
   can_create_tournament: false,
   can_request_organizer: false,
   has_pending_organizer_request: false,
+  pending_organizer_request_id: null,
+  can_request_parent: false,
+  has_pending_parent_request: false,
+  pending_parent_request_id: null,
+  can_review_parent_requests: false,
+  is_parent: false,
+  can_view_children: false,
 }
 
 export function deriveAuthCapabilitiesFromRole(role: AuthCapabilityRole): AuthCapabilities {
@@ -26,6 +40,13 @@ export function deriveAuthCapabilitiesFromRole(role: AuthCapabilityRole): AuthCa
     can_create_tournament: false,
     can_request_organizer: role === 'player',
     has_pending_organizer_request: false,
+    pending_organizer_request_id: null,
+    can_request_parent: role === 'player' || role === 'organizer',
+    has_pending_parent_request: false,
+    pending_parent_request_id: null,
+    can_review_parent_requests: role === 'admin' || role === 'moderator',
+    is_parent: role === 'parent',
+    can_view_children: role === 'parent',
   }
 }
 
@@ -50,5 +71,16 @@ export function normalizeAuthCapabilities(
     can_request_organizer:
       raw.can_request_organizer === true || fallback.can_request_organizer,
     has_pending_organizer_request: raw.has_pending_organizer_request === true,
+    pending_organizer_request_id:
+      typeof raw.pending_organizer_request_id === 'number' ? raw.pending_organizer_request_id : null,
+    can_request_parent:
+      raw.can_request_parent === true || fallback.can_request_parent,
+    has_pending_parent_request: raw.has_pending_parent_request === true,
+    pending_parent_request_id:
+      typeof raw.pending_parent_request_id === 'number' ? raw.pending_parent_request_id : null,
+    can_review_parent_requests:
+      raw.can_review_parent_requests === true || fallback.can_review_parent_requests,
+    is_parent: raw.is_parent === true,
+    can_view_children: raw.can_view_children === true,
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Lock, Loader2 } from 'lucide-react'
 
 import logoOnly from '../assets/branding/logo-only.png'
@@ -12,23 +12,33 @@ import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../componen
 import { Input } from '../components/ui/input'
 import {
   AuthApiError,
+  cancelParentRequest,
+  createParentRequest,
   fetchAuthProfile,
   fetchCities,
   fetchProvinces,
   fetchRegions,
+  refreshAuthProfile,
   updateAuthProfile,
   type AuthLocationOption,
+  type AuthUser,
 } from '../features/auth/services/authService'
+import {
+  defaultAuthCapabilities,
+  normalizeAuthCapabilities,
+  type AuthCapabilities,
+} from '../features/auth/types/authCapabilities'
 import { routePaths } from '../routes/route-paths'
-import { useAppDispatch } from '../store/hooks'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { syncProfileSuccess } from '../store/slices/authSlice'
 import { cn } from '../utils/cn'
 
 type FormState = {
   first_name: string
   last_name: string
-  username: string
+  blader_name: string
   gender: '' | 'male' | 'female' | 'do_not_specify'
+  birthday: string
   region_id: string
   province_id: string
   city_id: string
@@ -38,6 +48,7 @@ type ProfileSnapshot = {
   form: FormState
   email: string
   roles: string[]
+  capabilities: AuthCapabilities
 }
 
 type Tone = 'accent' | 'warning'
@@ -48,8 +59,9 @@ const selectClassName =
 const initialFormState: FormState = {
   first_name: '',
   last_name: '',
-  username: '',
+  blader_name: '',
   gender: '',
+  birthday: '',
   region_id: '',
   province_id: '',
   city_id: '',
@@ -96,16 +108,19 @@ function FieldErrorText({ message }: { message: string | null }) {
     return null
   }
 
-  return <p className="mt-1 text-xs text-[#f2b36f]">{message}</p>
+  return <p aria-live="polite" className="mt-1 text-xs text-[#f2b36f]">{message}</p>
 }
 
 export function ProfileSettingsPage() {
   const location = useLocation()
+  const navigate = useNavigate()
   const isProfileRouteActive = isRouteActive(location.pathname, routePaths.profile)
   const dispatch = useAppDispatch()
+  const authSession = useAppSelector((state) => state.auth)
   const [form, setForm] = useState<FormState>(initialFormState)
   const [email, setEmail] = useState('')
   const [roles, setRoles] = useState<string[]>([])
+  const [capabilities, setCapabilities] = useState<AuthCapabilities>(defaultAuthCapabilities)
   const [isEditing, setIsEditing] = useState(false)
   const [snapshot, setSnapshot] = useState<ProfileSnapshot | null>(null)
   const [regionOptions, setRegionOptions] = useState<AuthLocationOption[]>([])
@@ -115,8 +130,49 @@ export function ProfileSettingsPage() {
   const [isLoadingProvinces, setIsLoadingProvinces] = useState(false)
   const [isLoadingCities, setIsLoadingCities] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [isRequestingParent, setIsRequestingParent] = useState(false)
+  const [isCancellingParentRequest, setIsCancellingParentRequest] = useState(false)
   const [feedback, setFeedback] = useState<{ tone: Tone; message: string } | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
+
+  function applyProfileUser(user: AuthUser) {
+    const address = user.address
+    const nextForm: FormState = {
+      first_name: user.first_name ?? '',
+      last_name: user.last_name ?? '',
+      blader_name: user.blader_name ?? '',
+      gender: user.gender ?? '',
+      birthday: user.birthday ?? '',
+      region_id: address?.region_id ? String(address.region_id) : '',
+      province_id: address?.province_id ? String(address.province_id) : '',
+      city_id: address?.city_id ? String(address.city_id) : '',
+    }
+    const nextEmail = user.email ?? ''
+    const nextRoles = Array.isArray(user.roles) ? user.roles : []
+    const nextCapabilities = normalizeAuthCapabilities(user.capabilities)
+
+    setForm(nextForm)
+    setEmail(nextEmail)
+    setRoles(nextRoles)
+    setCapabilities(nextCapabilities)
+    setSnapshot({
+      form: nextForm,
+      email: nextEmail,
+      roles: nextRoles,
+      capabilities: nextCapabilities,
+    })
+  }
+
+  async function syncProfileState() {
+    const refreshedProfile = await refreshAuthProfile()
+    dispatch(syncProfileSuccess({
+      account: refreshedProfile.account,
+      activeProfile: refreshedProfile.active_profile,
+      profiles: refreshedProfile.profiles,
+      user: refreshedProfile.user,
+    }))
+    applyProfileUser(refreshedProfile.user)
+  }
 
   useEffect(() => {
     if (!isProfileRouteActive) {
@@ -138,30 +194,15 @@ export function ProfileSettingsPage() {
           return
         }
 
-        const user = profileResult.user
-        const address = user.address
-        const nextForm: FormState = {
-          first_name: user.first_name ?? '',
-          last_name: user.last_name ?? '',
-          username: user.username ?? '',
-          gender: user.gender ?? '',
-          region_id: address?.region_id ? String(address.region_id) : '',
-          province_id: address?.province_id ? String(address.province_id) : '',
-          city_id: address?.city_id ? String(address.city_id) : '',
-        }
-        const nextEmail = user.email ?? ''
-        const nextRoles = Array.isArray(user.roles) ? user.roles : []
-
         setRegionOptions(regions)
-        setForm(nextForm)
-        setEmail(nextEmail)
-        setRoles(nextRoles)
+        applyProfileUser(profileResult.user)
+        dispatch(syncProfileSuccess({
+          account: profileResult.account,
+          activeProfile: profileResult.active_profile,
+          profiles: profileResult.profiles,
+          user: profileResult.user,
+        }))
         setIsEditing(false)
-        setSnapshot({
-          form: nextForm,
-          email: nextEmail,
-          roles: nextRoles,
-        })
       } catch (error) {
         if (ignore) {
           return
@@ -181,7 +222,7 @@ export function ProfileSettingsPage() {
     return () => {
       ignore = true
     }
-  }, [isProfileRouteActive])
+  }, [authSession.userId, dispatch, isProfileRouteActive])
 
   useEffect(() => {
     const regionId = toNumberOrUndefined(form.region_id)
@@ -332,6 +373,7 @@ export function ProfileSettingsPage() {
       setForm(snapshot.form)
       setEmail(snapshot.email)
       setRoles(snapshot.roles)
+      setCapabilities(snapshot.capabilities)
     }
 
     setIsEditing(false)
@@ -345,6 +387,12 @@ export function ProfileSettingsPage() {
     return roles.map((role) => role.replace(/_/g, ' ')).join(', ')
   }, [roles])
 
+  const canRequestParent = capabilities.can_request_parent
+  const hasPendingParentRequest = capabilities.has_pending_parent_request
+  const pendingParentRequestId = capabilities.pending_parent_request_id
+  const canOpenParentDashboard = capabilities.can_view_children
+  const isChildProfileActive = authSession.activeProfileKind === 'child'
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (isSaving || !isEditing) {
@@ -355,19 +403,6 @@ export function ProfileSettingsPage() {
     const trimmedLastName = form.last_name.trim()
     const hasAnyLocation = Boolean(form.region_id || form.province_id || form.city_id)
     const hasCompleteLocation = Boolean(form.region_id && form.province_id && form.city_id)
-
-    if (!trimmedFirstName || !trimmedLastName || !form.gender) {
-      const nextErrors: Record<string, string[]> = {}
-      if (!trimmedFirstName) nextErrors.first_name = ['First name is required.']
-      if (!trimmedLastName) nextErrors.last_name = ['Last name is required.']
-      if (!form.gender) nextErrors.gender = ['Gender is required.']
-      setFieldErrors(nextErrors)
-      setFeedback({
-        tone: 'warning',
-        message: 'Please complete all required fields.',
-      })
-      return
-    }
 
     if (hasAnyLocation && !hasCompleteLocation) {
       setFieldErrors({
@@ -390,34 +425,20 @@ export function ProfileSettingsPage() {
       const response = await updateAuthProfile({
         first_name: trimmedFirstName,
         last_name: trimmedLastName,
-        gender: form.gender,
+        gender: form.gender || undefined,
+        birthday: form.birthday || undefined,
         region_id: hasCompleteLocation ? Number(form.region_id) : undefined,
         province_id: hasCompleteLocation ? Number(form.province_id) : undefined,
         city_id: hasCompleteLocation ? Number(form.city_id) : undefined,
       })
 
-      dispatch(syncProfileSuccess({ user: response.user }))
-
-      setRoles(Array.isArray(response.user.roles) ? response.user.roles : [])
-      const nextEmail = response.user.email ?? email
-      const nextForm: FormState = {
-        first_name: response.user.first_name ?? trimmedFirstName,
-        last_name: response.user.last_name ?? trimmedLastName,
-        username: response.user.username ?? form.username,
-        gender: response.user.gender ?? form.gender,
-        region_id: response.user.address?.region_id ? String(response.user.address.region_id) : '',
-        province_id: response.user.address?.province_id ? String(response.user.address.province_id) : '',
-        city_id: response.user.address?.city_id ? String(response.user.address.city_id) : '',
-      }
-      const nextRoles = Array.isArray(response.user.roles) ? response.user.roles : []
-
-      setEmail(nextEmail)
-      setForm(nextForm)
-      setSnapshot({
-        form: nextForm,
-        email: nextEmail,
-        roles: nextRoles,
-      })
+      dispatch(syncProfileSuccess({
+        account: response.account,
+        activeProfile: response.active_profile,
+        profiles: response.profiles,
+        user: response.user,
+      }))
+      applyProfileUser(response.user)
       setIsEditing(false)
       setFeedback({
         tone: 'accent',
@@ -441,6 +462,60 @@ export function ProfileSettingsPage() {
     }
   }
 
+  async function handleRequestParentAccess() {
+    if (!canRequestParent || isRequestingParent) {
+      return
+    }
+
+    setIsRequestingParent(true)
+    setFeedback(null)
+
+    try {
+      await createParentRequest()
+      await syncProfileState()
+      setFeedback({
+        tone: 'accent',
+        message: 'Parent request submitted for review.',
+      })
+    } catch (error) {
+      setFeedback({
+        tone: 'warning',
+        message: error instanceof Error ? error.message : 'Unable to submit parent request.',
+      })
+    } finally {
+      setIsRequestingParent(false)
+    }
+  }
+
+  async function handleCancelParentAccessRequest() {
+    if (!pendingParentRequestId || isCancellingParentRequest) {
+      return
+    }
+
+    if (!window.confirm('Cancel your pending parent request?')) {
+      return
+    }
+
+    setIsCancellingParentRequest(true)
+    setFeedback(null)
+
+    try {
+      await cancelParentRequest(pendingParentRequestId)
+      await syncProfileState()
+      setFeedback({
+        tone: 'accent',
+        message: 'Parent request cancelled.',
+      })
+    } catch (error) {
+      setFeedback({
+        tone: 'warning',
+        message: error instanceof Error ? error.message : 'Unable to cancel parent request.',
+      })
+    } finally {
+      setIsCancellingParentRequest(false)
+    }
+  }
+
   return (
     <MainLayout>
       <div className="mx-auto min-h-screen w-full max-w-[1200px] px-2 py-3 sm:px-3 sm:py-4">
@@ -449,21 +524,26 @@ export function ProfileSettingsPage() {
         <section className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
           <Card className="overflow-hidden">
             <CardHeader className="border-b border-white/8">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="space-y-1">
-                  <CardTitle className="text-sm sm:text-base">Profile Settings</CardTitle>
-                  <p className="text-xs text-white/55">
-                    View and edit your account profile and location.
-                  </p>
-                </div>
-                <Badge tone="accent">{roleLabel}</Badge>
-              </div>
-            </CardHeader>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-1">
+                      <CardTitle className="text-sm sm:text-base">Profile Settings</CardTitle>
+                      <p className="text-xs text-white/55">
+                        {isChildProfileActive
+                          ? 'View and edit the active child profile managed under your parent account.'
+                          : 'View and edit your active player profile and location.'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone="accent">{roleLabel}</Badge>
+                      <Badge tone="muted">{isChildProfileActive ? 'Child Profile' : 'Account Profile'}</Badge>
+                    </div>
+                  </div>
+                </CardHeader>
             <CardContent className="pt-3">
               {isLoadingInitial ? (
-                <CardInset className="flex items-center gap-2 border-white/10 text-sm text-white/75">
+                <CardInset aria-live="polite" className="flex items-center gap-2 border-white/10 text-sm text-white/75">
                   <Loader2 className="size-4 animate-spin text-bleyd-accent" aria-hidden="true" />
-                  Loading profile...
+                  Loading profile…
                 </CardInset>
               ) : (
                 <form onSubmit={handleSubmit} className="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -474,7 +554,7 @@ export function ProfileSettingsPage() {
                       className="size-24 object-contain"
                     />
                     <p className="text-center text-[11px] text-white/45">
-                      {`${form.first_name} ${form.last_name}`.trim() || form.username || 'Blader'}
+                      {`${form.first_name} ${form.last_name}`.trim() || form.blader_name || 'Blader'}
                     </p>
                   </CardInset>
 
@@ -485,6 +565,8 @@ export function ProfileSettingsPage() {
                           First name
                         </label>
                         <Input
+                          name="first_name"
+                          autoComplete="given-name"
                           value={form.first_name}
                           onChange={(event) => handleFormChange('first_name', event.target.value)}
                           readOnly={!isEditing}
@@ -502,6 +584,8 @@ export function ProfileSettingsPage() {
                           Last name
                         </label>
                         <Input
+                          name="last_name"
+                          autoComplete="family-name"
                           value={form.last_name}
                           onChange={(event) => handleFormChange('last_name', event.target.value)}
                           readOnly={!isEditing}
@@ -519,11 +603,12 @@ export function ProfileSettingsPage() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-1.5 block text-xs uppercase tracking-[0.12em] text-white/65">
-                          Username
+                          Blader Name
                         </label>
                         <div className="relative">
                           <Input
-                            value={form.username}
+                            name="blader_name"
+                            value={form.blader_name}
                             readOnly
                             className="cursor-default border-white/10 bg-black/35 pr-8 text-white/95 placeholder:text-white/35 focus-visible:border-white/10 focus-visible:ring-0"
                           />
@@ -535,7 +620,7 @@ export function ProfileSettingsPage() {
                                 </span>
                               </TooltipTrigger>
                               <TooltipContent>
-                                Usernames are permanent and cannot be changed.
+                                Blader names are permanent and cannot be changed.
                               </TooltipContent>
                             </Tooltip>
                           </TooltipProvider>
@@ -543,13 +628,20 @@ export function ProfileSettingsPage() {
                       </div>
                       <div>
                         <label className="mb-1.5 block text-xs uppercase tracking-[0.12em] text-white/65">
-                          Email
+                          {isChildProfileActive ? 'Access' : 'Email'}
                         </label>
                         <Input
-                          value={email}
+                          name="email"
+                          autoComplete="email"
+                          value={isChildProfileActive ? 'Managed by parent account' : email}
                           readOnly
                           className="border-white/10 bg-black/35 text-white/95 placeholder:text-white/35 focus-visible:border-white/10 focus-visible:ring-0"
                         />
+                        {isChildProfileActive ? (
+                          <p className="mt-1 text-xs text-white/45">
+                            Child profiles do not have their own email address or login.
+                          </p>
+                        ) : null}
                       </div>
                     </div>
 
@@ -558,6 +650,8 @@ export function ProfileSettingsPage() {
                         Gender
                       </label>
                       <select
+                        name="gender"
+                        autoComplete="off"
                         value={form.gender}
                         onChange={(event) => handleFormChange('gender', event.target.value)}
                         className={cn(
@@ -575,12 +669,34 @@ export function ProfileSettingsPage() {
                       <FieldErrorText message={firstError(fieldErrors, 'gender')} />
                     </div>
 
+                    <div>
+                      <label className="mb-1.5 block text-xs uppercase tracking-[0.12em] text-white/65">
+                        Birthday
+                      </label>
+                      <Input
+                        type="date"
+                        name="birthday"
+                        autoComplete="bday"
+                        value={form.birthday}
+                        onChange={(event) => handleFormChange('birthday', event.target.value)}
+                        readOnly={!isEditing}
+                        className={cn(
+                          'text-white placeholder:text-white/35',
+                          !isEditing &&
+                            'border-white/10 bg-black/35 text-white/95 focus-visible:border-white/10 focus-visible:ring-0',
+                        )}
+                      />
+                      <FieldErrorText message={firstError(fieldErrors, 'birthday')} />
+                    </div>
+
                     <div className="grid gap-3 sm:grid-cols-3">
                       <div>
                         <label className="mb-1.5 block text-xs uppercase tracking-[0.12em] text-white/65">
                           Region
                         </label>
                         <select
+                          name="region_id"
+                          autoComplete="off"
                           value={form.region_id}
                           onChange={(event) => handleFormChange('region_id', event.target.value)}
                           className={cn(
@@ -604,6 +720,8 @@ export function ProfileSettingsPage() {
                           Province
                         </label>
                         <select
+                          name="province_id"
+                          autoComplete="off"
                           value={form.province_id}
                           onChange={(event) => handleFormChange('province_id', event.target.value)}
                           className={cn(
@@ -614,7 +732,7 @@ export function ProfileSettingsPage() {
                           disabled={!isEditing || !form.region_id || isLoadingProvinces}
                         >
                           <option value="">
-                            {isLoadingProvinces ? 'Loading provinces...' : 'Select province'}
+                            {isLoadingProvinces ? 'Loading provinces…' : 'Select province'}
                           </option>
                           {provinceOptions.map((option) => (
                             <option key={option.id} value={option.id}>
@@ -629,6 +747,8 @@ export function ProfileSettingsPage() {
                           City
                         </label>
                         <select
+                          name="city_id"
+                          autoComplete="off"
                           value={form.city_id}
                           onChange={(event) => handleFormChange('city_id', event.target.value)}
                           className={cn(
@@ -639,7 +759,7 @@ export function ProfileSettingsPage() {
                           disabled={!isEditing || !form.province_id || isLoadingCities}
                         >
                           <option value="">
-                            {isLoadingCities ? 'Loading cities...' : 'Select city'}
+                            {isLoadingCities ? 'Loading cities…' : 'Select city'}
                           </option>
                           {cityOptions.map((option) => (
                             <option key={option.id} value={option.id}>
@@ -654,6 +774,7 @@ export function ProfileSettingsPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
                       {feedback ? (
                         <p
+                          aria-live="polite"
                           className={cn(
                             'text-xs',
                             feedback.tone === 'accent' ? 'text-bleyd-accent' : 'text-[#f2b36f]',
@@ -673,7 +794,7 @@ export function ProfileSettingsPage() {
                             {isSaving ? (
                               <>
                                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                                Saving...
+                                Saving…
                               </>
                             ) : (
                               'Save changes'
@@ -681,9 +802,44 @@ export function ProfileSettingsPage() {
                           </Button>
                         </div>
                       ) : (
-                        <Button type="button" size="md" className="min-w-36" onClick={handleStartEditing}>
-                          Edit profile
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {canOpenParentDashboard ? (
+                            <Button
+                              type="button"
+                              variant="muted"
+                              size="md"
+                              className="min-w-36"
+                              onClick={() => navigate(routePaths.parentDashboard)}
+                            >
+                              Parent Dashboard
+                            </Button>
+                          ) : hasPendingParentRequest ? (
+                            <Button
+                              type="button"
+                              variant="muted"
+                              size="md"
+                              className="min-w-36 border-[#f2b36f]/35 text-[#f2b36f] hover:bg-[#f2b36f]/10"
+                              onClick={handleCancelParentAccessRequest}
+                              disabled={isCancellingParentRequest}
+                            >
+                              {isCancellingParentRequest ? 'Cancelling…' : 'Cancel Parent Request'}
+                            </Button>
+                          ) : canRequestParent ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="md"
+                              className="min-w-36"
+                              onClick={handleRequestParentAccess}
+                              disabled={isRequestingParent}
+                            >
+                              {isRequestingParent ? 'Submitting…' : 'Request Parent'}
+                            </Button>
+                          ) : null}
+                          <Button type="button" size="md" className="min-w-36" onClick={handleStartEditing}>
+                            Edit profile
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </CardInset>

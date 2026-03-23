@@ -17,6 +17,10 @@ export type OrganizerRequestItem = {
   requester_user_id: number
   status: 'for_verification' | 'approved' | 'declined' | 'expired' | 'cancelled'
   expires_on: string | null
+  id_front_image?: string | null
+  id_back_image?: string | null
+  id_front_image_url?: string | null
+  id_back_image_url?: string | null
   created_at: string | null
   requester_user?: {
     id: number
@@ -29,6 +33,10 @@ export type ParentRequestItem = {
   id: number
   requester_user_id: number
   status: 'for_verification' | 'approved' | 'declined' | 'cancelled'
+  id_front_image?: string | null
+  id_back_image?: string | null
+  id_front_image_url?: string | null
+  id_back_image_url?: string | null
   reviewed_by_user_id: number | null
   reviewed_at: string | null
   created_at: string | null

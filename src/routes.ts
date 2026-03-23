@@ -4,6 +4,8 @@ export default [
   route('/', './routes/home.route.tsx'),
   route('login', './routes/login.route.tsx'),
   route('signup', './routes/signup.route.tsx'),
+  route('forgot-password', './routes/forgot-password.route.tsx'),
+  route('reset-password', './routes/reset-password.route.tsx'),
   route('admin', './routes/admin.route.tsx'),
   route('tournaments', './routes/tournaments.route.tsx'),
   route('events', './routes/events.route.tsx'),

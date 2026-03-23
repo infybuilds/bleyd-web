@@ -161,18 +161,44 @@ export type ResendVerificationResponse = {
   message: string
 }
 
+export type ForgotPasswordPayload = {
+  email: string
+}
+
+export type ForgotPasswordResponse = {
+  message: string
+}
+
+export type ResetPasswordPayload = {
+  email: string
+  token: string
+  password: string
+  password_confirmation: string
+}
+
+export type ResetPasswordResponse = {
+  message: string
+}
+
 export type LogoutResponse = {
   message: string
 }
 
 export type OrganizerRequestResponse = {
-  message: string
+  message?: string
+  data?: {
+    id?: number
+    requester_user_id?: number
+    status?: string
+  }
 }
 
 export type ParentRequestItem = {
   id: number
   requester_user_id: number
   status: 'for_verification' | 'approved' | 'declined' | 'cancelled'
+  id_front_image?: string | null
+  id_back_image?: string | null
 }
 
 export type ParentRequestResponse = {
@@ -535,9 +561,47 @@ export async function resendVerificationEmail(email: string) {
   }
 }
 
-export async function createOrganizerRequest() {
+export async function forgotPassword(payload: ForgotPasswordPayload) {
   try {
-    const response = await apiAxios.post<OrganizerRequestResponse>('/organizer-requests')
+    const response = await apiAxios.post<ForgotPasswordResponse>('/auth/forgot-password', {
+      email: payload.email.trim(),
+    })
+
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to send reset instructions right now.')
+  }
+}
+
+export async function resetPassword(payload: ResetPasswordPayload) {
+  try {
+    const response = await apiAxios.post<ResetPasswordResponse>('/auth/reset-password', {
+      email: payload.email.trim(),
+      token: payload.token.trim(),
+      password: payload.password,
+      password_confirmation: payload.password_confirmation,
+    })
+
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to reset password right now.')
+  }
+}
+
+function buildIdUploadFormData(idFrontImage: File, idBackImage: File): FormData {
+  const formData = new FormData()
+  formData.append('id_front_image', idFrontImage)
+  formData.append('id_back_image', idBackImage)
+
+  return formData
+}
+
+export async function createOrganizerRequest(idFrontImage: File, idBackImage: File) {
+  try {
+    const response = await apiAxios.post<OrganizerRequestResponse>(
+      '/organizer-requests',
+      buildIdUploadFormData(idFrontImage, idBackImage),
+    )
     return response.data
   } catch (error) {
     throw toAuthApiError(error, 'Unable to submit organizer request.')
@@ -553,9 +617,12 @@ export async function cancelOrganizerRequest(requestId: number) {
   }
 }
 
-export async function createParentRequest() {
+export async function createParentRequest(idFrontImage: File, idBackImage: File) {
   try {
-    const response = await apiAxios.post<ParentRequestResponse>('/parent-requests')
+    const response = await apiAxios.post<ParentRequestResponse>(
+      '/parent-requests',
+      buildIdUploadFormData(idFrontImage, idBackImage),
+    )
     return response.data
   } catch (error) {
     throw toAuthApiError(error, 'Unable to submit parent request.')

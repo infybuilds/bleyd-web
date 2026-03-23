@@ -12,6 +12,7 @@ import {
 import bleydTextDarkMode from '../assets/branding/bleyd-text-dark-mode.png'
 import logoDarkMode from '../assets/branding/logo-dark-mode.png'
 import { MainLayout } from '../components/layouts/MainLayout'
+import { PasswordInput } from '../components/ui/password-input'
 import {
   AuthApiError,
   loginUser,
@@ -171,7 +172,11 @@ export function LoginPage() {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const verifiedParam = searchParams.get('verified')
-  const verifiedBanner = useMemo(() => {
+  const resetParam = searchParams.get('reset')
+  const statusBanner = useMemo(() => {
+    if (resetParam === '1') {
+      return { tone: 'success' as const, message: 'Password reset successful. You can now sign in.' }
+    }
     if (verifiedParam === '1') {
       return { tone: 'success' as const, message: 'Email verified successfully! You can now sign in.' }
     }
@@ -179,7 +184,7 @@ export function LoginPage() {
       return { tone: 'warning' as const, message: 'Invalid or expired verification link. Please request a new one.' }
     }
     return null
-  }, [verifiedParam])
+  }, [resetParam, verifiedParam])
   const [loginValue, setLoginValue] = useState('')
   const [passwordValue, setPasswordValue] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
@@ -321,16 +326,16 @@ export function LoginPage() {
                       </p>
                     </div>
 
-                    {verifiedBanner ? (
+                    {statusBanner ? (
                       <div
                         className={cn(
                           'mb-4 rounded-sm border px-3 py-2.5 text-sm',
-                          verifiedBanner.tone === 'success'
+                          statusBanner.tone === 'success'
                             ? 'border-emerald-400/25 bg-emerald-400/8 text-emerald-200'
                             : 'border-amber-400/20 bg-amber-300/5 text-amber-100/90',
                         )}
                       >
-                        {verifiedBanner.message}
+                        {statusBanner.message}
                       </div>
                     ) : null}
 
@@ -371,16 +376,26 @@ export function LoginPage() {
                           }}
                           errorMessage={loginFieldError ?? undefined}
                         />
-                        <FormField
-                          id="login-password"
-                          label="Password"
-                          type="password"
-                          autoComplete="current-password"
-                          placeholder="Enter your password"
-                          value={passwordValue}
-                          onChange={setPasswordValue}
-                          errorMessage={passwordFieldError ?? undefined}
-                        />
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="login-password"
+                            className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/65"
+                          >
+                            Password
+                          </label>
+                          <PasswordInput
+                            id="login-password"
+                            autoComplete="current-password"
+                            placeholder="Enter your password"
+                            value={passwordValue}
+                            onChange={(event) => setPasswordValue(event.target.value)}
+                            className={cn(
+                              'h-11 rounded-sm border border-white/10 bg-black/35 px-3 text-sm text-white placeholder:text-white/30 focus-visible:border-bleyd-accent/50 focus-visible:ring-2 focus-visible:ring-bleyd-accent/30',
+                              passwordFieldError && 'border-amber-400/35 focus-visible:border-amber-300/40 focus-visible:ring-amber-300/20',
+                            )}
+                          />
+                          {passwordFieldError ? <p className="text-xs text-amber-200/90">{passwordFieldError}</p> : null}
+                        </div>
                       </div>
 
                       {submitErrorMessage ? (
@@ -433,13 +448,13 @@ export function LoginPage() {
                           />
                           <span>Remember me</span>
                         </label>
-                        <a
-                          href="#"
+                        <Link
+                          to={routePaths.forgotPassword}
                           className="inline-flex items-center gap-1 text-sm font-semibold text-bleyd-accent hover:underline"
                         >
                           <KeyRound className="size-4" aria-hidden="true" />
                           Forgot password?
-                        </a>
+                        </Link>
                       </div>
 
                       <button

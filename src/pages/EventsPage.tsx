@@ -6,6 +6,7 @@ import { Badge } from '../components/ui/badge'
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
+import { Input } from '../components/ui/input'
 import {
   AuthApiError,
   cancelOrganizerRequest,
@@ -340,6 +341,23 @@ function parseApiErrorMessage(error: unknown) {
   return 'Unable to process request right now.'
 }
 
+function firstError(errors: Record<string, string[]>, field: string) {
+  const value = errors[field]
+  if (!value || value.length === 0) {
+    return null
+  }
+
+  return value[0]
+}
+
+function FieldErrorText({ message }: { message: string | null }) {
+  if (!message) {
+    return null
+  }
+
+  return <p aria-live="polite" className="mt-1 text-xs text-[#f2b36f]">{message}</p>
+}
+
 function TournamentCard({
   item,
   action,
@@ -493,6 +511,11 @@ export function EventsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false)
   const [isCancellingRequest, setIsCancellingRequest] = useState(false)
+  const [organizerIdFrontImage, setOrganizerIdFrontImage] = useState<File | null>(null)
+  const [organizerIdBackImage, setOrganizerIdBackImage] = useState<File | null>(null)
+  const [organizerRequestFieldErrors, setOrganizerRequestFieldErrors] = useState<
+    Record<string, string[]>
+  >({})
   const [registeringTournamentId, setRegisteringTournamentId] = useState<string | null>(null)
   const [checkingInTournamentId, setCheckingInTournamentId] = useState<string | null>(null)
   const [registrationFeedbackByTournament, setRegistrationFeedbackByTournament] = useState<
@@ -650,15 +673,30 @@ export function EventsPage() {
       return
     }
 
+    if (!(organizerIdFrontImage instanceof File) || !(organizerIdBackImage instanceof File)) {
+      setOrganizerRequestFieldErrors({
+        ...(organizerIdFrontImage ? {} : { id_front_image: ['Front ID image is required.'] }),
+        ...(organizerIdBackImage ? {} : { id_back_image: ['Back ID image is required.'] }),
+      })
+      setRequestFeedback({
+        tone: 'warning',
+        message: 'Select both front and back ID images before submitting.',
+      })
+      return
+    }
+
     setIsSubmittingRequest(true)
     setRequestFeedback(null)
+    setOrganizerRequestFieldErrors({})
 
     try {
-      const response = await createOrganizerRequest()
+      const response = await createOrganizerRequest(organizerIdFrontImage, organizerIdBackImage)
       setRequestFeedback({
         tone: 'accent',
         message: response.message || 'Organizer request submitted successfully.',
       })
+      setOrganizerIdFrontImage(null)
+      setOrganizerIdBackImage(null)
 
       try {
         const refreshedProfile = await refreshAuthProfile()
@@ -676,6 +714,10 @@ export function EventsPage() {
         error instanceof AuthApiError
           ? error.message
           : 'Unable to submit organizer request right now.'
+
+      if (error instanceof AuthApiError) {
+        setOrganizerRequestFieldErrors(error.fieldErrors)
+      }
 
       setRequestFeedback({
         tone: 'warning',
@@ -904,14 +946,81 @@ export function EventsPage() {
                         </Link>
                       ) : null}
                       {!canCreateTournament && canRequestOrganizerRole ? (
-                        <button
-                          type="button"
-                          onClick={handleRequestOrganizerAccess}
-                          disabled={isSubmittingRequest}
-                          className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:border-bleyd-accent/75 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                        <form
+                          className="grid w-full gap-2 rounded-md border border-white/12 bg-black/25 p-2 sm:w-auto sm:grid-cols-[minmax(140px,1fr)_minmax(140px,1fr)_auto] sm:items-start"
+                          onSubmit={(event) => {
+                            event.preventDefault()
+                            void handleRequestOrganizerAccess()
+                          }}
                         >
-                          {isSubmittingRequest ? 'Submitting…' : 'Request organizer'}
-                        </button>
+                          <div>
+                            <label
+                              htmlFor="organizer-id-front-image"
+                              className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
+                            >
+                              ID Front
+                            </label>
+                            <Input
+                              id="organizer-id-front-image"
+                              name="id_front_image"
+                              type="file"
+                              accept="image/*"
+                              className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
+                              onChange={(event) => {
+                                setOrganizerIdFrontImage(event.target.files?.[0] ?? null)
+                                setOrganizerRequestFieldErrors((current) => {
+                                  if (!current.id_front_image) {
+                                    return current
+                                  }
+
+                                  const next = { ...current }
+                                  delete next.id_front_image
+                                  return next
+                                })
+                              }}
+                            />
+                            <FieldErrorText
+                              message={firstError(organizerRequestFieldErrors, 'id_front_image')}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="organizer-id-back-image"
+                              className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
+                            >
+                              ID Back
+                            </label>
+                            <Input
+                              id="organizer-id-back-image"
+                              name="id_back_image"
+                              type="file"
+                              accept="image/*"
+                              className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
+                              onChange={(event) => {
+                                setOrganizerIdBackImage(event.target.files?.[0] ?? null)
+                                setOrganizerRequestFieldErrors((current) => {
+                                  if (!current.id_back_image) {
+                                    return current
+                                  }
+
+                                  const next = { ...current }
+                                  delete next.id_back_image
+                                  return next
+                                })
+                              }}
+                            />
+                            <FieldErrorText
+                              message={firstError(organizerRequestFieldErrors, 'id_back_image')}
+                            />
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={isSubmittingRequest || !organizerIdFrontImage || !organizerIdBackImage}
+                            className="inline-flex h-9 items-center justify-center self-end rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:border-bleyd-accent/75 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {isSubmittingRequest ? 'Submitting…' : 'Request organizer'}
+                          </button>
+                        </form>
                       ) : null}
                       {!canCreateTournament && hasPendingOrganizerRequest ? (
                         <button

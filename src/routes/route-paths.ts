@@ -6,6 +6,8 @@ export const routePaths = {
   admin: '/admin',
   login: '/login',
   signup: '/signup',
+  forgotPassword: '/forgot-password',
+  resetPassword: '/reset-password',
   rankings: '/rankings',
   ranking: '/ranking',
   tournaments: '/tournaments',

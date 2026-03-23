@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Lock, Loader2 } from 'lucide-react'
+import { ChevronDown, Lock, Loader2 } from 'lucide-react'
 
 import logoOnly from '../assets/branding/logo-only.png'
 import { MainLayout } from '../components/layouts/MainLayout'
@@ -9,6 +9,13 @@ import { Badge } from '../components/ui/badge'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../components/ui/tooltip'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu'
 import { Input } from '../components/ui/input'
 import {
   AuthApiError,
@@ -132,6 +139,7 @@ export function ProfileSettingsPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [isRequestingParent, setIsRequestingParent] = useState(false)
   const [isCancellingParentRequest, setIsCancellingParentRequest] = useState(false)
+  const [isParentRequestModalOpen, setIsParentRequestModalOpen] = useState(false)
   const [parentIdFrontImage, setParentIdFrontImage] = useState<File | null>(null)
   const [parentIdBackImage, setParentIdBackImage] = useState<File | null>(null)
   const [parentRequestFieldErrors, setParentRequestFieldErrors] = useState<Record<string, string[]>>({})
@@ -470,14 +478,13 @@ export function ProfileSettingsPage() {
       return
     }
 
-    if (!(parentIdFrontImage instanceof File) || !(parentIdBackImage instanceof File)) {
+    if (!(parentIdFrontImage instanceof File)) {
       setParentRequestFieldErrors({
         ...(parentIdFrontImage ? {} : { id_front_image: ['Front ID image is required.'] }),
-        ...(parentIdBackImage ? {} : { id_back_image: ['Back ID image is required.'] }),
       })
       setFeedback({
         tone: 'warning',
-        message: 'Select both front and back ID images before submitting.',
+        message: 'Select the front ID image before submitting.',
       })
       return
     }
@@ -491,6 +498,7 @@ export function ProfileSettingsPage() {
       await syncProfileState()
       setParentIdFrontImage(null)
       setParentIdBackImage(null)
+      setIsParentRequestModalOpen(false)
       setFeedback({
         tone: 'accent',
         message: 'Parent request submitted for review.',
@@ -847,79 +855,139 @@ export function ProfileSettingsPage() {
                               {isCancellingParentRequest ? 'Cancelling…' : 'Cancel Parent Request'}
                             </Button>
                           ) : canRequestParent ? (
-                            <form
-                              className="grid w-full gap-2 rounded-md border border-white/12 bg-black/25 p-2 sm:w-auto sm:grid-cols-[minmax(140px,1fr)_minmax(140px,1fr)_auto] sm:items-start"
-                              onSubmit={(event) => {
-                                event.preventDefault()
-                                void handleRequestParentAccess()
-                              }}
-                            >
-                              <div>
-                                <label
-                                  htmlFor="parent-id-front-image"
-                                  className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
+                            <>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <button
+                                    type="button"
+                                    className="inline-flex h-9 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:border-bleyd-accent/75 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                                  >
+                                    Request parent
+                                    <ChevronDown className="size-3.5" aria-hidden="true" />
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                  align="end"
+                                  className="border-white/12 bg-[#0e1117] text-white"
                                 >
-                                  ID Front
-                                </label>
-                                <Input
-                                  id="parent-id-front-image"
-                                  name="id_front_image"
-                                  type="file"
-                                  accept="image/*"
-                                  className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
-                                  onChange={(event) => {
-                                    setParentIdFrontImage(event.target.files?.[0] ?? null)
-                                    setParentRequestFieldErrors((current) => {
-                                      if (!current.id_front_image) {
-                                        return current
-                                      }
+                                  <DropdownMenuItem
+                                    className="cursor-pointer text-sm text-white hover:text-bleyd-accent"
+                                    onSelect={(event) => {
+                                      event.preventDefault()
+                                      setIsParentRequestModalOpen(true)
+                                    }}
+                                  >
+                                    Submit parent request
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
 
-                                      const next = { ...current }
-                                      delete next.id_front_image
-                                      return next
-                                    })
-                                  }}
-                                />
-                                <FieldErrorText message={firstError(parentRequestFieldErrors, 'id_front_image')} />
-                              </div>
-                              <div>
-                                <label
-                                  htmlFor="parent-id-back-image"
-                                  className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
-                                >
-                                  ID Back
-                                </label>
-                                <Input
-                                  id="parent-id-back-image"
-                                  name="id_back_image"
-                                  type="file"
-                                  accept="image/*"
-                                  className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
-                                  onChange={(event) => {
-                                    setParentIdBackImage(event.target.files?.[0] ?? null)
-                                    setParentRequestFieldErrors((current) => {
-                                      if (!current.id_back_image) {
-                                        return current
-                                      }
-
-                                      const next = { ...current }
-                                      delete next.id_back_image
-                                      return next
-                                    })
-                                  }}
-                                />
-                                <FieldErrorText message={firstError(parentRequestFieldErrors, 'id_back_image')} />
-                              </div>
-                              <Button
-                                type="submit"
-                                variant="outline"
-                                size="md"
-                                className="min-w-36 self-end"
-                                disabled={isRequestingParent || !parentIdFrontImage || !parentIdBackImage}
+                              <Dialog
+                                open={isParentRequestModalOpen}
+                                onOpenChange={(open) => {
+                                  setIsParentRequestModalOpen(open)
+                                  if (!open) {
+                                    setParentIdFrontImage(null)
+                                    setParentIdBackImage(null)
+                                    setParentRequestFieldErrors({})
+                                  }
+                                }}
                               >
-                                {isRequestingParent ? 'Submitting…' : 'Request Parent'}
-                              </Button>
-                            </form>
+                                <DialogContent
+                                  className="border-white/12 bg-[#0e1117] text-white sm:max-w-md"
+                                  aria-describedby={undefined}
+                                >
+                                  <DialogHeader>
+                                    <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                                      Parent Request
+                                    </DialogTitle>
+                                  </DialogHeader>
+                                  <form
+                                    className="space-y-3"
+                                    onSubmit={(event) => {
+                                      event.preventDefault()
+                                      void handleRequestParentAccess()
+                                    }}
+                                  >
+                                    <div>
+                                      <label
+                                        htmlFor="parent-id-front-image"
+                                        className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
+                                      >
+                                        ID Front (Required)
+                                      </label>
+                                      <Input
+                                        id="parent-id-front-image"
+                                        name="id_front_image"
+                                        type="file"
+                                        accept="image/*"
+                                        className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
+                                        onChange={(event) => {
+                                          setParentIdFrontImage(event.target.files?.[0] ?? null)
+                                          setParentRequestFieldErrors((current) => {
+                                            if (!current.id_front_image) {
+                                              return current
+                                            }
+
+                                            const next = { ...current }
+                                            delete next.id_front_image
+                                            return next
+                                          })
+                                        }}
+                                      />
+                                      <FieldErrorText message={firstError(parentRequestFieldErrors, 'id_front_image')} />
+                                    </div>
+                                    <div>
+                                      <label
+                                        htmlFor="parent-id-back-image"
+                                        className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
+                                      >
+                                        ID Back (Optional)
+                                      </label>
+                                      <Input
+                                        id="parent-id-back-image"
+                                        name="id_back_image"
+                                        type="file"
+                                        accept="image/*"
+                                        className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
+                                        onChange={(event) => {
+                                          setParentIdBackImage(event.target.files?.[0] ?? null)
+                                          setParentRequestFieldErrors((current) => {
+                                            if (!current.id_back_image) {
+                                              return current
+                                            }
+
+                                            const next = { ...current }
+                                            delete next.id_back_image
+                                            return next
+                                          })
+                                        }}
+                                      />
+                                      <FieldErrorText message={firstError(parentRequestFieldErrors, 'id_back_image')} />
+                                    </div>
+                                    <div className="flex justify-end gap-2">
+                                      <Button
+                                        type="button"
+                                        variant="muted"
+                                        size="sm"
+                                        onClick={() => setIsParentRequestModalOpen(false)}
+                                        disabled={isRequestingParent}
+                                      >
+                                        Cancel
+                                      </Button>
+                                      <Button
+                                        type="submit"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={isRequestingParent}
+                                      >
+                                        {isRequestingParent ? 'Submitting…' : 'Submit request'}
+                                      </Button>
+                                    </div>
+                                  </form>
+                                </DialogContent>
+                              </Dialog>
+                            </>
                           ) : null}
                           <Button type="button" size="md" className="min-w-36" onClick={handleStartEditing}>
                             Edit profile

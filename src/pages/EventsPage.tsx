@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Search } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, MapPin, Search } from 'lucide-react'
 
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu'
 import { Input } from '../components/ui/input'
 import {
   AuthApiError,
@@ -539,6 +546,7 @@ export function EventsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false)
   const [isCancellingRequest, setIsCancellingRequest] = useState(false)
+  const [isOrganizerRequestModalOpen, setIsOrganizerRequestModalOpen] = useState(false)
   const [organizerIdFrontImage, setOrganizerIdFrontImage] = useState<File | null>(null)
   const [organizerIdBackImage, setOrganizerIdBackImage] = useState<File | null>(null)
   const [organizerRequestFieldErrors, setOrganizerRequestFieldErrors] = useState<
@@ -695,14 +703,13 @@ export function EventsPage() {
       return
     }
 
-    if (!(organizerIdFrontImage instanceof File) || !(organizerIdBackImage instanceof File)) {
+    if (!(organizerIdFrontImage instanceof File)) {
       setOrganizerRequestFieldErrors({
         ...(organizerIdFrontImage ? {} : { id_front_image: ['Front ID image is required.'] }),
-        ...(organizerIdBackImage ? {} : { id_back_image: ['Back ID image is required.'] }),
       })
       setRequestFeedback({
         tone: 'warning',
-        message: 'Select both front and back ID images before submitting.',
+        message: 'Select the front ID image before submitting.',
       })
       return
     }
@@ -719,6 +726,7 @@ export function EventsPage() {
       })
       setOrganizerIdFrontImage(null)
       setOrganizerIdBackImage(null)
+      setIsOrganizerRequestModalOpen(false)
 
       try {
         const refreshedProfile = await refreshAuthProfile()
@@ -968,81 +976,143 @@ export function EventsPage() {
                         </Link>
                       ) : null}
                       {!canCreateTournament && canRequestOrganizerRole ? (
-                        <form
-                          className="grid w-full gap-2 rounded-md border border-white/12 bg-black/25 p-2 sm:w-auto sm:grid-cols-[minmax(140px,1fr)_minmax(140px,1fr)_auto] sm:items-start"
-                          onSubmit={(event) => {
-                            event.preventDefault()
-                            void handleRequestOrganizerAccess()
-                          }}
-                        >
-                          <div>
-                            <label
-                              htmlFor="organizer-id-front-image"
-                              className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
+                        <>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                className="inline-flex h-9 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:border-bleyd-accent/75 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                              >
+                                Request organizer
+                                <ChevronDown className="size-3.5" aria-hidden="true" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              align="end"
+                              className="border-white/12 bg-[#0e1117] text-white"
                             >
-                              ID Front
-                            </label>
-                            <Input
-                              id="organizer-id-front-image"
-                              name="id_front_image"
-                              type="file"
-                              accept="image/*"
-                              className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
-                              onChange={(event) => {
-                                setOrganizerIdFrontImage(event.target.files?.[0] ?? null)
-                                setOrganizerRequestFieldErrors((current) => {
-                                  if (!current.id_front_image) {
-                                    return current
-                                  }
+                              <DropdownMenuItem
+                                className="cursor-pointer text-sm text-white hover:text-bleyd-accent"
+                                onSelect={(event) => {
+                                  event.preventDefault()
+                                  setIsOrganizerRequestModalOpen(true)
+                                }}
+                              >
+                                Submit organizer request
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
 
-                                  const next = { ...current }
-                                  delete next.id_front_image
-                                  return next
-                                })
-                              }}
-                            />
-                            <FieldErrorText
-                              message={firstError(organizerRequestFieldErrors, 'id_front_image')}
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="organizer-id-back-image"
-                              className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
-                            >
-                              ID Back
-                            </label>
-                            <Input
-                              id="organizer-id-back-image"
-                              name="id_back_image"
-                              type="file"
-                              accept="image/*"
-                              className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
-                              onChange={(event) => {
-                                setOrganizerIdBackImage(event.target.files?.[0] ?? null)
-                                setOrganizerRequestFieldErrors((current) => {
-                                  if (!current.id_back_image) {
-                                    return current
-                                  }
-
-                                  const next = { ...current }
-                                  delete next.id_back_image
-                                  return next
-                                })
-                              }}
-                            />
-                            <FieldErrorText
-                              message={firstError(organizerRequestFieldErrors, 'id_back_image')}
-                            />
-                          </div>
-                          <button
-                            type="submit"
-                            disabled={isSubmittingRequest || !organizerIdFrontImage || !organizerIdBackImage}
-                            className="inline-flex h-9 items-center justify-center self-end rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:border-bleyd-accent/75 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                          <Dialog
+                            open={isOrganizerRequestModalOpen}
+                            onOpenChange={(open) => {
+                              setIsOrganizerRequestModalOpen(open)
+                              if (!open) {
+                                setOrganizerIdFrontImage(null)
+                                setOrganizerIdBackImage(null)
+                                setOrganizerRequestFieldErrors({})
+                              }
+                            }}
                           >
-                            {isSubmittingRequest ? 'Submitting…' : 'Request organizer'}
-                          </button>
-                        </form>
+                            <DialogContent
+                              className="border-white/12 bg-[#0e1117] text-white sm:max-w-md"
+                              aria-describedby={undefined}
+                            >
+                              <DialogHeader>
+                                <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                                  Organizer Request
+                                </DialogTitle>
+                              </DialogHeader>
+                              <form
+                                className="space-y-3"
+                                onSubmit={(event) => {
+                                  event.preventDefault()
+                                  void handleRequestOrganizerAccess()
+                                }}
+                              >
+                                <div>
+                                  <label
+                                    htmlFor="organizer-id-front-image"
+                                    className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
+                                  >
+                                    ID Front (Required)
+                                  </label>
+                                  <Input
+                                    id="organizer-id-front-image"
+                                    name="id_front_image"
+                                    type="file"
+                                    accept="image/*"
+                                    className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
+                                    onChange={(event) => {
+                                      setOrganizerIdFrontImage(event.target.files?.[0] ?? null)
+                                      setOrganizerRequestFieldErrors((current) => {
+                                        if (!current.id_front_image) {
+                                          return current
+                                        }
+
+                                        const next = { ...current }
+                                        delete next.id_front_image
+                                        return next
+                                      })
+                                    }}
+                                  />
+                                  <FieldErrorText
+                                    message={firstError(organizerRequestFieldErrors, 'id_front_image')}
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    htmlFor="organizer-id-back-image"
+                                    className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-white/62"
+                                  >
+                                    ID Back (Optional)
+                                  </label>
+                                  <Input
+                                    id="organizer-id-back-image"
+                                    name="id_back_image"
+                                    type="file"
+                                    accept="image/*"
+                                    className="h-9 border-white/14 bg-black/35 text-xs text-white file:mr-2 file:rounded-sm file:border-0 file:bg-bleyd-accent/20 file:px-2 file:py-1 file:text-[10px] file:font-semibold file:uppercase file:tracking-[0.12em] file:text-bleyd-accent"
+                                    onChange={(event) => {
+                                      setOrganizerIdBackImage(event.target.files?.[0] ?? null)
+                                      setOrganizerRequestFieldErrors((current) => {
+                                        if (!current.id_back_image) {
+                                          return current
+                                        }
+
+                                        const next = { ...current }
+                                        delete next.id_back_image
+                                        return next
+                                      })
+                                    }}
+                                  />
+                                  <FieldErrorText
+                                    message={firstError(organizerRequestFieldErrors, 'id_back_image')}
+                                  />
+                                </div>
+                                <div className="flex justify-end gap-2">
+                                  <Button
+                                    type="button"
+                                    variant="muted"
+                                    size="sm"
+                                    onClick={() => setIsOrganizerRequestModalOpen(false)}
+                                    disabled={isSubmittingRequest}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    type="submit"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={isSubmittingRequest}
+                                  >
+                                    {isSubmittingRequest ? 'Submitting…' : 'Submit request'}
+                                  </Button>
+                                </div>
+                              </form>
+                            </DialogContent>
+                          </Dialog>
+                        </>
                       ) : null}
                       {!canCreateTournament && hasPendingOrganizerRequest ? (
                         <button

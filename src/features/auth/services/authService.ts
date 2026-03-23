@@ -588,15 +588,18 @@ export async function resetPassword(payload: ResetPasswordPayload) {
   }
 }
 
-function buildIdUploadFormData(idFrontImage: File, idBackImage: File): FormData {
+function buildIdUploadFormData(idFrontImage: File, idBackImage?: File | null): FormData {
   const formData = new FormData()
   formData.append('id_front_image', idFrontImage)
-  formData.append('id_back_image', idBackImage)
+
+  if (idBackImage instanceof File) {
+    formData.append('id_back_image', idBackImage)
+  }
 
   return formData
 }
 
-export async function createOrganizerRequest(idFrontImage: File, idBackImage: File) {
+export async function createOrganizerRequest(idFrontImage: File, idBackImage?: File | null) {
   try {
     const response = await apiAxios.post<OrganizerRequestResponse>(
       '/organizer-requests',
@@ -617,7 +620,7 @@ export async function cancelOrganizerRequest(requestId: number) {
   }
 }
 
-export async function createParentRequest(idFrontImage: File, idBackImage: File) {
+export async function createParentRequest(idFrontImage: File, idBackImage?: File | null) {
   try {
     const response = await apiAxios.post<ParentRequestResponse>(
       '/parent-requests',

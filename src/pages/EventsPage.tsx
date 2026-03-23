@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, ChevronRight, MapPin, Search } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Search } from 'lucide-react'
 
 import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
@@ -46,15 +47,23 @@ type TournamentRow = {
 }
 
 type TournamentTab =
-  | 'tournaments'
+  | 'upcoming'
   | 'ongoing'
   | 'your'
   | 'joined'
   | 'joined_history'
   | 'organizer_history'
 
+type PaginationMeta = {
+  current_page?: number
+  last_page?: number
+  total?: number
+  per_page?: number
+}
+
 type DataEnvelope<T> = {
   data: T
+  meta?: PaginationMeta
 }
 
 type TournamentResource = {
@@ -341,6 +350,15 @@ function parseApiErrorMessage(error: unknown) {
   return 'Unable to process request right now.'
 }
 
+function toPositiveInteger(value: unknown, fallback: number) {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return fallback
+  }
+
+  return Math.trunc(parsed)
+}
+
 function firstError(errors: Record<string, string[]>, field: string) {
   const value = errors[field]
   if (!value || value.length === 0) {
@@ -507,7 +525,17 @@ export function EventsPage() {
   const [isLoadingTournaments, setIsLoadingTournaments] = useState(true)
   const [tournamentsError, setTournamentsError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [activeTab, setActiveTab] = useState<TournamentTab>('tournaments')
+  const [activeTab, setActiveTab] = useState<TournamentTab>('upcoming')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [paginationMeta, setPaginationMeta] = useState<{
+    currentPage: number
+    lastPage: number
+    total: number
+  }>({
+    currentPage: 1,
+    lastPage: 1,
+    total: 0,
+  })
   const [reloadKey, setReloadKey] = useState(0)
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false)
   const [isCancellingRequest, setIsCancellingRequest] = useState(false)
@@ -565,7 +593,9 @@ export function EventsPage() {
 
         try {
           const params = new URLSearchParams({
-            per_page: '100',
+            scope: activeTab,
+            page: String(currentPage),
+            per_page: '10',
             sort_by: 'starts_at',
             sort_dir: 'asc',
           })
@@ -584,6 +614,19 @@ export function EventsPage() {
           )
 
           setTournaments((response.data ?? []).map(toTournamentRow))
+          const nextCurrentPage = toPositiveInteger(response.meta?.current_page, currentPage)
+          const nextLastPage = toPositiveInteger(response.meta?.last_page, 1)
+          const nextTotal = Math.max(0, Math.trunc(Number(response.meta?.total ?? 0)))
+
+          setPaginationMeta({
+            currentPage: nextCurrentPage,
+            lastPage: nextLastPage,
+            total: Number.isFinite(nextTotal) ? nextTotal : 0,
+          })
+
+          if (nextCurrentPage !== currentPage) {
+            setCurrentPage(nextCurrentPage)
+          }
         } catch (error) {
           if (controller.signal.aborted) {
             return
@@ -606,23 +649,23 @@ export function EventsPage() {
       window.clearTimeout(timeoutId)
       controller.abort()
     }
-  }, [authSession.token, authSession.userId, reloadKey, searchQuery])
+  }, [activeTab, authSession.token, authSession.userId, currentPage, reloadKey, searchQuery])
 
   const isAuthenticated = authSession.isAuthenticated
 
   const availableTabs: Array<{ id: TournamentTab; label: string }> = useMemo(
     () => [
-      { id: 'tournaments', label: 'Tournaments' },
-      { id: 'ongoing', label: 'Ongoing Tournaments' },
-      ...(canCreateTournament ? [{ id: 'your' as const, label: 'Your Tournaments' }] : []),
+      { id: 'upcoming', label: 'Upcoming' },
+      { id: 'ongoing', label: 'Ongoing' },
+      ...(canCreateTournament ? [{ id: 'your' as const, label: 'Your' }] : []),
       ...(isAuthenticated
         ? [
-            { id: 'joined' as const, label: 'Joined Tournaments' },
+            { id: 'joined' as const, label: 'Joined' },
             { id: 'joined_history' as const, label: 'Joined History' },
           ]
         : []),
       ...(canCreateTournament
-        ? [{ id: 'organizer_history' as const, label: 'Organizer History' }]
+        ? [{ id: 'organizer_history' as const, label: 'Your History' }]
         : []),
     ],
     [canCreateTournament, isAuthenticated],
@@ -630,43 +673,22 @@ export function EventsPage() {
 
   useEffect(() => {
     if (!availableTabs.some((tab) => tab.id === activeTab)) {
-      setActiveTab('tournaments')
+      setActiveTab('upcoming')
+      setCurrentPage(1)
     }
   }, [activeTab, availableTabs])
 
-  const filteredTournaments = tournaments.filter((item) => {
-    const isHistorical = isHistoricalTournament(item.statusKey)
-    const isStarted = isStartedTournament(item)
-    const isOngoing = item.statusKey === 'ongoing' || (isStarted && !isHistorical)
-    const isOwnedByViewer = accountOwnerUserId !== null && item.organizerUserId === accountOwnerUserId
-    const isJoinedByViewer = item.viewerPlayerId !== null
-
-    switch (activeTab) {
-      case 'tournaments':
-        return !isOngoing && !isHistorical
-      case 'ongoing':
-        return isOngoing && !isHistorical
-      case 'your':
-        return isOwnedByViewer && !isHistorical
-      case 'joined':
-        return isJoinedByViewer && !isHistorical
-      case 'joined_history':
-        return isJoinedByViewer && isHistorical
-      case 'organizer_history':
-        return isOwnedByViewer && isHistorical
-      default:
-        return true
-    }
-  })
-
   const emptyMessageByTab: Record<TournamentTab, string> = {
-    tournaments: 'No tournaments found.',
+    upcoming: 'No upcoming tournaments found.',
     ongoing: 'No ongoing tournaments right now.',
     your: 'You have no active tournaments.',
     joined: 'You have not joined any active tournaments.',
     joined_history: 'No joined tournament history yet.',
     organizer_history: 'No organizer tournament history yet.',
   }
+
+  const canGoToPreviousPage = paginationMeta.currentPage > 1
+  const canGoToNextPage = paginationMeta.currentPage < paginationMeta.lastPage
 
   async function handleRequestOrganizerAccess() {
     if (!canRequestOrganizerRole || isSubmittingRequest) {
@@ -930,10 +952,10 @@ export function EventsPage() {
                       <div className="flex items-center gap-2">
                         <CalendarDays className="size-4 text-bleyd-accent" aria-hidden="true" />
                         <CardTitle className="text-sm sm:text-base">Tournaments</CardTitle>
-                        <Badge tone="accent">{availableTabs.find((tab) => tab.id === activeTab)?.label ?? 'Public'}</Badge>
+                        <Badge tone="accent">{paginationMeta.total} total</Badge>
                       </div>
                       <p className="text-xs text-white/55">
-                        Live list from API.
+                        Browse and join tournaments.
                       </p>
                     </div>
                     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
@@ -1043,6 +1065,7 @@ export function EventsPage() {
                           value={searchQuery}
                           onChange={(event) => {
                             setSearchQuery(event.target.value)
+                            setCurrentPage(1)
                           }}
                           className="w-full bg-transparent text-sm text-white placeholder:text-white/35 focus:outline-none"
                         />
@@ -1057,7 +1080,10 @@ export function EventsPage() {
                         key={tab.id}
                         type="button"
                         aria-pressed={activeTab === tab.id}
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => {
+                          setActiveTab(tab.id)
+                          setCurrentPage(1)
+                        }}
                         className={cn(
                           'inline-flex h-8 items-center justify-center rounded-sm border px-3 text-[11px] font-semibold uppercase tracking-[0.12em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70',
                           activeTab === tab.id
@@ -1093,14 +1119,14 @@ export function EventsPage() {
                         Retry
                       </button>
                     </CardInset>
-                  ) : filteredTournaments.length === 0 ? (
+                  ) : tournaments.length === 0 ? (
                     <CardInset className="border-white/8 px-3 py-5">
                       <p className="text-xs text-white/65">
                         {emptyMessageByTab[activeTab]}
                       </p>
                     </CardInset>
                   ) : (
-                    filteredTournaments.map((item) => (
+                    tournaments.map((item) => (
                       <TournamentCard
                         key={item.id}
                         item={item}
@@ -1115,6 +1141,37 @@ export function EventsPage() {
                       />
                     ))
                   )}
+                  {!isLoadingTournaments && !tournamentsError ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/8 pt-2">
+                      <p className="text-xs text-white/60">
+                        Page {paginationMeta.currentPage} of {paginationMeta.lastPage}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="muted"
+                          size="sm"
+                          onClick={() => {
+                            setCurrentPage((page) => Math.max(1, page - 1))
+                          }}
+                          disabled={!canGoToPreviousPage}
+                        >
+                          <ChevronLeft className="size-3.5" aria-hidden="true" />
+                          Prev
+                        </Button>
+                        <Button
+                          variant="muted"
+                          size="sm"
+                          onClick={() => {
+                            setCurrentPage((page) => page + 1)
+                          }}
+                          disabled={!canGoToNextPage}
+                        >
+                          Next
+                          <ChevronRight className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                   {requestFeedback ? (
                     <CardInset className="border-white/8 px-3 py-2">
                       <p

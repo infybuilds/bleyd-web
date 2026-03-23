@@ -23,7 +23,8 @@ type CreateTournamentResponse = {
 
 type BracketType = 'single_stage' | 'two_stage'
 type FeeType = 'free' | 'paid'
-type FinalStage = 'single_elimination' | 'double_elimination' | 'swiss' | 'round_robin'
+type TournamentFormat = 'single_elimination' | 'double_elimination' | 'swiss' | 'round_robin'
+type GroupStageFormat = 'swiss' | 'round_robin'
 
 function toSlug(raw: string) {
   const value = raw.trim()
@@ -89,20 +90,18 @@ export function CreateTournamentPage() {
   const [checkInDuration, setCheckInDuration] = useState('')
   const [checkInAdminOnly, setCheckInAdminOnly] = useState(true)
   const [bracketType, setBracketType] = useState<BracketType>('single_stage')
-  const [finalStage, setFinalStage] = useState<FinalStage>('single_elimination')
+  const [finalStage, setFinalStage] = useState<TournamentFormat>('single_elimination')
+  const [groupStageFormat, setGroupStageFormat] = useState<GroupStageFormat>('round_robin')
   const [hasPlacementMatches, setHasPlacementMatches] = useState(false)
-  const [swissRoundsPerOpponent, setSwissRoundsPerOpponent] = useState<'once' | 'twice'>('once')
-  const [swissGroupSize, setSwissGroupSize] = useState('')
-  const [swissAdvancePerGroup, setSwissAdvancePerGroup] = useState('')
+  const [doubleStageGroupSize, setDoubleStageGroupSize] = useState('4')
+  const [doubleStageAdvancePerGroup, setDoubleStageAdvancePerGroup] = useState('2')
   const [swissPointsMatchWin, setSwissPointsMatchWin] = useState('1')
   const [swissPointsMatchTie, setSwissPointsMatchTie] = useState('0.5')
   const [swissPointsGameWin, setSwissPointsGameWin] = useState('0')
   const [swissPointsGameTie, setSwissPointsGameTie] = useState('0')
   const [swissPointsBye, setSwissPointsBye] = useState('1')
-  const [roundRobinRoundsPerOpponent, setRoundRobinRoundsPerOpponent] = useState<'once' | 'twice'>('once')
-  const [roundRobinGroupSize, setRoundRobinGroupSize] = useState('')
-  const [roundRobinAdvancePerGroup, setRoundRobinAdvancePerGroup] = useState('')
-  const [roundRobinRankBy, setRoundRobinRankBy] = useState<'match_wins' | 'points'>('match_wins')
+  const [roundRobinRoundsPerOpponent, setRoundRobinRoundsPerOpponent] = useState<'1' | '2' | '3'>('1')
+  const [roundRobinRankBy, setRoundRobinRankBy] = useState<'match_wins' | 'points_scored' | 'game_wins'>('match_wins')
   const [doubleElimSplitParticipants, setDoubleElimSplitParticipants] = useState(false)
   const [doubleElimGrandFinalsMode, setDoubleElimGrandFinalsMode] = useState<'reset' | 'single'>('reset')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -110,6 +109,10 @@ export function CreateTournamentPage() {
 
   const normalizedSlug = useMemo(() => toSlug(urlSegment), [urlSegment])
   const slugPreview = normalizedSlug ? `bleyd.ph/${normalizedSlug}` : 'bleyd.ph/<slug>'
+  const isTwoStage = bracketType === 'two_stage'
+  const isSwissSettingsActive = finalStage === 'swiss' || (isTwoStage && groupStageFormat === 'swiss')
+  const isRoundRobinSettingsActive = finalStage === 'round_robin'
+    || (isTwoStage && groupStageFormat === 'round_robin')
 
   useEffect(() => {
     let ignore = false
@@ -227,6 +230,15 @@ export function CreateTournamentPage() {
     }
   }, [provinceId])
 
+  useEffect(() => {
+    if (
+      bracketType === 'two_stage'
+      && (finalStage === 'swiss' || finalStage === 'round_robin')
+    ) {
+      setFinalStage('single_elimination')
+    }
+  }, [bracketType, finalStage])
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -249,7 +261,7 @@ export function CreateTournamentPage() {
         slug?: string
         description?: string
         type_name: 'single_stage' | 'double_stage'
-        format_name: FinalStage
+        format_name: TournamentFormat
         has_placement_matches: boolean
         max_players?: number
         starts_at?: string
@@ -257,6 +269,18 @@ export function CreateTournamentPage() {
         region_id?: number
         province_id?: number
         city_id?: number
+        swiss_points_match_win?: number
+        swiss_points_match_tie?: number
+        swiss_points_game_win?: number
+        swiss_points_game_tie?: number
+        swiss_points_bye?: number
+        round_robin_rounds_per_opponent?: number
+        round_robin_ranking_mode?: 'match_wins' | 'points_scored' | 'game_wins'
+        double_elim_split_participants?: boolean
+        double_elim_grand_finals_mode?: 'reset' | 'single'
+        double_stage_group_size?: number
+        double_stage_advance_per_group?: number
+        double_stage_group_format_name?: GroupStageFormat
       } = {
         title: trimmedTitle,
         type_name: bracketType === 'two_stage' ? 'double_stage' : 'single_stage',
@@ -294,6 +318,61 @@ export function CreateTournamentPage() {
 
       if (Number.isFinite(parsedCityId) && parsedCityId > 0) {
         payload.city_id = parsedCityId
+      }
+
+      const isDoubleStage = payload.type_name === 'double_stage'
+      const activeSwissSettings = payload.format_name === 'swiss' || (isDoubleStage && groupStageFormat === 'swiss')
+      const activeRoundRobinSettings = payload.format_name === 'round_robin'
+        || (isDoubleStage && groupStageFormat === 'round_robin')
+
+      if (activeSwissSettings) {
+        const matchWin = Number.parseFloat(swissPointsMatchWin)
+        const matchTie = Number.parseFloat(swissPointsMatchTie)
+        const gameWin = Number.parseFloat(swissPointsGameWin)
+        const gameTie = Number.parseFloat(swissPointsGameTie)
+        const bye = Number.parseFloat(swissPointsBye)
+        const swissPoints = [matchWin, matchTie, gameWin, gameTie, bye]
+        if (swissPoints.some((value) => !Number.isFinite(value) || value < 0)) {
+          setSubmitError('Swiss scoring values must be valid numbers greater than or equal to zero.')
+          setIsSubmitting(false)
+          return
+        }
+
+        payload.swiss_points_match_win = matchWin
+        payload.swiss_points_match_tie = matchTie
+        payload.swiss_points_game_win = gameWin
+        payload.swiss_points_game_tie = gameTie
+        payload.swiss_points_bye = bye
+      }
+
+      if (activeRoundRobinSettings) {
+        payload.round_robin_rounds_per_opponent = Number.parseInt(roundRobinRoundsPerOpponent, 10)
+        payload.round_robin_ranking_mode = roundRobinRankBy
+      }
+
+      if (payload.format_name === 'double_elimination') {
+        payload.double_elim_split_participants = doubleElimSplitParticipants
+        payload.double_elim_grand_finals_mode = doubleElimGrandFinalsMode
+      }
+
+      if (isDoubleStage) {
+        const parsedGroupSize = Number.parseInt(doubleStageGroupSize, 10)
+        const parsedAdvance = Number.parseInt(doubleStageAdvancePerGroup, 10)
+        if (!Number.isFinite(parsedGroupSize) || parsedGroupSize < 2) {
+          setSubmitError('Group size must be at least 2 for two-stage tournaments.')
+          setIsSubmitting(false)
+          return
+        }
+
+        if (!Number.isFinite(parsedAdvance) || parsedAdvance < 1 || parsedAdvance > parsedGroupSize) {
+          setSubmitError('Advance per group must be between 1 and group size.')
+          setIsSubmitting(false)
+          return
+        }
+
+        payload.double_stage_group_size = parsedGroupSize
+        payload.double_stage_advance_per_group = parsedAdvance
+        payload.double_stage_group_format_name = groupStageFormat
       }
 
       const trimmedStartDate = startDate.trim()
@@ -354,6 +433,18 @@ export function CreateTournamentPage() {
       appendFormField(formData, 'region_id', payload.region_id)
       appendFormField(formData, 'province_id', payload.province_id)
       appendFormField(formData, 'city_id', payload.city_id)
+      appendFormField(formData, 'swiss_points_match_win', payload.swiss_points_match_win)
+      appendFormField(formData, 'swiss_points_match_tie', payload.swiss_points_match_tie)
+      appendFormField(formData, 'swiss_points_game_win', payload.swiss_points_game_win)
+      appendFormField(formData, 'swiss_points_game_tie', payload.swiss_points_game_tie)
+      appendFormField(formData, 'swiss_points_bye', payload.swiss_points_bye)
+      appendFormField(formData, 'round_robin_rounds_per_opponent', payload.round_robin_rounds_per_opponent)
+      appendFormField(formData, 'round_robin_ranking_mode', payload.round_robin_ranking_mode)
+      appendFormField(formData, 'double_elim_split_participants', payload.double_elim_split_participants)
+      appendFormField(formData, 'double_elim_grand_finals_mode', payload.double_elim_grand_finals_mode)
+      appendFormField(formData, 'double_stage_group_size', payload.double_stage_group_size)
+      appendFormField(formData, 'double_stage_advance_per_group', payload.double_stage_advance_per_group)
+      appendFormField(formData, 'double_stage_group_format_name', payload.double_stage_group_format_name)
 
       if (bannerFile instanceof File) {
         formData.append('banner', bannerFile)
@@ -802,54 +893,68 @@ export function CreateTournamentPage() {
 
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                    Tournament Format
+                    {isTwoStage ? 'Final Stage Format' : 'Tournament Format'}
                   </span>
                   <select
                     value={finalStage}
-                    onChange={(event) => setFinalStage(event.target.value as FinalStage)}
+                    onChange={(event) => setFinalStage(event.target.value as TournamentFormat)}
                     className="h-10 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
                   >
                     <option value="single_elimination">Single Elimination</option>
                     <option value="double_elimination">Double Elimination</option>
-                    <option value="swiss">Swiss</option>
-                    <option value="round_robin">Round Robin</option>
+                    {!isTwoStage ? <option value="swiss">Swiss</option> : null}
+                    {!isTwoStage ? <option value="round_robin">Round Robin</option> : null}
                   </select>
                 </label>
 
-                {finalStage === 'swiss' ? (
+                {isTwoStage ? (
                   <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
-                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
-                      <span className="text-sm text-white/80">Participants play each other</span>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Group Stage Format
+                      </span>
                       <select
-                        value={swissRoundsPerOpponent}
-                        onChange={(event) => setSwissRoundsPerOpponent(event.target.value as 'once' | 'twice')}
-                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        value={groupStageFormat}
+                        onChange={(event) => setGroupStageFormat(event.target.value as GroupStageFormat)}
+                        className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
                       >
-                        <option value="once">once</option>
-                        <option value="twice">twice</option>
+                        <option value="round_robin">Round Robin</option>
+                        <option value="swiss">Swiss</option>
                       </select>
                     </label>
-                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
-                      <span className="text-sm text-white/80">participants compete in each group</span>
-                      <input
-                        type="number"
-                        min="2"
-                        max="20"
-                        value={swissGroupSize}
-                        onChange={(event) => setSwissGroupSize(event.target.value)}
-                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
-                      />
-                    </label>
-                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
-                      <span className="text-sm text-white/80">participants advance from each group</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={swissAdvancePerGroup}
-                        onChange={(event) => setSwissAdvancePerGroup(event.target.value)}
-                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
-                      />
-                    </label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Participants Per Group
+                        </span>
+                        <input
+                          type="number"
+                          min="2"
+                          max="32"
+                          value={doubleStageGroupSize}
+                          onChange={(event) => setDoubleStageGroupSize(event.target.value)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Advance Per Group
+                        </span>
+                        <input
+                          type="number"
+                          min="1"
+                          max={Number.parseInt(doubleStageGroupSize, 10) || 32}
+                          value={doubleStageAdvancePerGroup}
+                          onChange={(event) => setDoubleStageAdvancePerGroup(event.target.value)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ) : null}
+
+                {isSwissSettingsActive ? (
+                  <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
                     <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
                       <span className="text-sm text-white/80">points per match win</span>
                       <input
@@ -903,41 +1008,21 @@ export function CreateTournamentPage() {
                   </div>
                 ) : null}
 
-                {finalStage === 'round_robin' ? (
+                {isRoundRobinSettingsActive ? (
                   <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
                     <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
                       <span className="text-sm text-white/80">Participants play each other</span>
                       <select
                         value={roundRobinRoundsPerOpponent}
                         onChange={(event) =>
-                          setRoundRobinRoundsPerOpponent(event.target.value as 'once' | 'twice')
+                          setRoundRobinRoundsPerOpponent(event.target.value as '1' | '2' | '3')
                         }
                         className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
                       >
-                        <option value="once">once</option>
-                        <option value="twice">twice</option>
+                        <option value="1">once</option>
+                        <option value="2">twice</option>
+                        <option value="3">three times</option>
                       </select>
-                    </label>
-                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
-                      <span className="text-sm text-white/80">participants compete in each group - 20 max</span>
-                      <input
-                        type="number"
-                        min="2"
-                        max="20"
-                        value={roundRobinGroupSize}
-                        onChange={(event) => setRoundRobinGroupSize(event.target.value)}
-                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
-                      />
-                    </label>
-                    <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
-                      <span className="text-sm text-white/80">participants advance from each group</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={roundRobinAdvancePerGroup}
-                        onChange={(event) => setRoundRobinAdvancePerGroup(event.target.value)}
-                        className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
-                      />
                     </label>
                     <label className="block">
                       <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
@@ -945,11 +1030,14 @@ export function CreateTournamentPage() {
                       </span>
                       <select
                         value={roundRobinRankBy}
-                        onChange={(event) => setRoundRobinRankBy(event.target.value as 'match_wins' | 'points')}
+                        onChange={(event) =>
+                          setRoundRobinRankBy(event.target.value as 'match_wins' | 'points_scored' | 'game_wins')
+                        }
                         className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
                       >
                         <option value="match_wins">Match wins</option>
-                        <option value="points">Points</option>
+                        <option value="points_scored">Points scored</option>
+                        <option value="game_wins">Game wins</option>
                       </select>
                     </label>
                   </div>

@@ -94,7 +94,7 @@ export function ParentRequestsPage() {
 
   return (
     <MainLayout>
-      <div className="mx-auto min-h-screen w-full max-w-[1200px] px-2 py-3 sm:px-3 sm:py-4">
+      <div className="bleyd-page-shell bleyd-page-shell--narrow min-h-screen">
         <SiteNavbar />
 
         <section className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
@@ -179,14 +179,14 @@ export function ParentRequestsPage() {
                           </p>
                           <p className="text-sm text-white/70">{formatDateTime(request.created_at)}</p>
                         </div>
-                        <div className="mt-3 flex items-center justify-end gap-2 md:mt-0">
+                        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:justify-end md:mt-0">
                           <Button
                             size="sm"
                             onClick={() => {
                               void handleReview(request.id, 'approved')
                             }}
                             disabled={actioningRequestId === request.id}
-                            className="min-w-24"
+                            className="min-w-24 w-full sm:w-auto"
                           >
                             <Check className="size-4" aria-hidden="true" />
                             Approve
@@ -198,7 +198,7 @@ export function ParentRequestsPage() {
                               void handleReview(request.id, 'declined')
                             }}
                             disabled={actioningRequestId === request.id}
-                            className={cn('min-w-24 border-white/20 text-white/85 hover:border-white/35')}
+                            className={cn('min-w-24 w-full border-white/20 text-white/85 hover:border-white/35 sm:w-auto')}
                           >
                             <X className="size-4" aria-hidden="true" />
                             Decline

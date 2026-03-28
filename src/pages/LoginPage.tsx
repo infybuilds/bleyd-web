@@ -94,7 +94,7 @@ function FormField({
 
 function LoginBrandPanel() {
   return (
-    <section className="relative hidden h-full min-h-0 overflow-hidden bg-[#262626]/70 p-6 text-white lg:flex lg:flex-col lg:border-r lg:border-white/10">
+    <section className="relative hidden h-full min-h-0 overflow-hidden bg-[#262626]/70 p-6 text-white xl:flex xl:flex-col xl:border-r xl:border-white/10">
       <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(rgba(255,255,255,0.15)_1px,transparent_1px)] [background-size:6px_6px]" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(100,198,194,0.12),transparent_55%),radial-gradient(circle_at_80%_80%,rgba(100,198,194,0.08),transparent_45%)]" />
 
@@ -173,7 +173,11 @@ export function LoginPage() {
   const [searchParams] = useSearchParams()
   const verifiedParam = searchParams.get('verified')
   const resetParam = searchParams.get('reset')
+  const upgradeParam = searchParams.get('upgrade')
   const statusBanner = useMemo(() => {
+    if (upgradeParam === '1') {
+      return { tone: 'success' as const, message: 'Account upgrade completed. You can now sign in.' }
+    }
     if (resetParam === '1') {
       return { tone: 'success' as const, message: 'Password reset successful. You can now sign in.' }
     }
@@ -184,10 +188,9 @@ export function LoginPage() {
       return { tone: 'warning' as const, message: 'Invalid or expired verification link. Please request a new one.' }
     }
     return null
-  }, [resetParam, verifiedParam])
+  }, [resetParam, upgradeParam, verifiedParam])
   const [loginValue, setLoginValue] = useState('')
   const [passwordValue, setPasswordValue] = useState('')
-  const [rememberMe, setRememberMe] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitErrorMessage, setSubmitErrorMessage] = useState<string | null>(null)
   const [loginFieldError, setLoginFieldError] = useState<string | null>(null)
@@ -228,12 +231,10 @@ export function LoginPage() {
 
       dispatch(
         signInSuccess({
-          accessToken: result.access_token,
           account: result.account,
           activeProfile: result.active_profile,
           profiles: result.profiles,
           user: result.user,
-          remember: rememberMe,
         }),
       )
 
@@ -301,18 +302,18 @@ export function LoginPage() {
 
   return (
     <MainLayout>
-      <main className="min-h-screen overflow-x-hidden bg-[#1f1f1f] text-white lg:h-[100dvh] lg:overflow-hidden">
-        <div className="relative min-h-screen overflow-hidden lg:h-full">
+      <main className="min-h-screen overflow-x-hidden bg-[#1f1f1f] text-white xl:h-[100dvh] xl:overflow-hidden">
+        <div className="relative min-h-screen overflow-hidden xl:h-full">
           <div className="absolute inset-0 opacity-20 [background-image:linear-gradient(to_right,rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.05)_1px,transparent_1px)] [background-size:48px_48px]" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(100,198,194,0.08),transparent_55%),radial-gradient(circle_at_80%_10%,rgba(255,255,255,0.03),transparent_45%)]" />
 
-          <div className="relative mx-auto flex w-full max-w-[1440px] items-start px-3 py-3 sm:py-4 lg:h-full lg:items-center lg:px-6">
-            <div className="w-full overflow-hidden rounded-md border border-white/10 bg-[#262626]/85 shadow-[0_20px_80px_rgba(0,0,0,0.35)] lg:h-full lg:max-h-[calc(100dvh-2rem)]">
-              <div className="grid lg:h-full lg:min-h-0 lg:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.25fr)]">
+          <div className="relative mx-auto flex w-full max-w-[1440px] items-start px-3 py-3 sm:px-4 sm:py-4 xl:h-full xl:items-center xl:px-6">
+            <div className="w-full overflow-hidden rounded-md border border-white/10 bg-[#262626]/85 shadow-[0_20px_80px_rgba(0,0,0,0.35)] xl:h-full xl:max-h-[calc(100dvh-2rem)]">
+              <div className="grid xl:h-full xl:min-h-0 xl:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.25fr)]">
                 <LoginBrandPanel />
 
-                <section className="flex min-h-0 items-start justify-center bg-[#2b2b2b]/70 lg:items-center">
-                  <div className="w-full max-w-[560px] p-5 sm:p-7 lg:max-h-full lg:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <section className="flex min-h-0 items-start justify-center bg-[#2b2b2b]/70 xl:items-center">
+                  <div className="w-full max-w-[560px] p-4 sm:p-6 xl:max-h-full xl:overflow-y-auto xl:p-7 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <AuthModeSwitch />
                     <div className="mb-5">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-bleyd-accent/90">
@@ -339,7 +340,7 @@ export function LoginPage() {
                       </div>
                     ) : null}
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid gap-2 sm:grid-cols-2">
                       <SocialAuthButton
                         label="Google"
                         icon={<Chrome className="size-4" aria-hidden="true" />}
@@ -416,7 +417,7 @@ export function LoginPage() {
                               disabled={isResendingVerification}
                               className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/35 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:bg-bleyd-accent/16 disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                              {isResendingVerification ? 'Sending...' : 'Resend Verification'}
+                              {isResendingVerification ? 'Sending…' : 'Resend Verification'}
                             </button>
                           </div>
                           {resendVerificationMessage ? (
@@ -434,20 +435,7 @@ export function LoginPage() {
                         </div>
                       ) : null}
 
-                      <div className="flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                        <label
-                          htmlFor="remember-me"
-                          className="flex items-center gap-2 text-sm text-white/70"
-                        >
-                          <input
-                            id="remember-me"
-                            type="checkbox"
-                            checked={rememberMe}
-                            onChange={(event) => setRememberMe(event.target.checked)}
-                            className="size-4 rounded-sm border-white/20 bg-black/35 text-bleyd-accent focus:ring-2 focus:ring-bleyd-accent/40"
-                          />
-                          <span>Remember me</span>
-                        </label>
+                      <div className="flex flex-col gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-end">
                         <Link
                           to={routePaths.forgotPassword}
                           className="inline-flex items-center gap-1 text-sm font-semibold text-bleyd-accent hover:underline"
@@ -462,13 +450,13 @@ export function LoginPage() {
                         disabled={isSubmitting}
                         className="mt-2 inline-flex h-12 w-full items-center justify-center rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/90 px-4 text-sm font-extrabold uppercase tracking-[0.08em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
                       >
-                        {isSubmitting ? 'Signing In...' : 'Login'}
+                        {isSubmitting ? 'Signing In…' : 'Login'}
                       </button>
                     </form>
 
                     <div className="mt-4 rounded-sm border border-white/10 bg-black/20 px-3 py-2.5 text-xs text-white/60">
                       API login is enabled. Credentials are sent to the backend auth endpoint
-                      and stored as a local/session token based on your “Remember me” choice.
+                      and kept in a secure browser session cookie.
                     </div>
 
                     <p className="mt-4 text-center text-sm text-white/60">

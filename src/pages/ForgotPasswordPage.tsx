@@ -53,7 +53,7 @@ export function ForgotPasswordPage() {
 
   return (
     <MainLayout>
-      <main className="min-h-screen bg-[#1f1f1f] px-4 py-16 text-white sm:px-6">
+      <main className="min-h-screen bg-[#1f1f1f] px-3 py-10 text-white sm:px-6 sm:py-16">
         <div className="mx-auto w-full max-w-md">
           <section className="rounded-md border border-white/10 bg-[#262626]/85 p-6 shadow-[0_20px_80px_rgba(0,0,0,0.35)] sm:p-7">
             <div className="mb-6 space-y-2">
@@ -108,11 +108,11 @@ export function ForgotPasswordPage() {
                 size="lg"
                 className="w-full rounded-sm text-sm font-extrabold uppercase tracking-[0.08em]"
               >
-                {isSubmitting ? 'Sending Link...' : 'Send Reset Link'}
+                {isSubmitting ? 'Sending Link…' : 'Send Reset Link'}
               </Button>
             </form>
 
-            <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-4">
+            <div className="mt-4 flex flex-col items-start gap-3 border-t border-white/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
               <Link
                 to={routePaths.login}
                 className="text-sm font-semibold text-bleyd-accent hover:underline"

@@ -1,9 +1,9 @@
 import { createSlice } from '@reduxjs/toolkit'
+
 import {
-  clearStoredAuthSession,
-  persistAuthSession,
-  readStoredAuthSession,
-  type AuthPersistenceMode,
+  clearLegacyStoredAuthSession,
+  clearStoredActiveProfileId,
+  persistStoredActiveProfileId,
 } from '../../features/auth/utils/authSessionStorage'
 import {
   defaultAuthCapabilities,
@@ -21,6 +21,7 @@ export type AuthProfileOption = {
 }
 
 export type AuthState = {
+  isBootstrapped: boolean
   isAuthenticated: boolean
   role: AuthRole
   userId: number | null
@@ -29,13 +30,13 @@ export type AuthState = {
   displayName: string | null
   points: number | null
   token: string | null
-  persistenceMode: AuthPersistenceMode | null
   capabilities: AuthCapabilities
   profiles: AuthProfileOption[]
 }
 
-function createGuestState(): AuthState {
+function createGuestState(isBootstrapped = false): AuthState {
   return {
+    isBootstrapped,
     isAuthenticated: false,
     role: 'guest',
     userId: null,
@@ -44,7 +45,6 @@ function createGuestState(): AuthState {
     displayName: null,
     points: null,
     token: null,
-    persistenceMode: null,
     capabilities: { ...defaultAuthCapabilities },
     profiles: [],
   }
@@ -86,27 +86,6 @@ function pickProfileOptions(
   return normalizeProfiles(incomingProfiles)
 }
 
-function readPersistedAuthState(): AuthState {
-  const stored = readStoredAuthSession()
-  if (!stored) {
-    return createGuestState()
-  }
-
-  return {
-    isAuthenticated: true,
-    role: stored.session.role,
-    userId: stored.session.userId,
-    accountUserId: stored.session.accountUserId,
-    activeProfileKind: stored.session.activeProfileKind,
-    displayName: stored.session.displayName,
-    points: stored.session.points,
-    token: stored.session.token,
-    persistenceMode: stored.source,
-    capabilities: stored.session.capabilities,
-    profiles: normalizeProfiles(stored.session.profiles),
-  }
-}
-
 function normalizeRole(roles?: string[]): Exclude<AuthRole, 'guest'> {
   const candidates = Array.isArray(roles) ? roles.map((role) => String(role).toLowerCase()) : []
 
@@ -118,29 +97,16 @@ function normalizeRole(roles?: string[]): Exclude<AuthRole, 'guest'> {
   return 'player'
 }
 
-function persistState(state: AuthState) {
-  if (!state.isAuthenticated || !state.token) {
-    return
-  }
+function buildSessionMarker(accountUserId: number | null, userId: number | null) {
+  const stableId =
+    typeof accountUserId === 'number' && accountUserId > 0
+      ? accountUserId
+      : typeof userId === 'number' && userId > 0
+        ? userId
+        : 0
 
-  persistAuthSession(
-    {
-      version: 2,
-      role: state.role === 'guest' ? 'player' : state.role,
-      userId: state.userId,
-      accountUserId: state.accountUserId,
-      activeProfileKind: state.activeProfileKind,
-      displayName: state.displayName ?? 'Bleyd User',
-      points: state.points,
-      token: state.token,
-      capabilities: state.capabilities,
-      profiles: state.profiles,
-    },
-    state.persistenceMode ?? 'session',
-  )
+  return `session:${stableId}`
 }
-
-const initialState: AuthState = readPersistedAuthState()
 
 type AuthAccountPayload = {
   id?: number | null
@@ -164,27 +130,88 @@ type AuthUserPayload = {
   ranking_points?: number | null
 }
 
-type SignInPayload = {
-  accessToken: string
+type AuthenticatedPayload = {
   account?: AuthAccountPayload
   activeProfile?: AuthProfilePayload
   profiles?: AuthProfileOption[]
   user: AuthUserPayload
-  remember: boolean
 }
 
-type SyncProfilePayload = {
-  account?: AuthAccountPayload
-  activeProfile?: AuthProfilePayload
-  profiles?: AuthProfileOption[]
-  user: AuthUserPayload
+function applyGuestState(state: AuthState, isBootstrapped = true) {
+  const nextState = createGuestState(isBootstrapped)
+  state.isBootstrapped = nextState.isBootstrapped
+  state.isAuthenticated = nextState.isAuthenticated
+  state.role = nextState.role
+  state.userId = nextState.userId
+  state.accountUserId = nextState.accountUserId
+  state.activeProfileKind = nextState.activeProfileKind
+  state.displayName = nextState.displayName
+  state.points = nextState.points
+  state.token = nextState.token
+  state.capabilities = nextState.capabilities
+  state.profiles = nextState.profiles
+}
+
+function applyAuthenticatedState(state: AuthState, payload: AuthenticatedPayload) {
+  const role = normalizeRole(payload.user.roles)
+  const profileOptions = pickProfileOptions(payload.profiles, state.profiles)
+  const userId =
+    typeof payload.user.active_profile_id === 'number' && payload.user.active_profile_id > 0
+      ? payload.user.active_profile_id
+      : typeof payload.user.id === 'number' && payload.user.id > 0
+        ? payload.user.id
+        : typeof payload.activeProfile?.id === 'number' && payload.activeProfile.id > 0
+          ? payload.activeProfile.id
+          : state.userId
+  const accountUserId =
+    typeof payload.user.account_user_id === 'number' && payload.user.account_user_id > 0
+      ? payload.user.account_user_id
+      : typeof payload.account?.id === 'number' && payload.account.id > 0
+        ? payload.account.id
+        : userId
+  const capabilities = normalizeAuthCapabilities(payload.user.capabilities)
+  const displayName =
+    payload.activeProfile?.blader_name?.trim() ||
+    payload.user.blader_name?.trim() ||
+    state.displayName ||
+    'Bleyd User'
+  const points =
+    typeof payload.user.ranking_points === 'number'
+      ? payload.user.ranking_points
+      : state.points
+
+  state.isBootstrapped = true
+  state.isAuthenticated = true
+  state.role = role
+  state.userId = userId
+  state.accountUserId = accountUserId
+  state.activeProfileKind =
+    payload.user.active_profile_kind === 'child' || payload.activeProfile?.kind === 'child'
+      ? 'child'
+      : 'account'
+  state.displayName = displayName
+  state.points = points
+  state.token = buildSessionMarker(accountUserId, userId)
+  state.capabilities = capabilities
+  state.profiles = profileOptions
+
+  clearLegacyStoredAuthSession()
+  persistStoredActiveProfileId(userId)
 }
 
 const authSlice = createSlice({
   name: 'auth',
-  initialState,
+  initialState: createGuestState(),
   reducers: {
+    bootstrapStarted(state) {
+      state.isBootstrapped = false
+    },
+    bootstrapGuest(state) {
+      applyGuestState(state, true)
+      clearLegacyStoredAuthSession()
+    },
     signInDemo(state) {
+      state.isBootstrapped = true
       state.isAuthenticated = true
       state.role = 'player'
       state.userId = null
@@ -193,104 +220,27 @@ const authSlice = createSlice({
       state.displayName = 'Demo Player'
       state.points = 655
       state.token = import.meta.env.VITE_DEMO_AUTH_TOKEN ?? 'demo-session-token'
-      state.persistenceMode = 'session'
       state.capabilities = {
         ...defaultAuthCapabilities,
         can_access_member_surface: true,
         can_request_organizer: true,
       }
       state.profiles = []
-      persistState(state)
+      clearLegacyStoredAuthSession()
+      clearStoredActiveProfileId()
     },
-    signInSuccess(state, action: { payload: SignInPayload }) {
-      const { accessToken, account, activeProfile, profiles, user, remember } = action.payload
-      const role = normalizeRole(user.roles)
-      const profileOptions = normalizeProfiles(profiles)
-      const userId =
-        typeof user.active_profile_id === 'number' && user.active_profile_id > 0
-          ? user.active_profile_id
-          : typeof user.id === 'number' && user.id > 0
-            ? user.id
-            : typeof activeProfile?.id === 'number' && activeProfile.id > 0
-              ? activeProfile.id
-              : null
-      const accountUserId =
-        typeof user.account_user_id === 'number' && user.account_user_id > 0
-          ? user.account_user_id
-          : typeof account?.id === 'number' && account.id > 0
-            ? account.id
-            : userId
-      const capabilities = normalizeAuthCapabilities(user.capabilities)
-      const displayName =
-        activeProfile?.blader_name?.trim() ||
-        user.blader_name?.trim() ||
-        'Bleyd User'
-      const persistenceMode: AuthPersistenceMode = remember ? 'local' : 'session'
-      const points =
-        typeof user.ranking_points === 'number' ? user.ranking_points : null
-
-      state.isAuthenticated = true
-      state.role = role
-      state.userId = userId
-      state.accountUserId = accountUserId
-      state.activeProfileKind =
-        user.active_profile_kind === 'child' || activeProfile?.kind === 'child'
-          ? 'child'
-          : 'account'
-      state.displayName = displayName
-      state.points = points
-      state.token = accessToken
-      state.persistenceMode = persistenceMode
-      state.capabilities = capabilities
-      state.profiles = profileOptions
-
-      persistState(state)
+    signInSuccess(state, action: { payload: AuthenticatedPayload }) {
+      applyAuthenticatedState(state, action.payload)
     },
-    syncProfileSuccess(state, action: { payload: SyncProfilePayload }) {
-      if (!state.isAuthenticated || !state.token) {
+    syncProfileSuccess(state, action: { payload: AuthenticatedPayload }) {
+      if (!state.isAuthenticated) {
         return
       }
 
-      const role = normalizeRole(action.payload.user.roles)
-      const userId =
-        typeof action.payload.user.active_profile_id === 'number' &&
-        action.payload.user.active_profile_id > 0
-          ? action.payload.user.active_profile_id
-          : typeof action.payload.user.id === 'number' && action.payload.user.id > 0
-            ? action.payload.user.id
-            : state.userId
-      const capabilities = normalizeAuthCapabilities(action.payload.user.capabilities)
-      const displayName =
-        action.payload.activeProfile?.blader_name?.trim() ||
-        action.payload.user.blader_name?.trim() ||
-        state.displayName ||
-        'Bleyd User'
-      const points =
-        typeof action.payload.user.ranking_points === 'number'
-          ? action.payload.user.ranking_points
-          : state.points
-
-      state.role = role
-      state.userId = userId
-      state.accountUserId =
-        typeof action.payload.user.account_user_id === 'number' && action.payload.user.account_user_id > 0
-          ? action.payload.user.account_user_id
-          : typeof action.payload.account?.id === 'number' && action.payload.account.id > 0
-            ? action.payload.account.id
-            : state.accountUserId
-      state.activeProfileKind =
-        action.payload.user.active_profile_kind === 'child' || action.payload.activeProfile?.kind === 'child'
-          ? 'child'
-          : 'account'
-      state.displayName = displayName
-      state.capabilities = capabilities
-      state.points = points
-      state.profiles = pickProfileOptions(action.payload.profiles, state.profiles)
-
-      persistState(state)
+      applyAuthenticatedState(state, action.payload)
     },
     selectActiveProfile(state, action: { payload: { profileId: number } }) {
-      if (!state.isAuthenticated || !state.token) {
+      if (!state.isAuthenticated) {
         return
       }
 
@@ -302,26 +252,24 @@ const authSlice = createSlice({
       state.userId = nextProfile.id
       state.activeProfileKind = nextProfile.kind
       state.displayName = nextProfile.blader_name
-
-      persistState(state)
+      persistStoredActiveProfileId(nextProfile.id)
     },
     signOut(state) {
-      const nextState = createGuestState()
-      state.isAuthenticated = nextState.isAuthenticated
-      state.role = nextState.role
-      state.userId = nextState.userId
-      state.accountUserId = nextState.accountUserId
-      state.activeProfileKind = nextState.activeProfileKind
-      state.displayName = nextState.displayName
-      state.points = nextState.points
-      state.token = nextState.token
-      state.persistenceMode = nextState.persistenceMode
-      state.capabilities = nextState.capabilities
-      state.profiles = nextState.profiles
-      clearStoredAuthSession()
+      applyGuestState(state, true)
+      clearLegacyStoredAuthSession()
+      clearStoredActiveProfileId()
     },
   },
 })
 
-export const { signInDemo, signInSuccess, syncProfileSuccess, selectActiveProfile, signOut } = authSlice.actions
+export const {
+  bootstrapStarted,
+  bootstrapGuest,
+  signInDemo,
+  signInSuccess,
+  syncProfileSuccess,
+  selectActiveProfile,
+  signOut,
+} = authSlice.actions
+
 export default authSlice.reducer

@@ -1,33 +1,31 @@
 import axios, { AxiosHeaders, type AxiosError, type AxiosResponse } from 'axios'
 
 import {
-  clearStoredAuthSession,
-  getStoredAccessToken,
+  clearLegacyStoredAuthSession,
   getStoredActiveProfileId,
 } from '../../features/auth/utils/authSessionStorage'
 import { store } from '../../store'
-import { signOut } from '../../store/slices/authSlice'
-import { getApiBaseUrl } from './client'
+import { bootstrapGuest } from '../../store/slices/authSlice'
+import { ensureCsrfCookie, getApiBaseUrl } from './client'
 
 export const apiAxios = axios.create({
   baseURL: getApiBaseUrl(),
   timeout: Number.parseInt(import.meta.env.VITE_API_REQUEST_TIMEOUT_MS ?? '', 10) || 15000,
+  withCredentials: true,
+  xsrfCookieName: 'XSRF-TOKEN',
+  xsrfHeaderName: 'X-XSRF-TOKEN',
   headers: {
     Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   },
 })
 
-apiAxios.interceptors.request.use((config) => {
-  const token = getStoredAccessToken()
+apiAxios.interceptors.request.use(async (config) => {
+  const method = String(config.method ?? 'get').toUpperCase()
+  const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
 
-  if (token) {
-    const headers =
-      config.headers instanceof AxiosHeaders
-        ? config.headers
-        : new AxiosHeaders(config.headers)
-
-    headers.set('Authorization', `Bearer ${token}`)
-    config.headers = headers
+  if (isMutation) {
+    await ensureCsrfCookie()
   }
 
   const activeProfileId = getStoredActiveProfileId()
@@ -53,8 +51,8 @@ apiAxios.interceptors.response.use(
     const isJsonResponse = String(contentType ?? '').includes('application/json')
 
     if (axiosError?.response?.status === 401) {
-      clearStoredAuthSession()
-      store.dispatch(signOut())
+      clearLegacyStoredAuthSession()
+      store.dispatch(bootstrapGuest())
     }
 
     if (

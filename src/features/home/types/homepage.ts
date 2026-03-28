@@ -22,7 +22,12 @@ export type TopBlader = {
   rank: number
   name: string
   city: string
+  province?: string
   points: string
+  rawPoints?: string
+  wins?: number
+  losses?: number
+  rankPosition?: number | null
 }
 
 export type ShopItem = {

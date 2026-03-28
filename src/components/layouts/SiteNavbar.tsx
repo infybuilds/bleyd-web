@@ -62,7 +62,7 @@ export function SiteNavbar({ sticky = false }: SiteNavbarProps) {
   }
 
   return (
-    <div className={cn(sticky && 'sticky top-2 z-50')}>
+    <div className={cn(sticky && 'sticky top-2 z-50 sm:top-3')}>
       <HomeHeader
         role={role}
         displayName={authSession.displayName ?? undefined}

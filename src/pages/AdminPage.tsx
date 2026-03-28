@@ -449,7 +449,7 @@ export function AdminPage() {
   return (
     <MainLayout>
       <div className="flex min-h-screen flex-col">
-        <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+        <div className="bleyd-page-shell flex-1">
           <SiteNavbar />
 
           <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
@@ -472,7 +472,7 @@ export function AdminPage() {
                       void loadAdminData()
                     }}
                     disabled={isLoading}
-                    className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-black/25 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/80 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/40 bg-black/25 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/80 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                   >
                     Refresh
                   </button>
@@ -493,10 +493,10 @@ export function AdminPage() {
                   ))}
                 </div>
 
-                <div className="grid gap-3 lg:grid-cols-[14rem_minmax(0,1fr)]">
+                <div className="grid gap-3 xl:grid-cols-[14rem_minmax(0,1fr)]">
                   <div>
                     <CardInset className="border-white/10 bg-black/25 p-2">
-                      <div className="flex flex-col gap-1.5">
+                      <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-1">
                         <button
                           type="button"
                           onClick={() => selectSection('requests')}
@@ -562,7 +562,7 @@ export function AdminPage() {
                         </div>
 
                         {isLoading ? (
-                          <div className="px-4 py-5 text-sm text-white/72">Loading admin data...</div>
+                          <div className="px-4 py-5 text-sm text-white/72">Loading admin data…</div>
                         ) : errorMessage ? (
                           <div className="px-4 py-5 text-sm text-[#f2b36f]">{errorMessage}</div>
                         ) : requests.length === 0 ? (
@@ -672,7 +672,7 @@ export function AdminPage() {
                         </div>
 
                         {isLoading ? (
-                          <div className="px-4 py-5 text-sm text-white/72">Loading report queue...</div>
+                          <div className="px-4 py-5 text-sm text-white/72">Loading report queue…</div>
                         ) : errorMessage ? (
                           <div className="px-4 py-5 text-sm text-[#f2b36f]">{errorMessage}</div>
                         ) : filteredReports.length === 0 ? (
@@ -824,7 +824,7 @@ export function AdminPage() {
                                             className="bg-black/20 px-4 py-3"
                                           >
                                             {loadingCommentIds.has(report.id) ? (
-                                              <p className="text-xs text-white/55">Loading comments...</p>
+                                              <p className="text-xs text-white/55">Loading comments…</p>
                                             ) : !reportComments[report.id] || reportComments[report.id].length === 0 ? (
                                               <p className="text-xs text-white/55">No responses yet.</p>
                                             ) : (
@@ -1018,7 +1018,7 @@ export function AdminPage() {
                                     )}
                                   >
                                     {isSubmittingDecision
-                                      ? 'Submitting...'
+                                      ? 'Submitting…'
                                       : decisionAction === 'resolved'
                                         ? 'Confirm Resolve'
                                         : 'Confirm Reject'}
@@ -1072,7 +1072,7 @@ export function AdminPage() {
                         ) : null}
 
                         {isLoading || isBoardLoading ? (
-                          <div className="px-4 py-5 text-sm text-white/72">Loading players...</div>
+                          <div className="px-4 py-5 text-sm text-white/72">Loading players…</div>
                         ) : players.length === 0 ? (
                           <div className="px-4 py-5 text-sm text-white/66">No ranked players found.</div>
                         ) : (
@@ -1224,7 +1224,7 @@ export function AdminPage() {
                                   disabled={isEditingPlayer}
                                   className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                  {isEditingPlayer ? 'Saving...' : 'Save'}
+                                  {isEditingPlayer ? 'Saving…' : 'Save'}
                                 </button>
                               </DialogFooter>
                             </DialogContent>
@@ -1292,7 +1292,7 @@ export function AdminPage() {
                                   className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-red-500/60 bg-red-500/80 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <Ban className="size-3.5" aria-hidden="true" />
-                                  {isSuspendingPlayer ? 'Suspending...' : 'Suspend'}
+                                  {isSuspendingPlayer ? 'Suspending…' : 'Suspend'}
                                 </button>
                               </DialogFooter>
                             </DialogContent>
@@ -1312,7 +1312,7 @@ export function AdminPage() {
                         </div>
 
                         {isLoading ? (
-                          <div className="px-4 py-5 text-sm text-white/72">Loading organizer accounts...</div>
+                          <div className="px-4 py-5 text-sm text-white/72">Loading organizer accounts…</div>
                         ) : errorMessage ? (
                           <div className="px-4 py-5 text-sm text-[#f2b36f]">{errorMessage}</div>
                         ) : organizerGrants.length === 0 ? (

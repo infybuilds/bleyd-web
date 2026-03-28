@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
+import { BladerProfileModal, type BladerProfileData } from '../../../components/rankings/BladerProfileModal'
 import { AnnouncementsSection } from './AnnouncementsSection'
 import { AppealChatModal } from './AppealChatModal'
 import { HomeHeader } from './HomeHeader'
@@ -23,11 +24,26 @@ import {
 import { useActiveProfileSwitcher } from '../../auth/hooks/useActiveProfileSwitcher'
 import { newsItems } from '../data/mockHomepageData'
 import { useHomepageModules } from '../hooks/useHomepageModules'
+import type { TopBlader } from '../types/homepage'
 import { logoutUser } from '../../auth/services/authService'
 import { routePaths } from '../../../routes/route-paths'
 import { useAppDispatch, useAppSelector } from '../../../store/hooks'
 import { signOut } from '../../../store/slices/authSlice'
 import { isAdminRole, isGuestRole } from '../policies/homeRolePolicy'
+
+function topBladerToProfile(item: TopBlader): BladerProfileData {
+  const normalizedPoints = item.rawPoints?.trim() || item.points.replace(/\s*PTS$/i, '').trim() || '0'
+
+  return {
+    blader_name: item.name,
+    city: item.city,
+    province: item.province ?? '',
+    points: normalizedPoints,
+    wins: item.wins ?? 0,
+    losses: item.losses ?? 0,
+    rankPosition: item.rankPosition ?? item.rank,
+  }
+}
 
 export function HomepageShell() {
   const dispatch = useAppDispatch()
@@ -42,6 +58,7 @@ export function HomepageShell() {
   const topBladersSectionRef = useRef<HTMLDivElement | null>(null)
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
   const [isAppealChatOpen, setIsAppealChatOpen] = useState(false)
+  const [selectedBladerProfile, setSelectedBladerProfile] = useState<BladerProfileData | null>(null)
   const isHomepageTopBladersApiEnabled =
     String(import.meta.env.VITE_ENABLE_HOMEPAGE_TOP_BLADERS_API ?? 'false').toLowerCase() === 'true'
   const [shouldLoadTopBladers, setShouldLoadTopBladers] = useState(() => {
@@ -201,7 +218,7 @@ export function HomepageShell() {
 
   return (
     <main className="flex min-h-screen flex-col">
-      <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+      <div className="bleyd-page-shell flex-1">
         <HomeHeader
           role={viewer.role}
           displayName={
@@ -332,9 +349,18 @@ export function HomepageShell() {
           canSend={true}
           token={isGuestRole(role) ? null : authToken}
         />
+        <BladerProfileModal
+          open={selectedBladerProfile !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setSelectedBladerProfile(null)
+            }
+          }}
+          profile={selectedBladerProfile}
+        />
 
         <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
-          <div className="grid gap-3 xl:grid-cols-[22rem_minmax(0,1fr)_23rem]">
+          <div className="grid gap-3 xl:grid-cols-[22rem_minmax(0,1fr)] 2xl:grid-cols-[22rem_minmax(0,1fr)_23rem]">
             <div className="space-y-3">
               <NewsSection items={newsItems} />
               <AnnouncementsSection />
@@ -348,20 +374,23 @@ export function HomepageShell() {
               onRetry={retryTournaments}
             />
 
-            <div ref={topBladersSectionRef} className="space-y-3">
+            <div ref={topBladersSectionRef} className="space-y-3 xl:col-span-2 2xl:col-span-1">
               <TopBladersSection
                 items={topBladersState.data}
                 status={topBladersState.status}
                 source={topBladersState.source}
                 errorMessage={topBladersState.errorMessage}
                 onRetry={retryTopBladers}
+                onSelectBlader={(item) => {
+                  setSelectedBladerProfile(topBladerToProfile(item))
+                }}
               />
             </div>
           </div>
         </section>
       </div>
 
-      <div className="mx-auto w-full max-w-[1600px] px-2 pb-3 sm:px-3 sm:pb-4">
+      <div className="bleyd-page-shell bleyd-page-shell--footer">
         <SiteFooter />
       </div>
     </main>

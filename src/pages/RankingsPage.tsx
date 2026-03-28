@@ -232,7 +232,7 @@ export function RankingsPage() {
   return (
     <MainLayout>
       <div className="flex min-h-screen flex-col">
-        <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+        <div className="bleyd-page-shell flex-1">
           <SiteNavbar />
 
           <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
@@ -255,7 +255,7 @@ export function RankingsPage() {
                       <Search className="size-4 text-bleyd-accent/80" aria-hidden="true" />
                       <input
                         type="search"
-                        placeholder="Search blader name..."
+                        placeholder="Search blader name…"
                         value={searchQuery}
                         onChange={(event) => {
                           setSearchQuery(event.target.value)

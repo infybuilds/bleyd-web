@@ -8,6 +8,7 @@ export const routePaths = {
   signup: '/signup',
   forgotPassword: '/forgot-password',
   resetPassword: '/reset-password',
+  childAccountUpgrade: '/child-account-upgrade',
   rankings: '/rankings',
   ranking: '/ranking',
   tournaments: '/tournaments',

@@ -362,7 +362,7 @@ function SelectField({
           )}
         >
           <option value="" className="bg-neutral-900 text-white/70">
-            {loading ? `Loading ${label.toLowerCase()}...` : placeholder}
+            {loading ? `Loading ${label.toLowerCase()}…` : placeholder}
           </option>
           {options.map((option) => (
             <option
@@ -410,7 +410,7 @@ function ConsentRow({
 
 function SignUpBrandPanel() {
   return (
-    <section className="relative hidden h-full min-h-0 overflow-hidden bg-[#262626]/70 p-6 text-white 2xl:flex 2xl:flex-col 2xl:border-r 2xl:border-white/10">
+    <section className="relative hidden h-full min-h-0 overflow-hidden bg-[#262626]/70 p-6 text-white xl:flex xl:flex-col xl:border-r xl:border-white/10">
       <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(rgba(255,255,255,0.15)_1px,transparent_1px)] [background-size:6px_6px]" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(100,198,194,0.12),transparent_55%),radial-gradient(circle_at_80%_80%,rgba(100,198,194,0.08),transparent_45%)]" />
       <div className="relative flex items-center justify-between">
@@ -502,7 +502,7 @@ function SignupStepProgress({
 
   return (
     <div className="mb-3 space-y-1.5">
-      <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.12em] text-white/55">
+      <div className="flex flex-col gap-1 text-[11px] uppercase tracking-[0.12em] text-white/55 sm:flex-row sm:items-center sm:justify-between">
         <span>Signup Progress</span>
         <span>
           Step {activeIndex + 1} / {SIGNUP_STEPS.length}
@@ -860,25 +860,25 @@ export function SignupPage() {
 
   return (
     <MainLayout>
-      <main className="min-h-screen overflow-x-hidden bg-[#1f1f1f] text-white lg:h-[100dvh] lg:overflow-hidden">
-        <div className="relative min-h-screen overflow-hidden lg:h-full">
+      <main className="min-h-screen overflow-x-hidden bg-[#1f1f1f] text-white xl:h-[100dvh] xl:overflow-hidden">
+        <div className="relative min-h-screen overflow-hidden xl:h-full">
           <div className="absolute inset-0 opacity-20 [background-image:linear-gradient(to_right,rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.05)_1px,transparent_1px)] [background-size:48px_48px]" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(100,198,194,0.08),transparent_55%),radial-gradient(circle_at_80%_10%,rgba(255,255,255,0.03),transparent_45%)]" />
 
-          <div className="relative mx-auto flex w-full max-w-[1440px] items-start px-3 py-3 sm:py-4 lg:h-full lg:items-center 2xl:px-6">
-            <div className="w-full overflow-hidden rounded-md border border-white/10 bg-[#262626]/85 shadow-[0_20px_80px_rgba(0,0,0,0.35)] lg:h-full lg:max-h-[calc(100dvh-2rem)]">
-              <div className="grid h-full 2xl:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.25fr)]">
+          <div className="relative mx-auto flex w-full max-w-[1440px] items-start px-3 py-3 sm:px-4 sm:py-4 xl:h-full xl:items-center xl:px-6">
+            <div className="w-full overflow-hidden rounded-md border border-white/10 bg-[#262626]/85 shadow-[0_20px_80px_rgba(0,0,0,0.35)] xl:h-full xl:max-h-[calc(100dvh-2rem)]">
+              <div className="grid h-full xl:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.25fr)]">
                 <SignUpBrandPanel />
 
-                <section className="flex items-start justify-center bg-[#2b2b2b]/70 2xl:min-h-0 2xl:items-center">
-                  <div className="w-full max-w-[580px] p-4 sm:p-5 lg:p-4 2xl:p-6">
+                <section className="flex items-start justify-center bg-[#2b2b2b]/70 xl:min-h-0 xl:items-center">
+                  <div className="w-full max-w-[620px] p-4 sm:p-5 xl:max-h-full xl:overflow-y-auto xl:p-6">
                     <AuthModeSwitch />
 
                     {currentStep !== 'success' ? (
                       <>
                         <SignupStepProgress activeStep={activeStepKey} />
 
-                        <div className="mb-3 flex items-start justify-between gap-4">
+                        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                           <div>
                             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-bleyd-accent/90">
                               Create Account
@@ -901,7 +901,7 @@ export function SignupPage() {
 
                         {currentStep === 'account' ? (
                           <div className="mb-3">
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="grid gap-2 sm:grid-cols-2">
                               <SocialAuthButton
                                 label="Google"
                                 icon={<Chrome className="size-4" aria-hidden="true" />}
@@ -1112,25 +1112,25 @@ export function SignupPage() {
                               </div>
 
                               <div className="grid gap-2 rounded-sm border border-white/10 bg-black/20 p-3 text-sm">
-                                <div className="flex items-center justify-between gap-3">
+                                <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                   <span className="text-white/55">Blader Name</span>
                                   <span className="font-semibold text-white/90">
                                     {form.bladerName || '—'}
                                   </span>
                                 </div>
-                                <div className="flex items-center justify-between gap-3">
+                                <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                   <span className="text-white/55">Email</span>
                                   <span className="truncate font-semibold text-white/90">
                                     {form.email || '—'}
                                   </span>
                                 </div>
-                                <div className="flex items-center justify-between gap-3">
+                                <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                   <span className="text-white/55">Name</span>
                                   <span className="font-semibold text-white/90">
                                     {[form.firstName, form.lastName].filter(Boolean).join(' ') || '—'}
                                   </span>
                                 </div>
-                                <div className="flex items-center justify-between gap-3">
+                                <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                   <span className="text-white/55">Birthday</span>
                                   <span className="font-semibold text-white/90">
                                     {form.birthday || '—'}
@@ -1185,36 +1185,36 @@ export function SignupPage() {
                           ) : null}
                         </div>
 
-                        <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
-                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                            {currentStep !== 'account' ? (
-                              <button
-                                type="button"
-                                onClick={handlePreviousStep}
-                                className="inline-flex h-9 items-center justify-center rounded-sm border border-white/10 bg-black/20 px-4 text-sm font-semibold text-white/85 transition hover:bg-black/30 sm:min-w-[7rem]"
-                              >
-                                Back
-                              </button>
+                          <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                              {currentStep !== 'account' ? (
+                                <button
+                                  type="button"
+                                  onClick={handlePreviousStep}
+                                  className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-white/10 bg-black/20 px-4 text-sm font-semibold text-white/85 transition hover:bg-black/30 sm:min-w-[7rem] sm:w-auto"
+                                >
+                                  Back
+                                </button>
                             ) : null}
                             {currentStep !== 'agreements' ? (
-                              <button
-                                type="button"
-                                onClick={handleNextStep}
-                                className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/35 bg-bleyd-accent/18 px-4 text-sm font-semibold text-bleyd-accent transition hover:bg-bleyd-accent/24 sm:min-w-[8.5rem]"
-                              >
-                                Next Step
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={handleNextStep}
+                                  className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/35 bg-bleyd-accent/18 px-4 text-sm font-semibold text-bleyd-accent transition hover:bg-bleyd-accent/24 sm:min-w-[8.5rem] sm:w-auto"
+                                >
+                                  Next Step
+                                </button>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={handleSubmitRegistration}
-                                disabled={registering}
-                                className="inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/90 px-4 text-sm font-extrabold uppercase tracking-[0.08em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-70 sm:min-w-[11rem]"
-                              >
+                                <button
+                                  type="button"
+                                  onClick={handleSubmitRegistration}
+                                  disabled={registering}
+                                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/90 px-4 text-sm font-extrabold uppercase tracking-[0.08em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-70 sm:min-w-[11rem] sm:w-auto"
+                                >
                                 {registering ? (
                                   <>
                                     <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                                    Creating...
+                                    Creating…
                                   </>
                                 ) : (
                                   'Create Account'
@@ -1233,7 +1233,7 @@ export function SignupPage() {
                               Already registered but not verified?{' '}
                               <span className="font-semibold text-bleyd-accent underline underline-offset-2">
                                 {resendingVerification
-                                  ? 'Sending...'
+                                  ? 'Sending…'
                                   : 'Resend email verification'}
                               </span>
                             </button>
@@ -1282,19 +1282,19 @@ export function SignupPage() {
                         <div className="space-y-4">
                           <div className="rounded-sm border border-white/10 bg-black/20 p-4">
                             <div className="grid gap-2 text-sm">
-                              <div className="flex items-center justify-between gap-3">
+                              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                 <span className="text-white/55">Blader Name</span>
                                 <span className="font-semibold text-white/90">
                                   {registered?.user.blader_name ?? form.bladerName}
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between gap-3">
+                              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                 <span className="text-white/55">Email</span>
                                 <span className="truncate font-semibold text-white/90">
                                   {registered?.user.email ?? form.email}
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between gap-3">
+                              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                 <span className="text-white/55">Role</span>
                                 <span className="font-semibold text-white/90">
                                   {registered?.user.roles?.[0] ?? 'player'}
@@ -1314,18 +1314,18 @@ export function SignupPage() {
                               type="button"
                               onClick={handleResendVerification}
                               disabled={resendingVerification}
-                              className="inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-white/15 bg-white/5 px-4 text-sm font-semibold text-white/90 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-70"
+                              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-white/15 bg-white/5 px-4 text-sm font-semibold text-white/90 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
                             >
                               {resendingVerification ? (
                                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                               ) : null}
                               {resendingVerification
-                                ? 'Sending...'
+                                ? 'Sending…'
                                 : 'Resend Email Verification'}
                             </button>
                             <Link
                               to={routePaths.login}
-                              className="inline-flex h-11 items-center justify-center rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/90 px-4 text-sm font-bold uppercase tracking-[0.08em] text-black transition hover:bg-[#7bd7d3]"
+                              className="inline-flex h-11 w-full items-center justify-center rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/90 px-4 text-sm font-bold uppercase tracking-[0.08em] text-black transition hover:bg-[#7bd7d3] sm:w-auto"
                             >
                               Go to Login
                             </Link>

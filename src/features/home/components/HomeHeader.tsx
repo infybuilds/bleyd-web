@@ -269,15 +269,15 @@ export function HomeHeader({
   }))
 
   return (
-    <header className="rounded-md border border-bleyd-accent/25 bg-black/80 px-2.5 py-2 sm:px-3">
-      <div className="flex items-center gap-2.5 sm:gap-3">
+    <header className="rounded-md border border-bleyd-accent/25 bg-black/80 px-2 py-2 sm:px-3">
+      <div className="flex flex-wrap items-start gap-2.5 sm:flex-nowrap sm:items-center sm:gap-3">
         <Link to={homeHref} className="min-w-0 shrink-0">
           <img
             src={bleydTextDarkMode}
             alt="Bleyd"
             width={230}
             height={58}
-            className="h-8 w-auto max-w-[150px] object-contain sm:h-10 sm:max-w-[180px] md:h-12 md:max-w-[230px]"
+            className="h-8 w-auto max-w-[140px] object-contain sm:h-10 sm:max-w-[180px] md:h-12 md:max-w-[230px]"
           />
         </Link>
 
@@ -298,7 +298,7 @@ export function HomeHeader({
           </nav>
         ) : null}
 
-        <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+        <div className="ml-auto flex shrink-0 items-center justify-end gap-2 self-center sm:self-auto">
           <Sheet
             onOpenChange={(open) => {
               if (!open || !shouldShowNotifications) {
@@ -317,10 +317,10 @@ export function HomeHeader({
                 <Menu className="size-4" />
               </button>
             </SheetTrigger>
-            <SheetContent
-              side="left"
-              className="overscroll-y-contain border-r border-white/10 bg-black p-0 text-white sm:max-w-xs"
-            >
+              <SheetContent
+                side="left"
+                className="overscroll-y-contain border-r border-white/10 bg-black p-0 text-white"
+              >
               <SheetHeader className="border-b border-white/10 pb-3">
                 <SheetTitle className="font-display text-sm uppercase tracking-[0.14em] text-bleyd-accent">
                   Menu
@@ -476,7 +476,7 @@ export function HomeHeader({
                         disabled={isLogoutLoading}
                         className="w-full rounded-sm border-red-500/30 font-display text-[11px] font-semibold uppercase tracking-[0.1em] text-red-400 hover:bg-red-500/10"
                       >
-                        {isLogoutLoading ? 'Logging out...' : 'Logout'}
+                        {isLogoutLoading ? 'Logging out…' : 'Logout'}
                       </Button>
                     ) : null}
                   </div>
@@ -490,7 +490,7 @@ export function HomeHeader({
               to={routePaths.admin}
               discover="none"
               prefetch="none"
-              className="inline-flex h-10 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3.5 font-display text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 sm:h-8 sm:px-4 sm:text-[10px]"
+              className="hidden h-8 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-4 font-display text-[10px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 md:inline-flex"
             >
               Admin Dashboard
             </Link>
@@ -499,7 +499,7 @@ export function HomeHeader({
               to={routePaths.parentRequests}
               discover="none"
               prefetch="none"
-              className="inline-flex h-10 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3.5 font-display text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 sm:h-8 sm:px-4 sm:text-[10px]"
+              className="hidden h-8 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-4 font-display text-[10px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 md:inline-flex"
             >
               Parent Requests
             </Link>
@@ -509,13 +509,13 @@ export function HomeHeader({
               onClick={onStartDuel}
               disabled={ctaDisabled}
               title={startDuelDisabledReason}
-              className="h-10 rounded-sm px-3.5 font-display text-[11px] uppercase tracking-[0.12em] shadow-none sm:h-8 sm:px-4 sm:text-[10px]"
+              className="hidden h-8 rounded-sm px-4 font-display text-[10px] uppercase tracking-[0.12em] shadow-none md:inline-flex"
             >
-              {isStartDuelLoading ? 'Starting...' : 'Start Duel'}
+              {isStartDuelLoading ? 'Starting…' : 'Start Duel'}
             </Button>
           ) : null}
           {canShowDuelRestrictedHint(role) ? (
-            <span className="hidden text-[10px] uppercase tracking-[0.12em] text-white/30 sm:inline">
+            <span className="hidden text-[10px] uppercase tracking-[0.12em] text-white/30 lg:inline">
               This role cannot duel
             </span>
           ) : null}
@@ -569,7 +569,7 @@ export function HomeHeader({
             </DropdownMenu>
           ) : null}
           {isGuestRole(role) ? (
-            <div className="hidden items-center gap-1.5 sm:flex">
+            <div className="hidden items-center gap-1.5 md:flex">
               <Link
                 to={routePaths.login}
                 className="inline-flex h-8 items-center justify-center rounded-sm border border-white/15 bg-white/5 px-2.5 font-display text-[11px] font-semibold uppercase tracking-[0.1em] text-white/85 transition hover:bg-white/10"
@@ -676,7 +676,7 @@ export function HomeHeader({
                       disabled={isLogoutLoading}
                       className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-red-400 focus:text-red-300"
                     >
-                      {isLogoutLoading ? 'Logging out...' : 'Logout'}
+                      {isLogoutLoading ? 'Logging out…' : 'Logout'}
                     </DropdownMenuItem>
                   </>
                 ) : null}
@@ -687,7 +687,7 @@ export function HomeHeader({
       </div>
 
       {(duelFeedbackMessage || (showStartDuel && isStartDuelRoleEligible && startDuelDisabledReason)) && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
+        <div className="mt-2 flex flex-col items-start gap-2 border-t border-white/10 pt-2 sm:flex-row sm:items-center">
           {duelFeedbackMessage ? (
             <Badge tone={duelFeedbackTone}>
               {duelFeedbackTone === 'warning' ? 'Notice' : 'Duel'}

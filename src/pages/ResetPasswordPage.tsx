@@ -94,7 +94,7 @@ export function ResetPasswordPage() {
 
   return (
     <MainLayout>
-      <main className="min-h-screen bg-[#1f1f1f] px-4 py-16 text-white sm:px-6">
+      <main className="min-h-screen bg-[#1f1f1f] px-3 py-10 text-white sm:px-6 sm:py-16">
         <div className="mx-auto w-full max-w-md">
           <section className="rounded-md border border-white/10 bg-[#262626]/85 p-6 shadow-[0_20px_80px_rgba(0,0,0,0.35)] sm:p-7">
             <div className="mb-6 space-y-2">
@@ -168,7 +168,7 @@ export function ResetPasswordPage() {
                 size="lg"
                 className="w-full rounded-sm text-sm font-extrabold uppercase tracking-[0.08em]"
               >
-                {isSubmitting ? 'Resetting Password...' : 'Reset Password'}
+                {isSubmitting ? 'Resetting Password…' : 'Reset Password'}
               </Button>
             </form>
 

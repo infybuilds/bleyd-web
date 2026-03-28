@@ -1498,7 +1498,7 @@ export function TournamentDetailPage() {
                 disabled={isGeneratingSwissRound}
                 className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isGeneratingSwissRound ? 'Generating...' : 'Generate Next Round'}
+                {isGeneratingSwissRound ? 'Generating…' : 'Generate Next Round'}
               </button>
             </div>
             {generateSwissRoundError ? (
@@ -1517,7 +1517,7 @@ export function TournamentDetailPage() {
                 disabled={isGeneratingDoubleStageFinals}
                 className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isGeneratingDoubleStageFinals ? 'Generating...' : 'Generate Finals'}
+                {isGeneratingDoubleStageFinals ? 'Generating…' : 'Generate Finals'}
               </button>
             </div>
             {generateDoubleStageFinalsError ? (
@@ -2057,7 +2057,7 @@ export function TournamentDetailPage() {
                     className="w-full rounded-sm border border-white/15 bg-black/35 px-2 py-1.5 text-xs text-white/85 focus:outline-none focus:ring-2 focus:ring-bleyd-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <option value="" disabled>
-                      {isAssigning ? 'Assigning...' : '— Select a pending match —'}
+                      {isAssigning ? 'Assigning…' : '— Select a pending match —'}
                     </option>
                     {unassignedPendingMatches.map((match) => {
                       const p1 = resolveMatchParticipantName(match, 1)
@@ -2112,7 +2112,7 @@ export function TournamentDetailPage() {
                 disabled={isRandomizingSeeds}
                 className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isRandomizingSeeds ? 'Randomizing...' : 'Randomize Seeds'}
+                {isRandomizingSeeds ? 'Randomizing…' : 'Randomize Seeds'}
               </button>
             </div>
             {randomizeSeedsError ? (
@@ -2230,7 +2230,7 @@ export function TournamentDetailPage() {
                 className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-red-500/60 bg-red-500/80 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
-                {isDeletingPlayer ? 'Removing...' : 'Remove Player'}
+                {isDeletingPlayer ? 'Removing…' : 'Remove Player'}
               </button>
             </DialogFooter>
           </DialogContent>
@@ -2281,7 +2281,7 @@ export function TournamentDetailPage() {
                     disabled={confirmingPlayerId === player.id}
                     className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/65 bg-bleyd-accent/15 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {confirmingPlayerId === player.id ? 'Confirming...' : 'Accept registration'}
+                    {confirmingPlayerId === player.id ? 'Confirming…' : 'Accept registration'}
                   </button>
                 </div>
               </CardInset>
@@ -2310,7 +2310,7 @@ export function TournamentDetailPage() {
                     className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/65 bg-bleyd-accent/15 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {confirmingPlayerId === player.id
-                      ? 'Confirming...'
+                      ? 'Confirming…'
                       : !hasCheckInWindowOpened
                         ? checkInOpensAtLabel
                           ? `Opens @ ${checkInOpensAtLabel}`
@@ -2330,7 +2330,7 @@ export function TournamentDetailPage() {
 
   return (
     <MainLayout>
-      <div className="mx-auto w-full max-w-[1600px] px-2 py-3 sm:px-3 sm:py-4">
+      <div className="bleyd-page-shell">
         <SiteNavbar />
 
         <main className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
@@ -2351,19 +2351,19 @@ export function TournamentDetailPage() {
                   <UserRound className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
                   Players: {playersCount}
                 </span>
-                <span>•</span>
+                <span className="hidden text-white/35 sm:inline">•</span>
                 <span className="inline-flex items-center gap-1">
                   <Trophy className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
                   Type: {typeLabel}
                 </span>
-                <span>•</span>
+                <span className="hidden text-white/35 sm:inline">•</span>
                 <span className="inline-flex items-center gap-1">
                   <CalendarDays className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
                   {formatScheduleRange(tournament?.starts_at, tournament?.ends_at)}
                 </span>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
               <Badge tone="muted">{statusLabel}</Badge>
               {isOrganizerOwner &&
               idOrSlug &&
@@ -2385,7 +2385,7 @@ export function TournamentDetailPage() {
                   className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-transparent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white/88 transition disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Play className="size-3.5" aria-hidden="true" />
-                  {isStartingTournament ? 'Starting...' : isTournamentOngoing ? 'Started' : 'Start'}
+                  {isStartingTournament ? 'Starting…' : isTournamentOngoing ? 'Started' : 'Start'}
                 </button>
               ) : null}
             </div>
@@ -2397,7 +2397,7 @@ export function TournamentDetailPage() {
           {isLoading ? (
             <Card className="border-white/10 bg-black/30">
               <CardContent className="py-10 text-center text-sm text-white/65">
-                Loading tournament details...
+                Loading tournament details…
               </CardContent>
             </Card>
           ) : errorMessage ? (
@@ -2427,10 +2427,10 @@ export function TournamentDetailPage() {
                     type="button"
                     onClick={() => void handleSelfCheckInTournament()}
                     disabled={isCheckingInTournament || !canSelfCheckInNow}
-                    className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                   >
                     {isCheckingInTournament
-                      ? 'Checking in...'
+                      ? 'Checking in…'
                       : !hasCheckInWindowOpened && checkInOpensAtLabel
                         ? `Opens @ ${checkInOpensAtLabel}`
                         : hasTournamentStarted
@@ -2443,9 +2443,9 @@ export function TournamentDetailPage() {
                     type="button"
                     onClick={() => void handleRegisterTournament()}
                     disabled={isRegisteringTournament}
-                    className="inline-flex h-9 items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                   >
-                    {isRegisteringTournament ? 'Registering...' : 'Register'}
+                    {isRegisteringTournament ? 'Registering…' : 'Register'}
                   </button>
                 ) : null}
                 {authSession.capabilities.can_access_admin_panel && !canRegisterToTournament && !isOrganizerOwner && !tournament?.viewer_player?.id ? (
@@ -2454,19 +2454,19 @@ export function TournamentDetailPage() {
               </CardContent>
             </Card>
           ) : (
-            <section className="grid gap-3 lg:grid-cols-[180px_1fr]">
-              <Card className="border-white/10 bg-black/30">
+            <section className="grid gap-3 xl:grid-cols-[180px_1fr]">
+              <Card className="overflow-hidden border-white/10 bg-black/30">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs">View</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-1">
+                <CardContent className="flex gap-2 overflow-x-auto pb-1 xl:block xl:space-y-1 xl:overflow-visible">
                   {tabs.map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
                       className={cn(
-                        'flex h-9 w-full items-center rounded-sm border px-3 text-left text-sm transition',
+                        'flex h-9 shrink-0 items-center rounded-sm border px-3 text-left text-sm transition xl:w-full',
                         activeTab === tab.id
                           ? 'border-bleyd-accent/45 bg-bleyd-accent/20 text-white'
                           : 'border-white/10 bg-black/25 text-white/78 hover:border-white/20 hover:text-white',
@@ -2495,11 +2495,11 @@ export function TournamentDetailPage() {
 
           {selectedMatch ? (
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-3 py-4"
+              className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 px-3 py-4 sm:items-center"
               role="dialog"
               aria-modal="true"
             >
-              <div className="w-full max-w-2xl rounded-md border border-bleyd-accent/35 bg-[linear-gradient(160deg,rgba(6,19,22,0.96)_0%,rgba(4,10,14,0.98)_55%,rgba(2,6,9,0.98)_100%)] p-4 shadow-[0_20px_60px_rgba(0,0,0,0.55)]">
+              <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-md border border-bleyd-accent/35 bg-[linear-gradient(160deg,rgba(6,19,22,0.96)_0%,rgba(4,10,14,0.98)_55%,rgba(2,6,9,0.98)_100%)] p-4 shadow-[0_20px_60px_rgba(0,0,0,0.55)]">
                 <div className="mb-3 flex items-center justify-between gap-2 border-b border-bleyd-accent/25 pb-2">
                   <div className="flex items-center gap-2">
                     <button
@@ -2538,108 +2538,110 @@ export function TournamentDetailPage() {
                   </button>
                 </div>
 
-                {matchModalTab === 'details' ? (
-                  <div className="space-y-3">
-                    <CardInset className="border-bleyd-accent/25 bg-black/30">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/70">
-                          Match {selectedMatch.match_number ?? selectedMatch.id}
-                        </p>
-                        <Badge>{formatLabelFromKey(resolveMatchStatusKey(selectedMatch))}</Badge>
-                      </div>
-                      <div className="mt-2 space-y-1 text-sm text-white/82">
-                        <p>{resolveMatchParticipantName(selectedMatch, 1)}</p>
-                        <p>{resolveMatchParticipantName(selectedMatch, 2)}</p>
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-2 text-xs text-white/60">
-                        {selectedMatch.station?.name ? <span>Station: {selectedMatch.station.name}</span> : null}
-                        {selectedMatch.round?.round_number ? <span>Round: {selectedMatch.round.round_number}</span> : null}
-                        {selectedMatch.round?.bracket ? (
-                          <span>Bracket: {formatLabelFromKey(selectedMatch.round.bracket)}</span>
-                        ) : null}
-                      </div>
-                    </CardInset>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <CardInset className="border-bleyd-accent/25 bg-black/30">
-                      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/74">
-                        Enter scores
-                      </p>
-                      <div className="grid gap-2 md:grid-cols-[1fr_100px]">
-                        <label className="text-sm text-white/82">{resolveMatchParticipantName(selectedMatch, 1)}</label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={participant1ScoreInput}
-                          onChange={(event) => setParticipant1ScoreInput(event.target.value)}
-                          className="h-9 rounded-sm border border-white/12 bg-black/35 px-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
-                        />
-                        <label className="text-sm text-white/82">{resolveMatchParticipantName(selectedMatch, 2)}</label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={participant2ScoreInput}
-                          onChange={(event) => setParticipant2ScoreInput(event.target.value)}
-                          className="h-9 rounded-sm border border-white/12 bg-black/35 px-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
-                        />
-                      </div>
-                    </CardInset>
-
-                    <CardInset className="border-bleyd-accent/25 bg-black/30">
-                      <p className="mb-2 text-center text-2xl font-semibold italic text-bleyd-accent">Verify the winner</p>
-                      <div className="mx-auto flex max-w-[320px] overflow-hidden rounded-md border border-bleyd-accent/35 bg-black/35">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setReportResult('p1')
-                            setReportWinnerId(selectedMatch.participant1_id ?? null)
-                          }}
-                          className={cn(
-                            'h-9 flex-1 px-3 text-xs font-semibold uppercase tracking-[0.16em] transition',
-                            reportWinnerId === (selectedMatch.participant1_id ?? null)
-                              ? 'bg-bleyd-accent/28 text-white'
-                              : 'text-white/70 hover:bg-bleyd-accent/12',
-                          )}
-                        >
-                          {resolveMatchParticipantName(selectedMatch, 1)}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setReportResult('p2')
-                            setReportWinnerId(selectedMatch.participant2_id ?? null)
-                          }}
-                          className={cn(
-                            'h-9 flex-1 border-l border-bleyd-accent/30 px-3 text-xs font-semibold uppercase tracking-[0.16em] transition',
-                            reportWinnerId === (selectedMatch.participant2_id ?? null)
-                              ? 'bg-bleyd-accent/28 text-white'
-                              : 'text-white/70 hover:bg-bleyd-accent/12',
-                          )}
-                        >
-                          {resolveMatchParticipantName(selectedMatch, 2)}
-                        </button>
-                      </div>
-                    </CardInset>
-
-                    <p className="text-center text-xs text-[#ff0101]">
-                      Draw is disabled for elimination match reporting.
-                    </p>
-                    {reportErrorMessage ? (
-                      <p className="text-center text-sm text-[#f2b36f]">{reportErrorMessage}</p>
-                    ) : null}
-                    <div className="flex justify-center">
-                      <button
-                        type="button"
-                        onClick={() => void handleReportMatchResult()}
-                        disabled={reportingMatchId !== null}
-                        className="inline-flex h-10 min-w-44 items-center justify-center rounded-full border border-bleyd-accent/70 bg-bleyd-accent/25 px-5 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-bleyd-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-65"
-                      >
-                        {reportingMatchId !== null ? 'Submitting...' : 'Submit Scores'}
-                      </button>
+                <div className="overflow-y-auto pr-1">
+                  {matchModalTab === 'details' ? (
+                    <div className="space-y-3">
+                      <CardInset className="border-bleyd-accent/25 bg-black/30">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/70">
+                            Match {selectedMatch.match_number ?? selectedMatch.id}
+                          </p>
+                          <Badge>{formatLabelFromKey(resolveMatchStatusKey(selectedMatch))}</Badge>
+                        </div>
+                        <div className="mt-2 space-y-1 text-sm text-white/82">
+                          <p>{resolveMatchParticipantName(selectedMatch, 1)}</p>
+                          <p>{resolveMatchParticipantName(selectedMatch, 2)}</p>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-2 text-xs text-white/60">
+                          {selectedMatch.station?.name ? <span>Station: {selectedMatch.station.name}</span> : null}
+                          {selectedMatch.round?.round_number ? <span>Round: {selectedMatch.round.round_number}</span> : null}
+                          {selectedMatch.round?.bracket ? (
+                            <span>Bracket: {formatLabelFromKey(selectedMatch.round.bracket)}</span>
+                          ) : null}
+                        </div>
+                      </CardInset>
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="space-y-3">
+                      <CardInset className="border-bleyd-accent/25 bg-black/30">
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/74">
+                          Enter scores
+                        </p>
+                        <div className="grid gap-2 md:grid-cols-[1fr_100px]">
+                          <label className="text-sm text-white/82">{resolveMatchParticipantName(selectedMatch, 1)}</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={participant1ScoreInput}
+                            onChange={(event) => setParticipant1ScoreInput(event.target.value)}
+                            className="h-9 rounded-sm border border-white/12 bg-black/35 px-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                          />
+                          <label className="text-sm text-white/82">{resolveMatchParticipantName(selectedMatch, 2)}</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={participant2ScoreInput}
+                            onChange={(event) => setParticipant2ScoreInput(event.target.value)}
+                            className="h-9 rounded-sm border border-white/12 bg-black/35 px-2 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                          />
+                        </div>
+                      </CardInset>
+
+                      <CardInset className="border-bleyd-accent/25 bg-black/30">
+                        <p className="mb-2 text-center text-2xl font-semibold italic text-bleyd-accent">Verify the winner</p>
+                        <div className="mx-auto flex max-w-full flex-col overflow-hidden rounded-md border border-bleyd-accent/35 bg-black/35 sm:max-w-[320px] sm:flex-row">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReportResult('p1')
+                              setReportWinnerId(selectedMatch.participant1_id ?? null)
+                            }}
+                            className={cn(
+                              'h-9 flex-1 px-3 text-xs font-semibold uppercase tracking-[0.16em] transition',
+                              reportWinnerId === (selectedMatch.participant1_id ?? null)
+                                ? 'bg-bleyd-accent/28 text-white'
+                                : 'text-white/70 hover:bg-bleyd-accent/12',
+                            )}
+                          >
+                            {resolveMatchParticipantName(selectedMatch, 1)}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReportResult('p2')
+                              setReportWinnerId(selectedMatch.participant2_id ?? null)
+                            }}
+                            className={cn(
+                              'h-9 flex-1 border-t border-bleyd-accent/30 px-3 text-xs font-semibold uppercase tracking-[0.16em] transition sm:border-l sm:border-t-0',
+                              reportWinnerId === (selectedMatch.participant2_id ?? null)
+                                ? 'bg-bleyd-accent/28 text-white'
+                                : 'text-white/70 hover:bg-bleyd-accent/12',
+                            )}
+                          >
+                            {resolveMatchParticipantName(selectedMatch, 2)}
+                          </button>
+                        </div>
+                      </CardInset>
+
+                      <p className="text-center text-xs text-[#ff0101]">
+                        Draw is disabled for elimination match reporting.
+                      </p>
+                      {reportErrorMessage ? (
+                        <p className="text-center text-sm text-[#f2b36f]">{reportErrorMessage}</p>
+                      ) : null}
+                      <div className="flex justify-center">
+                        <button
+                          type="button"
+                          onClick={() => void handleReportMatchResult()}
+                          disabled={reportingMatchId !== null}
+                          className="inline-flex h-10 w-full items-center justify-center rounded-full border border-bleyd-accent/70 bg-bleyd-accent/25 px-5 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-bleyd-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-65 sm:w-auto sm:min-w-44"
+                        >
+                          {reportingMatchId !== null ? 'Submitting…' : 'Submit Scores'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           ) : null}

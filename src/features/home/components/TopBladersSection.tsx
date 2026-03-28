@@ -12,6 +12,7 @@ type TopBladersSectionProps = {
   source?: 'mock' | 'api'
   errorMessage?: string
   onRetry?: () => void
+  onSelectBlader?: (item: TopBlader) => void
 }
 
 export function TopBladersSection({
@@ -20,9 +21,18 @@ export function TopBladersSection({
   source = 'mock',
   errorMessage,
   onRetry,
+  onSelectBlader,
 }: TopBladersSectionProps) {
   const isLoading = status === 'loading'
   const isDeferred = status === 'idle'
+  const canSelectBlader = typeof onSelectBlader === 'function'
+
+  function formatRankLabel(rank: number) {
+    if (rank === 1) return '1st'
+    if (rank === 2) return '2nd'
+    if (rank === 3) return '3rd'
+    return `${rank}th`
+  }
 
   return (
     <SectionShell
@@ -81,43 +91,65 @@ export function TopBladersSection({
               <span>Blader</span>
               <span className="text-right">Pts</span>
             </div>
-            {items.map((item, index) => (
-              <div
-                key={item.id}
-                className="grid grid-cols-[3rem_minmax(0,1fr)_4.25rem] items-center gap-2 px-3 py-2.5 [&:not(:last-child)]:border-b [&:not(:last-child)]:border-white/8"
-              >
-                <div className="text-center">
-                  <div className="font-display text-xs uppercase tracking-[0.05em] text-bleyd-accent">
-                    {item.rank === 1
-                      ? '1st'
-                      : item.rank === 2
-                        ? '2nd'
-                        : item.rank === 3
-                          ? '3rd'
-                          : `${item.rank}th`}
-                  </div>
-                </div>
+            {items.map((item, index) => {
+              const pointsToneClass = index < 3 ? 'text-bleyd-accent' : 'text-white/85'
+              const rowClasses = [
+                'grid grid-cols-[3rem_minmax(0,1fr)_4.25rem] items-center gap-2 px-3 py-2.5',
+                '[&:not(:last-child)]:border-b [&:not(:last-child)]:border-white/8',
+              ]
 
-                <div className="min-w-0">
-                  <div className="truncate font-display text-sm uppercase tracking-[0.04em] text-white">
-                    {item.name}
-                  </div>
-                  <div className="truncate text-xs uppercase tracking-[0.06em] text-white/50">
-                    {item.city}
-                  </div>
-                </div>
+              if (canSelectBlader) {
+                rowClasses.push(
+                  'w-full text-left transition hover:bg-white/6 hover:text-white',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-bleyd-accent/55',
+                )
+              }
 
-                <div className="text-right">
-                  <div
-                    className={`whitespace-nowrap text-sm font-semibold uppercase tracking-[0.04em] ${
-                      index < 3 ? 'text-bleyd-accent' : 'text-white/85'
-                    }`}
-                  >
-                    {item.points}
+              const rowContent = (
+                <>
+                  <div className="text-center">
+                    <div className="font-display text-xs uppercase tracking-[0.05em] text-bleyd-accent">
+                      {formatRankLabel(item.rank)}
+                    </div>
                   </div>
-                </div>
-              </div>
-            ))}
+
+                  <div className="min-w-0">
+                    <div className="truncate font-display text-sm uppercase tracking-[0.04em] text-white">
+                      {item.name}
+                    </div>
+                    <div className="truncate text-xs uppercase tracking-[0.06em] text-white/50">
+                      {item.city}
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <div className={`whitespace-nowrap text-sm font-semibold uppercase tracking-[0.04em] ${pointsToneClass}`}>
+                      {item.points}
+                    </div>
+                  </div>
+                </>
+              )
+
+              if (!canSelectBlader) {
+                return (
+                  <div key={item.id} className={rowClasses.join(' ')}>
+                    {rowContent}
+                  </div>
+                )
+              }
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectBlader(item)}
+                  className={rowClasses.join(' ')}
+                  aria-label={`Open ${item.name} stats`}
+                >
+                  {rowContent}
+                </button>
+              )
+            })}
           </div>
         ) : null}
       </CardInset>

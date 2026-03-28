@@ -1,4 +1,5 @@
 import { apiRequest, getApiBaseUrl } from '../../../services/http/client'
+import { getStoredActiveProfileId } from '../../auth/utils/authSessionStorage'
 import { resolveApiAssetUrl } from '../../../utils/asset-url'
 import {
   fetchRankingBoardScores,
@@ -257,13 +258,21 @@ function toTopBlader(item: RankingScoreResource, index: number): TopBlader {
   const user = item.user
   const pointsValue =
     typeof item.points === 'number' ? item.points.toString() : (item.points ?? '0')
+  const city = user?.profile?.city ?? user?.city ?? item.city ?? 'Unknown City'
+  const province = user?.province ?? ''
+  const rankPosition = item.rank_position && item.rank_position > 0 ? item.rank_position : index + 1
 
   return {
     id: String(item.id),
-    rank: item.rank_position && item.rank_position > 0 ? item.rank_position : index + 1,
+    rank: rankPosition,
     name: user?.blader_name ?? 'Unknown Blader',
-    city: user?.profile?.city ?? user?.city ?? item.city ?? 'Unknown City',
+    city,
+    province,
     points: `${pointsValue} PTS`,
+    rawPoints: pointsValue,
+    wins: item.wins ?? 0,
+    losses: item.losses ?? 0,
+    rankPosition,
   }
 }
 
@@ -519,12 +528,20 @@ export function openHomepageDuelStream(
   const start = async () => {
     while (!isClosed && !controller.signal.aborted) {
       try {
+        const activeProfileId = getStoredActiveProfileId()
+        const headers = new Headers({
+          Accept: 'text/event-stream',
+          'X-Requested-With': 'XMLHttpRequest',
+        })
+
+        if (activeProfileId && activeProfileId > 0) {
+          headers.set('X-Active-Player-Profile', String(activeProfileId))
+        }
+
         const response = await fetch(`${getApiBaseUrl()}/duels/stream`, {
           method: 'GET',
-          headers: {
-            Accept: 'text/event-stream',
-            Authorization: `Bearer ${token}`,
-          },
+          headers,
+          credentials: 'include',
           signal: controller.signal,
         })
 

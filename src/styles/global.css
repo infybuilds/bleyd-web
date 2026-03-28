@@ -59,6 +59,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --bleyd-scrollbar-size: 0.72rem;
+  --bleyd-scrollbar-track: rgb(11 17 18 / 0.92);
+  --bleyd-scrollbar-thumb: rgb(100 198 194 / 0.54);
+  --bleyd-scrollbar-thumb-hover: rgb(123 215 211 / 0.78);
+  --bleyd-scrollbar-thumb-border: rgb(5 7 8 / 0.72);
 }
 
 @layer base {
@@ -66,6 +71,10 @@
   body,
   #root {
     min-height: 100%;
+  }
+
+  html {
+    color-scheme: dark;
   }
 
   body {
@@ -86,6 +95,41 @@
   }
   * {
     @apply border-border outline-ring/50;
+  }
+
+  :where([data-scrollbar-theme='bleyd'], [data-scrollbar-theme='bleyd'] *) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--bleyd-scrollbar-thumb) var(--bleyd-scrollbar-track);
+  }
+
+  :where([data-scrollbar-theme='bleyd'], [data-scrollbar-theme='bleyd'] *)::-webkit-scrollbar {
+    width: var(--bleyd-scrollbar-size);
+    height: var(--bleyd-scrollbar-size);
+  }
+
+  :where([data-scrollbar-theme='bleyd'], [data-scrollbar-theme='bleyd'] *)::-webkit-scrollbar-track {
+    background:
+      linear-gradient(180deg, rgb(18 26 28 / 0.96) 0%, rgb(11 17 18 / 0.96) 100%);
+    border-radius: 999px;
+  }
+
+  :where([data-scrollbar-theme='bleyd'], [data-scrollbar-theme='bleyd'] *)::-webkit-scrollbar-thumb {
+    background:
+      linear-gradient(180deg, rgb(123 215 211 / 0.92) 0%, rgb(100 198 194 / 0.7) 100%);
+    border: 2px solid var(--bleyd-scrollbar-thumb-border);
+    border-radius: 999px;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.08),
+      0 0 12px rgb(100 198 194 / 0.14);
+  }
+
+  :where([data-scrollbar-theme='bleyd'], [data-scrollbar-theme='bleyd'] *)::-webkit-scrollbar-thumb:hover {
+    background:
+      linear-gradient(180deg, rgb(151 228 224 / 0.98) 0%, var(--bleyd-scrollbar-thumb-hover) 100%);
+  }
+
+  :where([data-scrollbar-theme='bleyd'], [data-scrollbar-theme='bleyd'] *)::-webkit-scrollbar-corner {
+    background: transparent;
   }
 }
 
@@ -165,6 +209,52 @@
 }
 
 @layer utilities {
+  .bleyd-page-shell {
+    width: 100%;
+    max-width: 1600px;
+    margin-inline: auto;
+    padding-inline: 0.75rem;
+    padding-block: 0.75rem;
+  }
+
+  .bleyd-page-shell--narrow {
+    max-width: 1200px;
+  }
+
+  .bleyd-page-shell--landing {
+    max-width: 1440px;
+  }
+
+  .bleyd-page-shell--footer {
+    padding-top: 0;
+    padding-bottom: 0.75rem;
+  }
+
+  .bleyd-page-shell--loose {
+    padding-block: 1rem;
+  }
+
+  @media (min-width: 640px) {
+    .bleyd-page-shell {
+      padding-inline: 1rem;
+      padding-block: 1rem;
+    }
+
+    .bleyd-page-shell--footer {
+      padding-bottom: 1rem;
+    }
+
+    .bleyd-page-shell--loose {
+      padding-block: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .bleyd-page-shell {
+      padding-inline: 1.25rem;
+    }
+  }
+
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;

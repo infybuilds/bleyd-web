@@ -1,5 +1,6 @@
 import axios, { type AxiosError } from 'axios'
 import { apiAxios } from '../../../services/http/axiosClient'
+import type { ChildAccountUpgradeSummary } from '../../auth/services/authService'
 import type {
   ManagedChildProfile,
   ManagedChildProfilesResponse,
@@ -9,6 +10,11 @@ import type {
 type SaveChildProfileResponse = {
   message: string
   data: ManagedChildProfile
+}
+
+type ChildAccountUpgradeResponse = {
+  message: string
+  data: ChildAccountUpgradeSummary
 }
 
 export class ChildProfileApiError extends Error {
@@ -109,5 +115,21 @@ export async function removeChildProfile(childId: number): Promise<{ message: st
     return response.data
   } catch (error) {
     throw toChildProfileApiError(error, 'Unable to remove child profile.')
+  }
+}
+
+export async function initiateChildAccountUpgrade(
+  childId: number,
+  email: string,
+): Promise<ChildAccountUpgradeResponse> {
+  try {
+    const response = await apiAxios.post<ChildAccountUpgradeResponse>(
+      `/parent/children/${childId}/upgrade-account`,
+      { email: email.trim() },
+    )
+
+    return response.data
+  } catch (error) {
+    throw toChildProfileApiError(error, 'Unable to start the child account upgrade.')
   }
 }

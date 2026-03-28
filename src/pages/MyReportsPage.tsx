@@ -200,7 +200,7 @@ function AppealDialog({ open, onOpenChange, onConfirm }: AppealDialogProps) {
               <textarea
                 id="appeal-message"
                 rows={5}
-                placeholder="Explain your side of the story..."
+                placeholder="Explain your side of the story…"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 className={cn(
@@ -362,7 +362,7 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
 
       {/* Actions */}
       {!successMessage && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Button
             variant="outline"
             size="sm"
@@ -380,7 +380,7 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
           <button
             type="button"
             onClick={toggleComments}
-            className="ml-auto inline-flex items-center gap-1 text-xs text-white/50 transition hover:text-white/80"
+            className="inline-flex items-center gap-1 text-xs text-white/50 transition hover:text-white/80 sm:ml-auto"
           >
             {toggleLabel}
             {commentsOpen ? (
@@ -495,7 +495,7 @@ export function MyReportsPage() {
   return (
     <MainLayout>
       <SiteNavbar sticky />
-      <div className="mx-auto w-full max-w-[1600px] px-2 py-4 sm:px-3 sm:py-6">
+      <div className="bleyd-page-shell bleyd-page-shell--loose">
         <Card>
           <CardHeader>
             <CardTitle>My Reports</CardTitle>

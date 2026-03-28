@@ -156,7 +156,7 @@ export function ParentDashboardPage() {
 
   return (
     <MainLayout>
-      <div className="mx-auto min-h-screen w-full max-w-[1200px] px-2 py-3 sm:px-3 sm:py-4">
+      <div className="bleyd-page-shell bleyd-page-shell--narrow min-h-screen">
         <SiteNavbar />
 
         <section className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
@@ -177,7 +177,7 @@ export function ParentDashboardPage() {
                   </div>
                 </div>
 
-                <Button onClick={handleOpenCreateDialog} disabled={isAtLimit} className="min-w-40 self-start lg:self-auto">
+                <Button onClick={handleOpenCreateDialog} disabled={isAtLimit} className="min-w-40 self-start w-full sm:w-auto lg:self-auto">
                   <Plus className="size-4" aria-hidden="true" />
                   {isAtLimit ? 'Profile Limit Reached' : 'Add Child Profile'}
                 </Button>
@@ -185,7 +185,7 @@ export function ParentDashboardPage() {
             </CardHeader>
 
             <CardContent className="space-y-4 pt-3">
-              <div className="grid gap-3 md:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <CardInset className="border-white/10 bg-[linear-gradient(180deg,rgba(100,198,194,0.12),rgba(100,198,194,0.02))]">
                   <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Profiles Created</p>
                   <p className="mt-2 text-2xl font-semibold text-white">{meta.count}</p>

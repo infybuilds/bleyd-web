@@ -13,6 +13,8 @@ type RequestOptions = {
 const DEFAULT_API_BASE_URL = '/api/v1'
 const DEFAULT_REQUEST_TIMEOUT_MS = 15000
 
+let csrfCookieRequest: Promise<void> | null = null
+
 function normalizeBaseUrl(rawBase?: string) {
   const base = (rawBase ?? DEFAULT_API_BASE_URL).trim()
 
@@ -25,6 +27,71 @@ function normalizeBaseUrl(rawBase?: string) {
 
 export function getApiBaseUrl() {
   return normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL)
+}
+
+function resolveApiOriginUrl() {
+  const baseUrl = getApiBaseUrl()
+  const root = baseUrl.replace(/\/api\/v\d+$/, '').replace(/\/api$/, '')
+
+  return root || ''
+}
+
+export function getSanctumCsrfCookieUrl() {
+  return `${resolveApiOriginUrl()}/sanctum/csrf-cookie`
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') {
+    return null
+  }
+
+  const encodedName = `${encodeURIComponent(name)}=`
+  const entry = document.cookie
+    .split('; ')
+    .find((cookie) => cookie.startsWith(encodedName))
+
+  if (!entry) {
+    return null
+  }
+
+  return decodeURIComponent(entry.slice(encodedName.length))
+}
+
+export function readXsrfTokenCookie() {
+  return readCookie('XSRF-TOKEN')
+}
+
+function shouldAttachCsrfHeader(method: HttpMethod) {
+  return method !== 'GET'
+}
+
+export async function ensureCsrfCookie() {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  if (readXsrfTokenCookie()) {
+    return
+  }
+
+  if (!csrfCookieRequest) {
+    csrfCookieRequest = fetch(getSanctumCsrfCookieUrl(), {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    }).then((response) => {
+      if (!response.ok) {
+        throw new Error(`Unable to initialize CSRF cookie: HTTP ${response.status}`)
+      }
+    }).finally(() => {
+      csrfCookieRequest = null
+    })
+  }
+
+  await csrfCookieRequest
 }
 
 function resolveRequestTimeoutMs(explicitTimeoutMs?: number) {
@@ -47,18 +114,24 @@ export async function apiRequest<T>(
   const url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`
   const headers = new Headers()
   headers.set('Accept', 'application/json')
+  headers.set('X-Requested-With', 'XMLHttpRequest')
 
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
   }
 
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`)
-  }
-
   const activeProfileId = getStoredActiveProfileId()
   if (token && activeProfileId && activeProfileId > 0) {
     headers.set('X-Active-Player-Profile', String(activeProfileId))
+  }
+
+  if (shouldAttachCsrfHeader(method)) {
+    await ensureCsrfCookie()
+
+    const xsrfToken = readXsrfTokenCookie()
+    if (xsrfToken) {
+      headers.set('X-XSRF-TOKEN', xsrfToken)
+    }
   }
 
   const requestTimeoutMs = resolveRequestTimeoutMs(timeoutMs)
@@ -75,6 +148,7 @@ export async function apiRequest<T>(
     response = await fetch(url, {
       method,
       headers,
+      credentials: 'include',
       signal: timeoutController.signal,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })

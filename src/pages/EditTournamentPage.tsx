@@ -480,7 +480,7 @@ export function EditTournamentPage() {
     return (
       <MainLayout>
         <div className="flex min-h-screen flex-col">
-          <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+          <div className="bleyd-page-shell flex-1">
             <SiteNavbar />
             <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
               <p className="text-sm text-white/65">Loading Tournament…</p>
@@ -495,7 +495,7 @@ export function EditTournamentPage() {
     return (
       <MainLayout>
         <div className="flex min-h-screen flex-col">
-          <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+          <div className="bleyd-page-shell flex-1">
             <SiteNavbar />
             <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
               <p className="text-sm text-[#f2b36f]">{loadError}</p>
@@ -518,7 +518,7 @@ export function EditTournamentPage() {
   return (
     <MainLayout>
       <div className="flex min-h-screen flex-col">
-        <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+        <div className="bleyd-page-shell flex-1">
           <SiteNavbar />
 
           <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
@@ -548,7 +548,7 @@ export function EditTournamentPage() {
 
             <form
               onSubmit={handleSubmit}
-              className="mt-5 grid gap-6 lg:grid-cols-[1.15fr_1fr]"
+              className="mt-5 grid gap-6 xl:grid-cols-[1.15fr_1fr]"
             >
               <fieldset disabled={!isEditable || isSubmitting} className="contents">
                 <div className="space-y-4">
@@ -625,7 +625,7 @@ export function EditTournamentPage() {
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
                       Tournament Location
                     </p>
-                    <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="grid gap-2 lg:grid-cols-3">
                       <label className="block">
                         <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
                           Region

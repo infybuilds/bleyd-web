@@ -498,7 +498,7 @@ export function CreateTournamentPage() {
   return (
     <MainLayout>
       <div className="flex min-h-screen flex-col">
-        <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+        <div className="bleyd-page-shell flex-1">
           <SiteNavbar />
 
           <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
@@ -518,7 +518,7 @@ export function CreateTournamentPage() {
               </Link>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+            <form onSubmit={handleSubmit} className="mt-5 grid gap-6 xl:grid-cols-[1.15fr_1fr]">
               <div className="space-y-4">
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
@@ -555,7 +555,7 @@ export function CreateTournamentPage() {
                   <textarea
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
-                    placeholder="Add tournament details..."
+                    placeholder="Add tournament details…"
                     rows={5}
                     className="w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 py-2 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
                   />
@@ -586,7 +586,7 @@ export function CreateTournamentPage() {
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
                     Tournament Location
                   </p>
-                  <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="grid gap-2 lg:grid-cols-3">
                     <label className="block">
                       <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
                         Region
@@ -598,7 +598,7 @@ export function CreateTournamentPage() {
                         className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <option value="">
-                          {isLoadingRegions ? 'Loading regions...' : 'Select region'}
+                          {isLoadingRegions ? 'Loading regions…' : 'Select region'}
                         </option>
                         {regionOptions.map((option) => (
                           <option key={option.id} value={String(option.id)}>
@@ -619,7 +619,7 @@ export function CreateTournamentPage() {
                         className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <option value="">
-                          {isLoadingProvinces ? 'Loading provinces...' : 'Select province'}
+                          {isLoadingProvinces ? 'Loading provinces…' : 'Select province'}
                         </option>
                         {provinceOptions.map((option) => (
                           <option key={option.id} value={String(option.id)}>
@@ -640,7 +640,7 @@ export function CreateTournamentPage() {
                         className="h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <option value="">
-                          {isLoadingCities ? 'Loading cities...' : 'Select city'}
+                          {isLoadingCities ? 'Loading cities…' : 'Select city'}
                         </option>
                         {cityOptions.map((option) => (
                           <option key={option.id} value={String(option.id)}>
@@ -1104,7 +1104,7 @@ export function CreateTournamentPage() {
                     disabled={isSubmitting}
                     className="inline-flex h-9 min-w-36 items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-black shadow-[0_0_0_1px_rgba(100,198,194,0.35),0_0_20px_rgba(100,198,194,0.16)] transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-65"
                   >
-                    {isSubmitting ? 'Creating...' : 'Create tournament'}
+                    {isSubmitting ? 'Creating…' : 'Create tournament'}
                   </button>
                 </div>
               </div>

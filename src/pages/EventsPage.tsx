@@ -948,7 +948,7 @@ export function EventsPage() {
   return (
     <MainLayout>
       <div className="flex min-h-screen flex-col">
-        <div className="mx-auto w-full max-w-[1600px] flex-1 px-2 py-3 sm:px-3 sm:py-4">
+        <div className="bleyd-page-shell flex-1">
           <SiteNavbar />
 
           <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
@@ -1090,7 +1090,7 @@ export function EventsPage() {
                                     message={firstError(organizerRequestFieldErrors, 'id_back_image')}
                                   />
                                 </div>
-                                <div className="flex justify-end gap-2">
+                                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                                   <Button
                                     type="button"
                                     variant="muted"

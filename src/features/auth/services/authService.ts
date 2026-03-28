@@ -6,7 +6,7 @@ import { withExternalAbortSignal } from '../../../lib/query-helpers'
 import { apiAxios } from '../../../services/http/axiosClient'
 import { resolveApiAssetUrl } from '../../../utils/asset-url'
 import type { AuthCapabilities } from '../types/authCapabilities'
-import { readStoredAuthSession } from '../utils/authSessionStorage'
+import { clearStoredActiveProfileId, getStoredActiveProfileId } from '../utils/authSessionStorage'
 
 type LocationEnvelope<T> = {
   data: T[]
@@ -87,6 +87,10 @@ export type AuthProfileSummary = {
     province?: string | null
     city?: string | null
   } | null
+  can_upgrade_to_account?: boolean
+  has_pending_account_upgrade?: boolean
+  account_upgrade_status?: 'pending' | 'completed' | 'expired' | 'cancelled' | null
+  account_upgrade_expires_at?: string | null
 }
 
 export type AuthUser = {
@@ -121,21 +125,14 @@ export type LoginPayload = {
   device_name?: string
 }
 
-export type LoginResponse = {
-  token_type: 'Bearer' | string
-  access_token: string
-  account: AuthAccount
-  active_profile: AuthProfileSummary
-  profiles: AuthProfileSummary[]
-  user: AuthUser
-}
-
 export type AuthProfileResponse = {
   account: AuthAccount
   active_profile: AuthProfileSummary
   profiles: AuthProfileSummary[]
   user: AuthUser
 }
+
+export type LoginResponse = AuthProfileResponse
 
 export type UpdateProfilePayload = {
   first_name?: string
@@ -184,6 +181,35 @@ export type LogoutResponse = {
   message: string
 }
 
+export type ChildAccountUpgradeSummary = {
+  id: number
+  status: 'pending' | 'completed' | 'expired' | 'cancelled'
+  email_hint?: string | null
+  expires_at?: string | null
+  completed_at?: string | null
+  child_profile: {
+    id: number
+    blader_name?: string | null
+    first_name?: string | null
+    last_name?: string | null
+  }
+}
+
+export type ChildAccountUpgradeClaimResponse = {
+  data: ChildAccountUpgradeSummary
+}
+
+export type CompleteChildAccountUpgradePayload = {
+  token: string
+  password: string
+  password_confirmation: string
+}
+
+export type CompleteChildAccountUpgradeResponse = {
+  message: string
+  data: ChildAccountUpgradeSummary
+}
+
 export type OrganizerRequestResponse = {
   message?: string
   data?: {
@@ -218,17 +244,13 @@ const authQueryKeys = {
 }
 
 function currentProfileTokenKey() {
-  const stored = readStoredAuthSession()
+  const activeProfileId = getStoredActiveProfileId()
 
-  if (!stored?.session.token) {
-    return 'guest'
+  if (typeof activeProfileId === 'number' && activeProfileId > 0) {
+    return `profile:${activeProfileId}`
   }
 
-  if (typeof stored.session.userId === 'number' && stored.session.userId > 0) {
-    return `user:${stored.session.userId}`
-  }
-
-  return `role:${stored.session.role}`
+  return 'account'
 }
 
 export function invalidateAuthProfileCache() {
@@ -359,6 +381,41 @@ function normalizeUpdateProfileResponse(response: UpdateProfileResponse): Update
   }
 }
 
+function shouldRetryAuthProfileWithoutStoredProfile(error: unknown) {
+  if (!axios.isAxiosError(error)) {
+    return false
+  }
+
+  const status = error.response?.status ?? 0
+  if (status !== 403 && status !== 422) {
+    return false
+  }
+
+  const payload = error.response?.data as { message?: string } | string | undefined
+  const message =
+    typeof payload === 'string'
+      ? payload
+      : typeof payload?.message === 'string'
+        ? payload.message
+        : ''
+
+  return message.toLowerCase().includes('selected player profile')
+}
+
+async function requestAuthProfile(signal?: AbortSignal, retryWithoutStoredProfile = true) {
+  try {
+    const response = await apiAxios.get<AuthProfileResponse>('/auth/profile', { signal })
+    return normalizeAuthProfileResponse(response.data)
+  } catch (error) {
+    if (retryWithoutStoredProfile && shouldRetryAuthProfileWithoutStoredProfile(error)) {
+      clearStoredActiveProfileId()
+      return requestAuthProfile(signal, false)
+    }
+
+    throw toAuthApiError(error, 'Unable to load your profile.')
+  }
+}
+
 function getAuthProfileQueryKey() {
   return authQueryKeys.profile(currentProfileTokenKey())
 }
@@ -424,14 +481,7 @@ export function getAuthProfileQueryOptions() {
   return queryOptions({
     queryKey: getAuthProfileQueryKey(),
     staleTime: AUTH_PROFILE_STALE_TIME_MS,
-    queryFn: async ({ signal }) => {
-      try {
-        const response = await apiAxios.get<AuthProfileResponse>('/auth/profile', { signal })
-        return normalizeAuthProfileResponse(response.data)
-      } catch (error) {
-        throw toAuthApiError(error, 'Unable to load your profile.')
-      }
-    },
+    queryFn: ({ signal }) => requestAuthProfile(signal),
   })
 }
 
@@ -585,6 +635,36 @@ export async function resetPassword(payload: ResetPasswordPayload) {
     return response.data
   } catch (error) {
     throw toAuthApiError(error, 'Unable to reset password right now.')
+  }
+}
+
+export async function fetchChildAccountUpgradeClaim(token: string): Promise<ChildAccountUpgradeSummary> {
+  try {
+    const response = await apiAxios.get<ChildAccountUpgradeClaimResponse>(
+      `/auth/child-account-upgrades/${encodeURIComponent(token.trim())}`,
+    )
+
+    return response.data.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to load this account upgrade link.')
+  }
+}
+
+export async function completeChildAccountUpgrade(
+  payload: CompleteChildAccountUpgradePayload,
+): Promise<CompleteChildAccountUpgradeResponse> {
+  try {
+    const response = await apiAxios.post<CompleteChildAccountUpgradeResponse>(
+      `/auth/child-account-upgrades/${encodeURIComponent(payload.token.trim())}/complete`,
+      {
+        password: payload.password,
+        password_confirmation: payload.password_confirmation,
+      },
+    )
+
+    return response.data
+  } catch (error) {
+    throw toAuthApiError(error, 'Unable to complete this account upgrade right now.')
   }
 }
 

@@ -57,7 +57,7 @@ export function DuelHistoryPage() {
 
   return (
     <MainLayout>
-      <div className="mx-auto min-h-screen w-full max-w-[1200px] px-2 py-3 sm:px-3 sm:py-4">
+      <div className="bleyd-page-shell bleyd-page-shell--narrow min-h-screen">
         <SiteNavbar />
 
         <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">

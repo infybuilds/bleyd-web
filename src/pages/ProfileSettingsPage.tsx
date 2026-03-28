@@ -9,7 +9,7 @@ import { Badge } from '../components/ui/badge'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../components/ui/tooltip'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +28,7 @@ import {
   refreshAuthProfile,
   updateAuthProfile,
   type AuthLocationOption,
+  type AuthProfileSummary,
   type AuthUser,
 } from '../features/auth/services/authService'
 import {
@@ -35,6 +36,7 @@ import {
   normalizeAuthCapabilities,
   type AuthCapabilities,
 } from '../features/auth/types/authCapabilities'
+import { ChildProfileApiError, initiateChildAccountUpgrade } from '../features/parent/services/parentService'
 import { routePaths } from '../routes/route-paths'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { syncProfileSuccess } from '../store/slices/authSlice'
@@ -142,6 +144,12 @@ export function ProfileSettingsPage() {
   const [isParentRequestModalOpen, setIsParentRequestModalOpen] = useState(false)
   const [parentIdFrontImage, setParentIdFrontImage] = useState<File | null>(null)
   const [parentIdBackImage, setParentIdBackImage] = useState<File | null>(null)
+  const [activeProfile, setActiveProfile] = useState<AuthProfileSummary | null>(null)
+  const [isChildAccountUpgradeModalOpen, setIsChildAccountUpgradeModalOpen] = useState(false)
+  const [upgradeEmail, setUpgradeEmail] = useState('')
+  const [upgradeFieldErrors, setUpgradeFieldErrors] = useState<Record<string, string[]>>({})
+  const [upgradeErrorMessage, setUpgradeErrorMessage] = useState<string | null>(null)
+  const [isSubmittingChildAccountUpgrade, setIsSubmittingChildAccountUpgrade] = useState(false)
   const [parentRequestFieldErrors, setParentRequestFieldErrors] = useState<Record<string, string[]>>({})
   const [feedback, setFeedback] = useState<{ tone: Tone; message: string } | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
@@ -182,6 +190,7 @@ export function ProfileSettingsPage() {
       profiles: refreshedProfile.profiles,
       user: refreshedProfile.user,
     }))
+    setActiveProfile(refreshedProfile.active_profile)
     applyProfileUser(refreshedProfile.user)
   }
 
@@ -206,6 +215,7 @@ export function ProfileSettingsPage() {
         }
 
         setRegionOptions(regions)
+        setActiveProfile(profileResult.active_profile)
         applyProfileUser(profileResult.user)
         dispatch(syncProfileSuccess({
           account: profileResult.account,
@@ -403,6 +413,29 @@ export function ProfileSettingsPage() {
   const pendingParentRequestId = capabilities.pending_parent_request_id
   const canOpenParentDashboard = capabilities.can_view_children
   const isChildProfileActive = authSession.activeProfileKind === 'child'
+  const activeChildProfileId = isChildProfileActive && typeof activeProfile?.child_profile_id === 'number'
+    ? activeProfile.child_profile_id
+    : null
+  const canUpgradeChildAccount = activeProfile?.can_upgrade_to_account === true
+  const hasPendingChildAccountUpgrade = activeProfile?.has_pending_account_upgrade === true
+  const accountUpgradeDeadline = useMemo(() => {
+    if (!activeProfile?.account_upgrade_expires_at) {
+      return null
+    }
+
+    const parsed = new Date(activeProfile.account_upgrade_expires_at)
+    if (Number.isNaN(parsed.getTime())) {
+      return null
+    }
+
+    return new Intl.DateTimeFormat(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(parsed)
+  }, [activeProfile?.account_upgrade_expires_at])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -449,6 +482,7 @@ export function ProfileSettingsPage() {
         profiles: response.profiles,
         user: response.user,
       }))
+      setActiveProfile(response.active_profile)
       applyProfileUser(response.user)
       setIsEditing(false)
       setFeedback({
@@ -546,29 +580,111 @@ export function ProfileSettingsPage() {
     }
   }
 
+  function resetChildAccountUpgradeDialogState() {
+    setUpgradeEmail('')
+    setUpgradeFieldErrors({})
+    setUpgradeErrorMessage(null)
+    setIsSubmittingChildAccountUpgrade(false)
+  }
+
+  function handleChildAccountUpgradeDialogOpenChange(open: boolean) {
+    if (!open && isSubmittingChildAccountUpgrade) {
+      return
+    }
+
+    setIsChildAccountUpgradeModalOpen(open)
+
+    if (!open) {
+      resetChildAccountUpgradeDialogState()
+    }
+  }
+
+  function handleOpenChildAccountUpgradeDialog() {
+    if (!activeChildProfileId || (!canUpgradeChildAccount && !hasPendingChildAccountUpgrade)) {
+      return
+    }
+
+    resetChildAccountUpgradeDialogState()
+    setIsChildAccountUpgradeModalOpen(true)
+  }
+
+  async function handleSubmitChildAccountUpgrade(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!activeChildProfileId || isSubmittingChildAccountUpgrade) {
+      return
+    }
+
+    const trimmedEmail = upgradeEmail.trim()
+
+    if (!trimmedEmail) {
+      setUpgradeFieldErrors({
+        email: ['Email is required.'],
+      })
+      return
+    }
+
+    if (!/\S+@\S+\.\S+/.test(trimmedEmail)) {
+      setUpgradeFieldErrors({
+        email: ['Enter a valid email address.'],
+      })
+      return
+    }
+
+    setIsSubmittingChildAccountUpgrade(true)
+    setUpgradeFieldErrors({})
+    setUpgradeErrorMessage(null)
+
+    try {
+      const response = await initiateChildAccountUpgrade(activeChildProfileId, trimmedEmail)
+      try {
+        await syncProfileState()
+      } catch {
+        // Keep the success message even if the follow-up auth refresh is temporarily unavailable.
+      }
+      setFeedback({
+        tone: 'accent',
+        message: response.message,
+      })
+      setIsChildAccountUpgradeModalOpen(false)
+      resetChildAccountUpgradeDialogState()
+    } catch (error) {
+      if (error instanceof ChildProfileApiError) {
+        setUpgradeFieldErrors(error.fieldErrors)
+        setUpgradeErrorMessage(error.message)
+      } else {
+        setUpgradeErrorMessage(
+          error instanceof Error ? error.message : 'Unable to start the child account upgrade.',
+        )
+      }
+    } finally {
+      setIsSubmittingChildAccountUpgrade(false)
+    }
+  }
+
   return (
     <MainLayout>
-      <div className="mx-auto min-h-screen w-full max-w-[1200px] px-2 py-3 sm:px-3 sm:py-4">
+      <div className="bleyd-page-shell bleyd-page-shell--narrow min-h-screen">
         <SiteNavbar />
 
         <section className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
           <Card className="overflow-hidden">
             <CardHeader className="border-b border-white/8">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="space-y-1">
-                      <CardTitle className="text-sm sm:text-base">Profile Settings</CardTitle>
-                      <p className="text-xs text-white/55">
-                        {isChildProfileActive
-                          ? 'View and edit the active child profile managed under your parent account.'
-                          : 'View and edit your active player profile and location.'}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone="accent">{roleLabel}</Badge>
-                      <Badge tone="muted">{isChildProfileActive ? 'Child Profile' : 'Account Profile'}</Badge>
-                    </div>
-                  </div>
-                </CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-1">
+                  <CardTitle className="text-sm sm:text-base">Profile Settings</CardTitle>
+                  <p className="text-xs text-white/55">
+                    {isChildProfileActive
+                      ? 'View and edit the active child profile managed under your parent account.'
+                      : 'View and edit your active player profile and location.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="accent">{roleLabel}</Badge>
+                  <Badge tone="muted">{isChildProfileActive ? 'Child Profile' : 'Account Profile'}</Badge>
+                </div>
+              </div>
+            </CardHeader>
             <CardContent className="pt-3">
               {isLoadingInitial ? (
                 <CardInset aria-live="polite" className="flex items-center gap-2 border-white/10 text-sm text-white/75">
@@ -576,7 +692,7 @@ export function ProfileSettingsPage() {
                   Loading profile…
                 </CardInset>
               ) : (
-                <form onSubmit={handleSubmit} className="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)]">
+                <form onSubmit={handleSubmit} className="grid gap-3 xl:grid-cols-[16rem_minmax(0,1fr)]">
                   <CardInset className="flex flex-col items-center justify-center gap-3 border-white/10">
                     <img
                       src={logoOnly}
@@ -668,9 +784,17 @@ export function ProfileSettingsPage() {
                           className="border-white/10 bg-black/35 text-white/95 placeholder:text-white/35 focus-visible:border-white/10 focus-visible:ring-0"
                         />
                         {isChildProfileActive ? (
-                          <p className="mt-1 text-xs text-white/45">
-                            Child profiles do not have their own email address or login.
-                          </p>
+                          <>
+                            <p className="mt-1 text-xs text-white/45">
+                              Child profiles do not have their own email address or login.
+                            </p>
+                            {hasPendingChildAccountUpgrade ? (
+                              <p className="mt-1 text-xs text-bleyd-accent">
+                                Account upgrade claim pending
+                                {accountUpgradeDeadline ? ` until ${accountUpgradeDeadline}.` : '.'}
+                              </p>
+                            ) : null}
+                          </>
                         ) : null}
                       </div>
                     </div>
@@ -719,7 +843,7 @@ export function ProfileSettingsPage() {
                       <FieldErrorText message={firstError(fieldErrors, 'birthday')} />
                     </div>
 
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid gap-3 lg:grid-cols-3">
                       <div>
                         <label className="mb-1.5 block text-xs uppercase tracking-[0.12em] text-white/65">
                           Region
@@ -801,7 +925,7 @@ export function ProfileSettingsPage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                    <div className="flex flex-col gap-3 border-t border-white/10 pt-3 sm:flex-row sm:items-center sm:justify-between">
                       {feedback ? (
                         <p
                           aria-live="polite"
@@ -816,7 +940,7 @@ export function ProfileSettingsPage() {
                         <p className="text-xs text-white/55">Keep your profile details up to date.</p>
                       )}
                       {isEditing ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                           <Button type="button" variant="muted" size="md" onClick={handleCancelEditing}>
                             Cancel
                           </Button>
@@ -832,7 +956,19 @@ export function ProfileSettingsPage() {
                           </Button>
                         </div>
                       ) : (
-                        <div className="flex flex-wrap items-center justify-end gap-2">
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
+                          {isChildProfileActive && activeChildProfileId && (canUpgradeChildAccount || hasPendingChildAccountUpgrade) ? (
+                            <Button
+                              type="button"
+                              variant={hasPendingChildAccountUpgrade ? 'muted' : 'outline'}
+                              size="md"
+                              className="min-w-36"
+                              onClick={handleOpenChildAccountUpgradeDialog}
+                              disabled={hasPendingChildAccountUpgrade || isSubmittingChildAccountUpgrade}
+                            >
+                              {hasPendingChildAccountUpgrade ? 'Upgrade Pending' : 'Upgrade Account'}
+                            </Button>
+                          ) : null}
                           {canOpenParentDashboard ? (
                             <Button
                               type="button"
@@ -1001,6 +1137,82 @@ export function ProfileSettingsPage() {
             </CardContent>
           </Card>
         </section>
+
+        <Dialog
+          open={isChildAccountUpgradeModalOpen}
+          onOpenChange={handleChildAccountUpgradeDialogOpenChange}
+        >
+          <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                Upgrade Account
+              </DialogTitle>
+              <DialogDescription className="text-sm text-white/65">
+                Start the claim link for {activeProfile?.blader_name ?? 'this child profile'} to become an
+                independent Bleyd account. Rankings and player history stay attached to the same blader identity.
+              </DialogDescription>
+            </DialogHeader>
+
+            <form className="space-y-3" onSubmit={handleSubmitChildAccountUpgrade}>
+              <div className="rounded-md border border-white/10 bg-black/25 px-3 py-3 text-sm text-white/65">
+                Send the claim link to the adult child’s email address. Completing the link will remove this
+                profile from parent-managed child accounts.
+              </div>
+
+              {upgradeErrorMessage ? (
+                <div className="rounded-md border border-amber-400/25 bg-amber-300/8 px-3 py-2 text-sm text-amber-100">
+                  {upgradeErrorMessage}
+                </div>
+              ) : null}
+
+              <div>
+                <label
+                  htmlFor="child-account-upgrade-email"
+                  className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/65"
+                >
+                  Adult Child Email
+                </label>
+                <Input
+                  id="child-account-upgrade-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="name@example.com"
+                  value={upgradeEmail}
+                  onChange={(event) => {
+                    setUpgradeEmail(event.target.value)
+                    setUpgradeFieldErrors((current) => {
+                      if (!current.email) {
+                        return current
+                      }
+
+                      const next = { ...current }
+                      delete next.email
+                      return next
+                    })
+                  }}
+                  className="border-white/12 bg-black/35 text-white placeholder:text-white/35"
+                />
+                <FieldErrorText message={firstError(upgradeFieldErrors, 'email')} />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="muted"
+                  size="sm"
+                  onClick={() => handleChildAccountUpgradeDialogOpenChange(false)}
+                  disabled={isSubmittingChildAccountUpgrade}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="outline" size="sm" disabled={isSubmittingChildAccountUpgrade}>
+                  {isSubmittingChildAccountUpgrade ? 'Sending…' : 'Send Claim Link'}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
     </MainLayout>
   )

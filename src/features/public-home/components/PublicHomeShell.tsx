@@ -179,7 +179,7 @@ export function PublicHomeShell() {
 
   return (
     <div className="min-h-screen">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col px-2 py-3 sm:px-3 sm:py-4">
+      <div className="bleyd-page-shell bleyd-page-shell--landing flex flex-col">
         <SiteNavbar sticky />
 
         <section className="mt-3 overflow-hidden rounded-md border border-bleyd-accent/30 bg-[#02090b]">
@@ -190,7 +190,7 @@ export function PublicHomeShell() {
                 <p className="text-sm font-semibold italic uppercase tracking-[0.02em] text-white/92">
                   Join the Masses
                 </p>
-                <h1 className="mt-2 max-w-md text-4xl font-semibold italic leading-[1.05] text-white sm:text-5xl">
+                <h1 className="mt-2 max-w-md text-3xl font-semibold italic leading-[1.05] text-white sm:text-5xl">
                   Manage Your
                   <br />
                   Next Tournament
@@ -346,7 +346,7 @@ export function PublicHomeShell() {
                 <p className="text-sm font-semibold italic uppercase tracking-[0.02em] text-white/92">
                   Community Spotlight
                 </p>
-                <h2 className="mt-2 max-w-md text-4xl font-semibold italic leading-[1.05] text-white sm:text-5xl">
+                <h2 className="mt-2 max-w-md text-3xl font-semibold italic leading-[1.05] text-white sm:text-5xl">
                   Run Your
                   <br />
                   Next Tournament
@@ -399,7 +399,7 @@ export function PublicHomeShell() {
                   {tournamentShowcaseCards.map((item) => (
                     <Card
                       key={item.id}
-                      className="w-[17rem] shrink-0 overflow-hidden border-white/20 bg-[#121416] shadow-none"
+                      className="w-[min(17rem,85vw)] shrink-0 overflow-hidden border-white/20 bg-[#121416] shadow-none"
                     >
                       <img
                         src={item.coverPath}
@@ -501,7 +501,7 @@ export function PublicHomeShell() {
 
           <div className="grid gap-3">
             <Card>
-              <CardHeader className="flex items-center justify-between gap-3 border-b border-white/10">
+              <CardHeader className="flex flex-col items-start justify-between gap-2 border-b border-white/10 sm:flex-row sm:items-center">
                 <CardTitle>Upcoming Events</CardTitle>
                 <Link
                   to={routePaths.events}
@@ -551,7 +551,7 @@ export function PublicHomeShell() {
             </Card>
 
             <Card>
-              <CardHeader className="flex items-center justify-between gap-3 border-b border-white/10">
+              <CardHeader className="flex flex-col items-start justify-between gap-2 border-b border-white/10 sm:flex-row sm:items-center">
                 <CardTitle>Top Bladers Preview</CardTitle>
                 <Link
                   to={routePaths.rankings}

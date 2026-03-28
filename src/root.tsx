@@ -25,6 +25,12 @@ import './styles/global.css'
 const BLEYD_SCROLLBAR_THEME = 'bleyd'
 let authBootstrapStarted = false
 
+function isAbortError(error: unknown) {
+  return error instanceof DOMException
+    ? error.name === 'AbortError'
+    : error instanceof Error && error.name === 'AbortError'
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className="dark" data-scrollbar-theme={BLEYD_SCROLLBAR_THEME}>
@@ -84,8 +90,12 @@ function AuthSessionBootstrap() {
           }),
         )
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (isCancelled) {
+          return
+        }
+
+        if (isAbortError(error)) {
           return
         }
 

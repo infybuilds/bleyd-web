@@ -209,6 +209,7 @@ const authSlice = createSlice({
     bootstrapGuest(state) {
       applyGuestState(state, true)
       clearLegacyStoredAuthSession()
+      clearStoredActiveProfileId()
     },
     signInDemo(state) {
       state.isBootstrapped = true

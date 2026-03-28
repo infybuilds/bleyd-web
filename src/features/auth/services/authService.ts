@@ -233,6 +233,7 @@ export type ParentRequestResponse = {
 
 const AUTH_PROFILE_STALE_TIME_MS = 15_000
 const LOCATION_QUERY_STALE_TIME_MS = 60 * 60 * 1000
+const POST_LOGIN_PROFILE_VERIFY_RETRY_DELAY_MS = 150
 
 const authQueryKeys = {
   profile: (tokenKey: string) => ['auth', 'profile', tokenKey] as const,
@@ -255,6 +256,10 @@ function currentProfileTokenKey() {
 
 export function invalidateAuthProfileCache() {
   void queryClient.removeQueries({ queryKey: ['auth', 'profile'] })
+}
+
+export async function cancelInFlightAuthProfileQueries() {
+  await queryClient.cancelQueries({ queryKey: ['auth', 'profile'] })
 }
 
 export class AuthApiError extends Error {
@@ -379,6 +384,12 @@ function normalizeUpdateProfileResponse(response: UpdateProfileResponse): Update
     ...response,
     ...normalized,
   }
+}
+
+function waitFor(ms: number) {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms)
+  })
 }
 
 function shouldRetryAuthProfileWithoutStoredProfile(error: unknown) {
@@ -519,6 +530,8 @@ export async function loginUser(payload: LoginPayload): Promise<LoginResponse> {
   const login = payload.login.trim()
 
   try {
+    await cancelInFlightAuthProfileQueries()
+
     const response = await apiAxios.post<LoginResponse>('/auth/login', {
       login,
       password: payload.password,
@@ -526,7 +539,36 @@ export async function loginUser(payload: LoginPayload): Promise<LoginResponse> {
     })
 
     invalidateAuthProfileCache()
-    return normalizeLoginResponse(response.data)
+    const loginResponse = normalizeLoginResponse(response.data)
+
+    try {
+      return await requestAuthProfile(undefined)
+    } catch (error) {
+      const normalizedError = toAuthApiError(
+        error,
+        'Login succeeded, but the session could not be established. Please try again.',
+      )
+
+      if (normalizedError instanceof AuthApiError && normalizedError.status === 401) {
+        await waitFor(POST_LOGIN_PROFILE_VERIFY_RETRY_DELAY_MS)
+        invalidateAuthProfileCache()
+
+        try {
+          return await requestAuthProfile(undefined)
+        } catch (retryError) {
+          throw toAuthApiError(
+            retryError,
+            'Login succeeded, but the session could not be established. Please try again.',
+          )
+        }
+      }
+
+      if (normalizedError instanceof AuthApiError || normalizedError instanceof Error) {
+        throw normalizedError
+      }
+
+      return loginResponse
+    }
   } catch (error) {
     throw toAuthApiError(error, 'Unable to sign in right now.')
   }

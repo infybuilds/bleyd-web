@@ -12,6 +12,7 @@ export const apiAxios = axios.create({
   baseURL: getApiBaseUrl(),
   timeout: Number.parseInt(import.meta.env.VITE_API_REQUEST_TIMEOUT_MS ?? '', 10) || 15000,
   withCredentials: true,
+  withXSRFToken: true,
   xsrfCookieName: 'XSRF-TOKEN',
   xsrfHeaderName: 'X-XSRF-TOKEN',
   headers: {

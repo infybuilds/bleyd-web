@@ -1,9 +1,19 @@
+import { Loader2 } from 'lucide-react'
+
 export function AuthRoutePending() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl items-center justify-center px-6 py-12 text-white">
-      <section className="w-full rounded-lg border border-white/15 bg-black/40 p-6 text-center">
-        <p className="text-sm text-white/75">Loading session...</p>
-      </section>
+    <main
+      className="flex min-h-screen w-full items-center justify-center px-6 py-12 text-white"
+      aria-busy="true"
+      aria-live="polite"
+    >
+      <div className="flex items-center justify-center">
+        <Loader2
+          className="size-10 animate-spin text-bleyd-accent motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        <span className="sr-only">Loading session…</span>
+      </div>
     </main>
   )
 }

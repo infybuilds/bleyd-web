@@ -251,27 +251,6 @@ function parseScore(value: string) {
   return parsed
 }
 
-function canViewerOpenTournamentData(options: {
-  isOrganizerOwner: boolean
-  viewerStatus: string
-  requireCheckIn: boolean
-  checkedInAt?: string | null
-}) {
-  if (options.isOrganizerOwner) {
-    return true
-  }
-
-  if (options.viewerStatus !== 'active') {
-    return false
-  }
-
-  if (!options.requireCheckIn) {
-    return true
-  }
-
-  return Boolean(options.checkedInAt)
-}
-
 export function TournamentDetailPage() {
   const { idOrSlug } = useParams<{ idOrSlug: string }>()
   const authSession = useAppSelector((state) => state.auth)
@@ -343,34 +322,6 @@ export function TournamentDetailPage() {
 
         const nextTournament = tournamentResponse.data
         setTournament(nextTournament)
-
-        const organizerId = nextTournament?.organizer_user_id ?? null
-        const isOrganizerOwner = Boolean(
-          authSession.isAuthenticated &&
-            accountOwnerUserId &&
-            organizerId &&
-            accountOwnerUserId === organizerId,
-        )
-        const viewerStatus = normalizeFormatKey(nextTournament?.viewer_player?.status)
-        const requireCheckIn = nextTournament?.registration?.require_check_in === true
-        const checkedInAt = nextTournament?.viewer_player?.checked_in_at ?? null
-        const canViewTournamentData =
-          typeof nextTournament?.viewer_can_open === 'boolean'
-            ? nextTournament.viewer_can_open
-            : canViewerOpenTournamentData({
-                isOrganizerOwner,
-                viewerStatus,
-                requireCheckIn,
-                checkedInAt,
-              })
-
-        if (!canViewTournamentData) {
-          setRounds([])
-          setMatches([])
-          setStations([])
-          setPlayers([])
-          return
-        }
 
         const [roundsResponse, matchesResponse, stationsResponse, playersResponse] =
           await Promise.all([
@@ -475,8 +426,6 @@ export function TournamentDetailPage() {
   const hasCheckInWindowOpened = checkInOpensAtDate ? new Date() >= checkInOpensAtDate : true
   const hasTournamentStarted = tournamentStartsAtDate ? new Date() >= tournamentStartsAtDate : false
   const checkInOpensAtLabel = checkInOpensAtDate ? formatTimeOnly(checkInOpensAtDate) : null
-  const viewerCanOpenFromApi =
-    typeof tournament?.viewer_can_open === 'boolean' ? tournament.viewer_can_open : null
   const viewerRequiresCheckInFromApi =
     typeof tournament?.viewer_requires_check_in === 'boolean'
       ? tournament.viewer_requires_check_in
@@ -491,14 +440,12 @@ export function TournamentDetailPage() {
       tournament?.organizer_user_id &&
       accountOwnerUserId === tournament.organizer_user_id,
   )
-  const canViewTournamentData =
-    viewerCanOpenFromApi ??
-    canViewerOpenTournamentData({
-      isOrganizerOwner,
-      viewerStatus: viewerPlayerStatusKey,
-      requireCheckIn: requiresCheckIn,
-      checkedInAt: viewerPlayerCheckedInAt,
-    })
+  const canViewTournamentData = Boolean(
+    authSession.isAuthenticated || authSession.capabilities.can_access_admin_panel,
+  )
+  const tournamentStatusKey = normalizeFormatKey(tournament?.status)
+  const isTournamentHistorical =
+    tournamentStatusKey === 'completed' || tournamentStatusKey === 'cancelled'
   const inferredWaitingForConfirmation =
     !isOrganizerOwner &&
     checkInAdminOnly &&
@@ -525,7 +472,70 @@ export function TournamentDetailPage() {
     authSession.isAuthenticated &&
       authSession.capabilities.can_access_member_surface &&
       !isOrganizerOwner &&
-      !tournament?.viewer_player?.id,
+      !tournament?.viewer_player?.id &&
+      !hasTournamentStarted &&
+      tournamentStatusKey !== 'ongoing' &&
+      !isTournamentHistorical,
+  )
+  const viewerAccessMessage = useMemo(() => {
+    if (isOrganizerOwner) {
+      return null
+    }
+
+    if (isWaitingForConfirmation) {
+      return viewerPlayerStatusKey === 'pending'
+        ? 'Your registration is pending organizer confirmation.'
+        : !hasCheckInWindowOpened && checkInOpensAtLabel
+          ? `Registration accepted. Opens @ ${checkInOpensAtLabel} for check-in.`
+          : 'Registration accepted. Waiting for organizer check-in confirmation.'
+    }
+
+    if (canSelfCheckIn) {
+      return !hasCheckInWindowOpened && checkInOpensAtLabel
+        ? `Check-in opens at ${checkInOpensAtLabel}. You can review tournament details while you wait.`
+        : hasTournamentStarted
+          ? 'Check-in is closed for participation, but tournament details remain available in read-only mode.'
+          : 'Check in when ready. Tournament details are already available in read-only mode.'
+    }
+
+    if (tournament?.viewer_player?.id && requiresViewerCheckIn) {
+      return 'Check-in is still required for participation. Tournament details remain available in read-only mode.'
+    }
+
+    if (canRegisterToTournament) {
+      return 'Tournament details are open for viewing. Register if you want to participate.'
+    }
+
+    if (!tournament?.viewer_player?.id) {
+      if (isTournamentHistorical) {
+        return 'This tournament is finished. Details remain available in read-only mode.'
+      }
+
+      if (tournamentStatusKey === 'ongoing' || hasTournamentStarted) {
+        return 'Registration is closed because this tournament has already started. Details remain available in read-only mode.'
+      }
+    }
+
+    return null
+  }, [
+    canRegisterToTournament,
+    canSelfCheckIn,
+    checkInOpensAtLabel,
+    hasCheckInWindowOpened,
+    hasTournamentStarted,
+    isOrganizerOwner,
+    isTournamentHistorical,
+    isWaitingForConfirmation,
+    requiresViewerCheckIn,
+    tournament?.viewer_player?.id,
+    tournamentStatusKey,
+    viewerPlayerStatusKey,
+  ])
+  const showViewerAccessCard = Boolean(
+    viewerAccessMessage ||
+      canSelfCheckIn ||
+      canRegisterToTournament ||
+      (authSession.capabilities.can_access_admin_panel && !isOrganizerOwner && !tournament?.viewer_player?.id),
   )
 
   useEffect(() => {
@@ -773,7 +783,7 @@ export function TournamentDetailPage() {
   const playersCount = tournament?.players_count ?? players.length
   const typeLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
   const statusLabel = tournament?.status ? formatLabelFromKey(tournament.status) : 'Draft'
-  const isTournamentOngoing = normalizeFormatKey(tournament?.status) === 'ongoing'
+  const isTournamentOngoing = tournamentStatusKey === 'ongoing'
   const canStartTournament = Boolean(
     isOrganizerOwner &&
       authSession.token &&
@@ -2406,54 +2416,54 @@ export function TournamentDetailPage() {
                 {errorMessage}
               </CardContent>
             </Card>
-          ) : !canViewTournamentData ? (
-            <Card className="border-white/10 bg-black/30">
-              <CardContent className="space-y-4 py-10 text-center">
-                <p className="text-sm text-white/75">
-                  {isWaitingForConfirmation
-                    ? viewerPlayerStatusKey === 'pending'
-                      ? 'Your registration is pending organizer confirmation.'
-                      : !hasCheckInWindowOpened && checkInOpensAtLabel
-                        ? `Registration accepted. Opens @ ${checkInOpensAtLabel} for check-in.`
-                        : 'Registration accepted. Waiting for organizer check-in confirmation.'
-                    : canSelfCheckIn
-                      ? !hasCheckInWindowOpened && checkInOpensAtLabel
-                        ? `Check-in opens at ${checkInOpensAtLabel}.`
-                        : 'Complete check-in first to view this tournament bracket, stations, and player list.'
-                      : 'Register first to view this tournament bracket, stations, and player list.'}
-                </p>
-                {canSelfCheckIn ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleSelfCheckInTournament()}
-                    disabled={isCheckingInTournament || !canSelfCheckInNow}
-                    className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                  >
-                    {isCheckingInTournament
-                      ? 'Checking in…'
-                      : !hasCheckInWindowOpened && checkInOpensAtLabel
-                        ? `Opens @ ${checkInOpensAtLabel}`
-                        : hasTournamentStarted
-                          ? 'Check-in closed'
-                          : 'Check in'}
-                  </button>
-                ) : null}
-                {canRegisterToTournament ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleRegisterTournament()}
-                    disabled={isRegisteringTournament}
-                    className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                  >
-                    {isRegisteringTournament ? 'Registering…' : 'Register'}
-                  </button>
-                ) : null}
-                {authSession.capabilities.can_access_admin_panel && !canRegisterToTournament && !isOrganizerOwner && !tournament?.viewer_player?.id ? (
-                  <p className="text-[11px] uppercase tracking-[0.1em] text-white/35">Admins cannot register</p>
-                ) : null}
-              </CardContent>
-            </Card>
           ) : (
+            <>
+              {showViewerAccessCard ? (
+                <Card className="border-white/10 bg-black/30">
+                  <CardContent className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1">
+                      {viewerAccessMessage ? (
+                        <p className="text-sm text-white/75">{viewerAccessMessage}</p>
+                      ) : (
+                        <p className="text-sm text-white/75">
+                          Tournament details are available in read-only mode.
+                        </p>
+                      )}
+                      {authSession.capabilities.can_access_admin_panel && !canRegisterToTournament && !isOrganizerOwner && !tournament?.viewer_player?.id ? (
+                        <p className="text-[11px] uppercase tracking-[0.1em] text-white/35">Admins cannot register</p>
+                      ) : null}
+                    </div>
+                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+                      {canSelfCheckIn ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleSelfCheckInTournament()}
+                          disabled={isCheckingInTournament || !canSelfCheckInNow}
+                          className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                        >
+                          {isCheckingInTournament
+                            ? 'Checking in…'
+                            : !hasCheckInWindowOpened && checkInOpensAtLabel
+                              ? `Opens @ ${checkInOpensAtLabel}`
+                              : hasTournamentStarted
+                                ? 'Check-in closed'
+                                : 'Check in'}
+                        </button>
+                      ) : null}
+                      {canRegisterToTournament ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleRegisterTournament()}
+                          disabled={isRegisteringTournament}
+                          className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                        >
+                          {isRegisteringTournament ? 'Registering…' : 'Register'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : null}
             <section className="grid gap-3 xl:grid-cols-[180px_1fr]">
               <Card className="overflow-hidden border-white/10 bg-black/30">
                 <CardHeader className="pb-2">
@@ -2491,6 +2501,7 @@ export function TournamentDetailPage() {
                 </CardContent>
               </Card>
             </section>
+            </>
           )}
 
           {selectedMatch ? (

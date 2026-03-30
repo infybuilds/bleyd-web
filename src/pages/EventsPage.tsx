@@ -22,7 +22,6 @@ import {
   fetchAuthProfile,
   refreshAuthProfile,
 } from '../features/auth/services/authService'
-import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import { routePaths } from '../routes/route-paths'
 import { apiRequest } from '../services/http/client'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
@@ -103,17 +102,6 @@ type TournamentResource = {
   city_id?: number | null
 }
 
-type TournamentJoinResponse = {
-  id: number
-  status?: string | null
-}
-
-type TournamentPlayerCheckInResponse = {
-  id: number
-  status?: string | null
-  checked_in_at?: string | null
-}
-
 function formatDateLabel(value?: string | null) {
   if (!value) {
     return 'TBA'
@@ -167,40 +155,6 @@ function normalizeStatusKey(raw?: string | null) {
   return raw.toLowerCase().trim().replace(/[-\s]+/g, '_')
 }
 
-function hasTournamentStarted(startsAt?: string | null) {
-  if (!startsAt) {
-    return false
-  }
-
-  const startsAtDate = new Date(startsAt)
-  if (Number.isNaN(startsAtDate.getTime())) {
-    return false
-  }
-
-  return new Date() >= startsAtDate
-}
-
-function isHistoricalTournament(statusKey: string) {
-  return statusKey === 'completed' || statusKey === 'cancelled'
-}
-
-function isStartedTournament(item: TournamentRow) {
-  return item.statusKey === 'ongoing' || hasTournamentStarted(item.startsAt)
-}
-
-function resolveCheckInOpensAt(item: TournamentRow) {
-  if (!item.startsAt || !item.requireCheckIn || !item.checkInDuration || item.checkInDuration < 1) {
-    return null
-  }
-
-  const startTime = new Date(item.startsAt)
-  if (Number.isNaN(startTime.getTime())) {
-    return null
-  }
-
-  return new Date(startTime.getTime() - item.checkInDuration * 60 * 1000)
-}
-
 function toTournamentRow(resource: TournamentResource): TournamentRow {
   const statusKey = normalizeStatusKey(resource.status)
 
@@ -238,125 +192,6 @@ function toTournamentRow(resource: TournamentResource): TournamentRow {
   }
 }
 
-function canPlayerOpenTournament(item: TournamentRow) {
-  if (typeof item.viewerCanOpen === 'boolean') {
-    return item.viewerCanOpen
-  }
-
-  if (item.viewerPlayerStatus !== 'active') {
-    return false
-  }
-
-  if (!item.requireCheckIn) {
-    return true
-  }
-
-  return Boolean(item.viewerCheckedInAt)
-}
-
-function resolveTournamentAction(
-  item: TournamentRow,
-  options: { viewerUserId: number | null },
-): 'open' | 'register' | 'waiting' | 'check_in' | 'opens_at' | 'closed' {
-  const { viewerUserId } = options
-
-  const isOwnedByViewer = viewerUserId !== null && item.organizerUserId === viewerUserId
-  if (isOwnedByViewer) {
-    return 'open'
-  }
-
-  const isFinished = isHistoricalTournament(item.statusKey)
-  const isStarted = isStartedTournament(item)
-
-  if (!item.viewerPlayerId && (isFinished || isStarted)) {
-    return 'closed'
-  }
-
-  if (canPlayerOpenTournament(item)) {
-    return 'open'
-  }
-
-  if (!item.viewerPlayerId) {
-    return 'register'
-  }
-
-  const now = new Date()
-  const startsAtDate = item.startsAt ? new Date(item.startsAt) : null
-  const hasStarted =
-    startsAtDate !== null && !Number.isNaN(startsAtDate.getTime()) ? now >= startsAtDate : false
-  const checkInOpensAt = resolveCheckInOpensAt(item)
-  const isBeforeCheckInWindow = checkInOpensAt !== null ? now < checkInOpensAt : false
-
-  if (item.viewerPlayerStatus === 'pending') {
-    return 'waiting'
-  }
-
-  if (item.requireCheckIn && !item.viewerCheckedInAt) {
-    if (isBeforeCheckInWindow) {
-      return 'opens_at'
-    }
-
-    if (hasStarted) {
-      return 'waiting'
-    }
-  }
-
-  const waitingForAdminCheckIn = item.viewerWaitingForAdminCheckIn === true
-  const requiresSelfCheckIn =
-    item.viewerRequiresCheckIn === true
-      ? !waitingForAdminCheckIn
-      : item.requireCheckIn && !item.checkInAdminOnly
-  if (
-    item.viewerPlayerId &&
-    requiresSelfCheckIn &&
-    (item.viewerPlayerStatus === 'pending' ||
-      (item.viewerPlayerStatus === 'active' && !item.viewerCheckedInAt))
-  ) {
-    return 'check_in'
-  }
-
-  if (waitingForAdminCheckIn || item.viewerPlayerStatus === 'pending') {
-    return 'waiting'
-  }
-
-  return 'register'
-}
-
-function parseApiErrorMessage(error: unknown) {
-  if (error instanceof Error) {
-    const raw = error.message?.trim()
-    if (!raw) {
-      return 'Unable to process request right now.'
-    }
-
-    try {
-      const parsed = JSON.parse(raw) as
-        | { message?: string; errors?: Record<string, string[] | string> }
-        | null
-      if (parsed?.errors) {
-        const firstError = Object.values(parsed.errors)
-          .flatMap((entry) => (Array.isArray(entry) ? entry : [entry]))
-          .map((entry) => String(entry).trim())
-          .find(Boolean)
-
-        if (firstError) {
-          return firstError
-        }
-      }
-
-      if (typeof parsed?.message === 'string' && parsed.message.trim()) {
-        return parsed.message.trim()
-      }
-    } catch {
-      // Ignore parse issues and return raw message.
-    }
-
-    return raw
-  }
-
-  return 'Unable to process request right now.'
-}
-
 function toPositiveInteger(value: unknown, fallback: number) {
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed < 1) {
@@ -385,35 +220,9 @@ function FieldErrorText({ message }: { message: string | null }) {
 
 function TournamentCard({
   item,
-  action,
-  isRegistering,
-  isCheckingIn,
-  feedback,
-  onRegister,
-  onCheckIn,
 }: {
   item: TournamentRow
-  action: 'open' | 'register' | 'waiting' | 'check_in' | 'opens_at' | 'closed'
-  isRegistering: boolean
-  isCheckingIn: boolean
-  feedback?: { tone: 'accent' | 'warning'; message: string }
-  onRegister: (item: TournamentRow) => void
-  onCheckIn: (item: TournamentRow) => void
 }) {
-  const waitingLabel =
-    item.viewerPlayerStatus === 'pending'
-      ? 'Waiting for confirmation'
-      : item.requireCheckIn && item.checkInAdminOnly
-        ? 'Waiting for check-in'
-        : 'Not available'
-  const checkInOpensAt = resolveCheckInOpensAt(item)
-  const opensAtLabel = checkInOpensAt ? `Opens @ ${formatTimeLabel(checkInOpensAt)}` : 'Not open yet'
-  const closedLabel = isHistoricalTournament(item.statusKey)
-    ? 'Finished'
-    : isStartedTournament(item)
-      ? 'Started'
-      : 'Closed'
-
   return (
     <CardInset className="border-white/8 p-3 transition hover:border-bleyd-accent/30">
       <div className="grid gap-2.5 md:grid-cols-[1.8fr_1fr_1fr_0.8fr_auto] md:items-center">
@@ -452,69 +261,15 @@ function TournamentCard({
         <div className="hidden text-sm text-white/70 md:block">{item.dateLabel} • {item.timeLabel}</div>
         <div className="hidden text-sm text-white/70 md:block">{item.organizer}</div>
         <div className="flex justify-start md:justify-end">
-          {action === 'open' ? (
-            <Link
-              to={routePaths.tournamentDetail(item.id)}
-              className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/30 bg-black/15 px-3 text-xs font-semibold text-white transition hover:border-bleyd-accent/80 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
-            >
-              Open
-              <ChevronRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          ) : null}
-          {action === 'register' ? (
-            <button
-              type="button"
-              onClick={() => onRegister(item)}
-              disabled={isRegistering}
-              className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isRegistering ? 'Registering…' : 'Register'}
-            </button>
-          ) : null}
-          {action === 'waiting' ? (
-            <button
-              type="button"
-              disabled
-              className="inline-flex h-8 items-center justify-center rounded-sm border border-white/20 bg-black/15 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white/68"
-            >
-              {waitingLabel}
-            </button>
-          ) : null}
-          {action === 'opens_at' ? (
-            <button
-              type="button"
-              disabled
-              className="inline-flex h-8 items-center justify-center rounded-sm border border-white/20 bg-black/15 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white/68"
-            >
-              {opensAtLabel}
-            </button>
-          ) : null}
-          {action === 'check_in' ? (
-            <button
-              type="button"
-              onClick={() => onCheckIn(item)}
-              disabled={isCheckingIn}
-              className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/10 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isCheckingIn ? 'Checking in…' : 'Check in'}
-            </button>
-          ) : null}
-          {action === 'closed' ? (
-            <button
-              type="button"
-              disabled
-              className="inline-flex h-8 items-center justify-center rounded-sm border border-white/20 bg-black/15 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white/68"
-            >
-              {closedLabel}
-            </button>
-          ) : null}
+          <Link
+            to={routePaths.tournamentDetail(item.id)}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/30 bg-black/15 px-3 text-xs font-semibold text-white transition hover:border-bleyd-accent/80 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+          >
+            Open
+            <ChevronRight className="size-3.5" aria-hidden="true" />
+          </Link>
         </div>
       </div>
-      {feedback ? (
-        <p className={cn('mt-2 text-xs', feedback.tone === 'accent' ? 'text-bleyd-accent' : 'text-[#f2b36f]')}>
-          {feedback.message}
-        </p>
-      ) : null}
     </CardInset>
   )
 }
@@ -522,7 +277,6 @@ function TournamentCard({
 export function EventsPage() {
   const dispatch = useAppDispatch()
   const authSession = useAppSelector((state) => state.auth)
-  const accountOwnerUserId = getAccountOwnerUserId(authSession, { requireAccountProfile: true })
   const canCreateTournament = authSession.capabilities.can_create_tournament
   const canRequestOrganizerRole =
     !canCreateTournament && authSession.capabilities.can_request_organizer
@@ -551,11 +305,6 @@ export function EventsPage() {
   const [organizerIdBackImage, setOrganizerIdBackImage] = useState<File | null>(null)
   const [organizerRequestFieldErrors, setOrganizerRequestFieldErrors] = useState<
     Record<string, string[]>
-  >({})
-  const [registeringTournamentId, setRegisteringTournamentId] = useState<string | null>(null)
-  const [checkingInTournamentId, setCheckingInTournamentId] = useState<string | null>(null)
-  const [registrationFeedbackByTournament, setRegistrationFeedbackByTournament] = useState<
-    Record<string, { tone: 'accent' | 'warning'; message: string }>
   >({})
   const [requestFeedback, setRequestFeedback] = useState<{
     tone: 'accent' | 'warning'
@@ -797,151 +546,6 @@ export function EventsPage() {
       })
     } finally {
       setIsCancellingRequest(false)
-    }
-  }
-
-  async function handleRegisterTournament(item: TournamentRow) {
-    if (!authSession.token || registeringTournamentId === item.id) {
-      return
-    }
-
-    setRegisteringTournamentId(item.id)
-    setRegistrationFeedbackByTournament((current) => {
-      if (!(item.id in current)) {
-        return current
-      }
-
-      const next = { ...current }
-      delete next[item.id]
-      return next
-    })
-
-    try {
-      const response = await apiRequest<DataEnvelope<TournamentJoinResponse>>(
-        `/tournaments/${item.id}/players`,
-        {
-          method: 'POST',
-          token: authSession.token,
-          body: {},
-        },
-      )
-
-      const nextStatus = response.data?.status?.trim().toLowerCase()
-      const fallbackStatus = item.requireCheckIn && item.checkInAdminOnly ? 'pending' : 'active'
-      const resolvedStatus = nextStatus || fallbackStatus
-
-      setTournaments((current) =>
-        current.map((row) =>
-          row.id === item.id
-            ? {
-                ...row,
-                viewerPlayerId:
-                  typeof response.data?.id === 'number' ? response.data.id : row.viewerPlayerId,
-                viewerPlayerStatus: resolvedStatus,
-                viewerCanOpen:
-                  resolvedStatus === 'active'
-                    ? !row.requireCheckIn || Boolean(row.viewerCheckedInAt)
-                    : false,
-                viewerRequiresCheckIn:
-                  row.requireCheckIn && !row.viewerCheckedInAt ? resolvedStatus === 'pending' || resolvedStatus === 'active' : false,
-                viewerWaitingForAdminCheckIn:
-                  row.requireCheckIn && row.checkInAdminOnly && resolvedStatus === 'pending',
-              }
-            : row,
-        ),
-      )
-
-      setRegistrationFeedbackByTournament((current) => ({
-        ...current,
-        [item.id]: item.requireCheckIn
-          ? item.checkInAdminOnly
-            ? {
-                tone: 'accent',
-                message: 'Registration submitted. Waiting for organizer confirmation.',
-              }
-            : {
-                tone: 'accent',
-                message: 'Registration submitted. Complete check-in to open this tournament.',
-              }
-          : {
-              tone: 'accent',
-              message: 'Registered successfully. You can now open this tournament.',
-            },
-      }))
-    } catch (error) {
-      setRegistrationFeedbackByTournament((current) => ({
-        ...current,
-        [item.id]: {
-          tone: 'warning',
-          message: parseApiErrorMessage(error),
-        },
-      }))
-    } finally {
-      setRegisteringTournamentId(null)
-    }
-  }
-
-  async function handleCheckInTournament(item: TournamentRow) {
-    if (!authSession.token || checkingInTournamentId === item.id || !item.viewerPlayerId) {
-      return
-    }
-
-    setCheckingInTournamentId(item.id)
-    setRegistrationFeedbackByTournament((current) => {
-      if (!(item.id in current)) {
-        return current
-      }
-
-      const next = { ...current }
-      delete next[item.id]
-      return next
-    })
-
-    try {
-      const response = await apiRequest<DataEnvelope<TournamentPlayerCheckInResponse>>(
-        `/tournaments/${item.id}/players/${item.viewerPlayerId}/check-in`,
-        {
-          method: 'POST',
-          token: authSession.token,
-          body: {},
-        },
-      )
-
-      const nextStatus = response.data?.status?.trim().toLowerCase() || 'active'
-      const checkedInAt = response.data?.checked_in_at || new Date().toISOString()
-
-      setTournaments((current) =>
-        current.map((row) =>
-          row.id === item.id
-            ? {
-                ...row,
-                viewerPlayerStatus: nextStatus,
-                viewerCheckedInAt: checkedInAt,
-                viewerCanOpen: true,
-                viewerRequiresCheckIn: false,
-                viewerWaitingForAdminCheckIn: false,
-              }
-            : row,
-        ),
-      )
-
-      setRegistrationFeedbackByTournament((current) => ({
-        ...current,
-        [item.id]: {
-          tone: 'accent',
-          message: 'Check-in complete. You can now open this tournament.',
-        },
-      }))
-    } catch (error) {
-      setRegistrationFeedbackByTournament((current) => ({
-        ...current,
-        [item.id]: {
-          tone: 'warning',
-          message: parseApiErrorMessage(error),
-        },
-      }))
-    } finally {
-      setCheckingInTournamentId(null)
     }
   }
 
@@ -1200,14 +804,6 @@ export function EventsPage() {
                       <TournamentCard
                         key={item.id}
                         item={item}
-                        action={resolveTournamentAction(item, {
-                          viewerUserId: accountOwnerUserId,
-                        })}
-                        isRegistering={registeringTournamentId === item.id}
-                        isCheckingIn={checkingInTournamentId === item.id}
-                        feedback={registrationFeedbackByTournament[item.id]}
-                        onRegister={handleRegisterTournament}
-                        onCheckIn={handleCheckInTournament}
                       />
                     ))
                   )}

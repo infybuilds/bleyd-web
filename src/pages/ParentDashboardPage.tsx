@@ -99,7 +99,7 @@ export function ParentDashboardPage() {
     }
   }
 
-  async function handleSaveChildProfile(payload: SaveChildProfilePayload) {
+  async function handleSaveChildProfile(payload: Partial<SaveChildProfilePayload>) {
     if (activeChild) {
       const response = await updateChildProfile(activeChild.id, payload)
       setChildren((current) =>
@@ -110,7 +110,7 @@ export function ParentDashboardPage() {
         message: response.message,
       })
     } else {
-      const response = await createChildProfile(payload)
+      const response = await createChildProfile(payload as SaveChildProfilePayload)
       setChildren((current) => [...current, response.data])
       setMeta((current) => ({
         ...current,

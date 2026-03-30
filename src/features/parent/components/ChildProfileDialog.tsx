@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CalendarDays, Loader2, UserRoundPlus } from 'lucide-react'
+import { CalendarDays, Loader2, Lock, UserRoundPlus } from 'lucide-react'
 
 import { Button } from '../../../components/ui/button'
 import {
@@ -19,7 +19,7 @@ type ChildProfileDialogProps = {
   mode: 'create' | 'edit'
   childProfile: ManagedChildProfile | null
   onOpenChange: (open: boolean) => void
-  onSubmit: (payload: SaveChildProfilePayload) => Promise<void>
+  onSubmit: (payload: Partial<SaveChildProfilePayload>) => Promise<void>
 }
 
 const emptyForm: SaveChildProfilePayload = {
@@ -71,6 +71,7 @@ export function ChildProfileDialog({
   onOpenChange,
   onSubmit,
 }: ChildProfileDialogProps) {
+  const isCreateMode = mode === 'create'
   const baselineForm = useMemo(() => createBaselineForm(childProfile), [childProfile])
   const [form, setForm] = useState<SaveChildProfilePayload>(emptyForm)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -88,14 +89,14 @@ export function ChildProfileDialog({
     setFieldErrors({})
   }, [baselineForm, open])
 
-  const title = mode === 'create' ? 'Create Child Profile' : 'Edit Child Profile'
+  const title = isCreateMode ? 'Create Child Profile' : 'Edit Child Profile'
   const description = useMemo(() => {
-    if (mode === 'create') {
+    if (isCreateMode) {
       return 'Create a managed child profile. Child profiles do not have their own email or login.'
     }
 
     return 'Update this managed child profile. The parent account remains separate from the child record.'
-  }, [mode])
+  }, [isCreateMode])
 
   function updateField<K extends keyof SaveChildProfilePayload>(field: K, value: SaveChildProfilePayload[K]) {
     setForm((current) => ({
@@ -134,13 +135,21 @@ export function ChildProfileDialog({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const payload: SaveChildProfilePayload = {
+    const trimmedForm = {
       blader_name: form.blader_name.trim(),
       first_name: form.first_name.trim(),
       last_name: form.last_name.trim(),
       gender: form.gender,
       birthday: form.birthday,
     }
+    const payload: Partial<SaveChildProfilePayload> = isCreateMode
+      ? trimmedForm
+      : {
+          first_name: trimmedForm.first_name,
+          last_name: trimmedForm.last_name,
+          gender: trimmedForm.gender,
+          birthday: trimmedForm.birthday,
+        }
 
     setIsSubmitting(true)
     setErrorMessage(null)
@@ -217,19 +226,28 @@ export function ChildProfileDialog({
                   id="child-profile-blader-name"
                   name="blader_name"
                   value={form.blader_name}
-                  onChange={(event) => updateField('blader_name', event.target.value)}
+                  onChange={isCreateMode ? (event) => updateField('blader_name', event.target.value) : undefined}
                   autoComplete="off"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  required
+                  required={isCreateMode}
                   maxLength={255}
+                  readOnly={!isCreateMode}
+                  aria-readonly={!isCreateMode}
                   aria-invalid={Boolean(fieldErrors.blader_name)}
-                  className="border-white/12 bg-white/[0.03] text-white"
+                  className={`border-white/12 text-white ${isCreateMode ? 'bg-white/[0.03]' : 'cursor-default bg-black/35'}`}
                 />
-                <p className="text-xs text-white/42">
-                  Example: <span className="font-medium text-white/62">child-blader-name</span>. This must be unique across both full accounts and child profiles.
-                </p>
+                {isCreateMode ? (
+                  <p className="text-xs text-white/42">
+                    Example: <span className="font-medium text-white/62">child-blader-name</span>. This must be unique across both full accounts and child profiles.
+                  </p>
+                ) : (
+                  <div className="flex items-center gap-1.5 text-xs text-white/42">
+                    <Lock className="size-3.5 text-white/35" aria-hidden="true" />
+                    <span>Blader names are permanent and cannot be changed.</span>
+                  </div>
+                )}
                 {fieldErrors.blader_name ? (
                   <p className="text-xs text-amber-200" aria-live="polite">{fieldErrors.blader_name}</p>
                 ) : null}

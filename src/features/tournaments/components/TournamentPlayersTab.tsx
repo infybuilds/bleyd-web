@@ -1,0 +1,194 @@
+import { AlertTriangle, Trash2 } from 'lucide-react'
+
+import { CardInset } from '../../../components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../components/ui/dialog'
+import type { TournamentPlayerResource } from '../types/tournamentDetail'
+import { formatLabelFromKey, normalizeFormatKey } from '../utils/tournamentDetail'
+
+type TournamentPlayersTabProps = {
+  players: TournamentPlayerResource[]
+  tournamentStatusKey: string
+  isOrganizerOwner: boolean
+  isRandomizingSeeds: boolean
+  randomizeSeedsError: string | null
+  onRandomizeSeeds: () => void
+  deleteTargetPlayer: TournamentPlayerResource | null
+  isDeletingPlayer: boolean
+  deleteErrorMessage: string | null
+  onOpenDeletePlayerDialog: (player: TournamentPlayerResource) => void
+  onCloseDeletePlayerDialog: () => void
+  onDeletePlayer: () => void
+}
+
+export function TournamentPlayersTab({
+  players,
+  tournamentStatusKey,
+  isOrganizerOwner,
+  isRandomizingSeeds,
+  randomizeSeedsError,
+  onRandomizeSeeds,
+  deleteTargetPlayer,
+  isDeletingPlayer,
+  deleteErrorMessage,
+  onOpenDeletePlayerDialog,
+  onCloseDeletePlayerDialog,
+  onDeletePlayer,
+}: TournamentPlayersTabProps) {
+  if (players.length === 0) {
+    return (
+      <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+        No players joined this tournament yet.
+      </CardInset>
+    )
+  }
+
+  const canRandomizeSeeds =
+    isOrganizerOwner &&
+    (normalizeFormatKey(tournamentStatusKey) === 'registration_open' ||
+      normalizeFormatKey(tournamentStatusKey) === 'registration_closed')
+
+  return (
+    <>
+      {canRandomizeSeeds ? (
+        <CardInset className="border-bleyd-accent/20">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-white/65">Randomize seed order before bracket generation.</p>
+            <button
+              type="button"
+              onClick={onRandomizeSeeds}
+              disabled={isRandomizingSeeds}
+              className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isRandomizingSeeds ? 'Randomizing…' : 'Randomize Seeds'}
+            </button>
+          </div>
+          {randomizeSeedsError ? (
+            <p className="mt-1 text-xs text-[#f2b36f]">{randomizeSeedsError}</p>
+          ) : null}
+        </CardInset>
+      ) : null}
+
+      <CardInset className="border-white/10 p-0">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+            <thead>
+              <tr>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
+                  Player
+                </th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
+                  Status
+                </th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
+                  Seed
+                </th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
+                  W-L-D
+                </th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
+                  Score
+                </th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
+                  Check-In
+                </th>
+                {isOrganizerOwner ? (
+                  <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]" />
+                ) : null}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/6">
+              {players.map((player) => (
+                <tr key={player.id}>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/82">
+                    {player.user?.blader_name || `Player #${player.user_id ?? player.id}`}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {formatLabelFromKey(player.status)}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {player.seed ?? '-'}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {`${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">{player.score ?? '-'}</td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
+                    {player.checked_in_at ? 'Checked In' : 'Not Checked In'}
+                  </td>
+                  {isOrganizerOwner ? (
+                    <td className="whitespace-nowrap px-2.5 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => onOpenDeletePlayerDialog(player)}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
+                        aria-label={`Remove ${player.user?.blader_name ?? 'player'}`}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardInset>
+
+      <Dialog
+        open={deleteTargetPlayer !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingPlayer) {
+            onCloseDeletePlayerDialog()
+          }
+        }}
+      >
+        <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-md" aria-describedby={undefined}>
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="size-5 text-amber-400" aria-hidden="true" />
+              <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                Remove Player
+              </DialogTitle>
+            </div>
+          </DialogHeader>
+
+          <p className="text-sm text-white/75">
+            Are you sure you want to remove{' '}
+            <span className="font-semibold text-white">
+              {deleteTargetPlayer?.user?.blader_name ?? `Player #${deleteTargetPlayer?.id}`}
+            </span>{' '}
+            from this tournament? This action cannot be undone.
+          </p>
+
+          {deleteErrorMessage ? <p className="text-xs text-[#f2b36f]">{deleteErrorMessage}</p> : null}
+
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={onCloseDeletePlayerDialog}
+              disabled={isDeletingPlayer}
+              className="inline-flex h-9 items-center justify-center rounded-sm border border-white/20 bg-black/20 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={onDeletePlayer}
+              disabled={isDeletingPlayer}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-red-500/60 bg-red-500/80 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              {isDeletingPlayer ? 'Removing…' : 'Remove Player'}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

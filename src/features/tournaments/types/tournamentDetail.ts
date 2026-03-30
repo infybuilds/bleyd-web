@@ -1,0 +1,174 @@
+export type DetailTab = 'bracket' | 'standings' | 'stations' | 'players' | 'confirmations'
+
+export type DataEnvelope<T> = {
+  data: T
+}
+
+export type TournamentResource = {
+  id: number | string
+  organizer_user_id?: number | null
+  winner_player_id?: number | null
+  slug?: string | null
+  title?: string | null
+  status?: string | null
+  starts_at?: string | null
+  ends_at?: string | null
+  players_count?: number | null
+  format?: {
+    id?: number | null
+    name?: string | null
+  } | null
+  type?: {
+    id?: number | null
+    name?: string | null
+  } | null
+  registration?: {
+    require_check_in?: boolean
+    check_in_admin_only?: boolean
+    check_in_duration?: number | null
+  } | null
+  viewer_player?: {
+    id?: number | null
+    status?: string | null
+    checked_in_at?: string | null
+  } | null
+  viewer_can_open?: boolean | null
+  viewer_requires_check_in?: boolean | null
+  viewer_waiting_for_admin_check_in?: boolean | null
+}
+
+export type TournamentRoundResource = {
+  id: number
+  round_number: number
+  group_name?: string | null
+  bracket?: 'upper' | 'lower' | null
+  bracket_type?: string | null
+  group_number?: number | null
+  matches_count?: number | null
+}
+
+export type TournamentMatchParticipant = {
+  id: number
+  user_id?: number | null
+  status?: string | null
+}
+
+export type TournamentMatchResource = {
+  id: number
+  round_id?: number | null
+  station_id?: number | null
+  participant1_id?: number | null
+  participant2_id?: number | null
+  winner_player_id?: number | null
+  result?: 'p1' | 'p2' | 'draw' | 'bye' | null
+  participant1_score?: number | null
+  participant2_score?: number | null
+  next_match_id?: number | null
+  loser_next_match_id?: number | null
+  match_number?: number | null
+  placement_match_for?: number | null
+  is_bye?: boolean
+  status?: 'pending' | 'ongoing' | 'completed' | null
+  scheduled_at?: string | null
+  finished_at?: string | null
+  round?: {
+    id: number
+    round_number?: number | null
+    bracket?: 'upper' | 'lower' | null
+    bracket_type?: string | null
+    group_number?: number | null
+  } | null
+  station?: {
+    id: number
+    name?: string | null
+    is_active?: boolean
+  } | null
+  participant1?: TournamentMatchParticipant | null
+  participant2?: TournamentMatchParticipant | null
+}
+
+export type MatchReportResult = 'p1' | 'p2' | 'draw' | 'bye'
+export type MatchModalTab = 'details' | 'report'
+
+export type EliminationPodiumEntry = {
+  rank: 1 | 2 | 3
+  playerId: number | null
+}
+
+export type TournamentStationResource = {
+  id: number
+  name?: string | null
+  is_active?: boolean
+}
+
+export type TournamentPlayerResource = {
+  id: number
+  user_id?: number | null
+  seed?: number | null
+  status?: string | null
+  wins?: number | null
+  losses?: number | null
+  draws?: number | null
+  score?: number | string | null
+  group_number?: number | null
+  final_rank?: number | null
+  checked_in_at?: string | null
+  user?: {
+    id: number
+    blader_name?: string | null
+  } | null
+}
+
+export type TournamentStandingsResponse = {
+  tournament_id: number
+  mode?: string | null
+  columns?: string[]
+  scoring?: Record<string, unknown>
+  ranking_mode?: string | null
+  standings?: Array<Record<string, unknown>>
+}
+
+export type TournamentStartResponse = {
+  tournament?: TournamentResource
+  rounds?: TournamentRoundResource[]
+  matches?: TournamentMatchResource[]
+  meta?: Record<string, unknown>
+}
+
+export type TournamentJoinResponse = {
+  id: number
+  status?: string | null
+}
+
+export type TournamentPlayerCheckInResponse = {
+  id: number
+  status?: string | null
+  checked_in_at?: string | null
+}
+
+export type TournamentEliminationStandingsRow = {
+  id: number
+  rank: number | null
+  name: string
+  record: string
+  wins: number
+  losses: number
+  draws: number
+  scoreLabel: number | string | null
+  scoreValue: number | null
+  status: string
+  seed: number | null
+  checkedInAt: string | null
+}
+
+export type TournamentDoubleEliminationLanes = {
+  winners: TournamentRoundResource[]
+  losers: TournamentRoundResource[]
+  finals: TournamentRoundResource[]
+}
+
+export type TournamentDetailTabOption = {
+  id: DetailTab
+  label: string
+}
+

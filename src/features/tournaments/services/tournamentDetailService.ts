@@ -1,0 +1,232 @@
+import { apiRequest } from '../../../services/http/client'
+import type {
+  DataEnvelope,
+  TournamentJoinResponse,
+  TournamentMatchResource,
+  TournamentPlayerCheckInResponse,
+  TournamentPlayerResource,
+  TournamentResource,
+  TournamentRoundResource,
+  TournamentStandingsResponse,
+  TournamentStartResponse,
+  TournamentStationResource,
+} from '../types/tournamentDetail'
+
+type RequestContext = {
+  token?: string | null
+  signal?: AbortSignal
+}
+
+export async function fetchTournamentDetailBundle(idOrSlug: string, context: RequestContext) {
+  const tournamentResponse = await apiRequest<DataEnvelope<TournamentResource>>(`/tournaments/${idOrSlug}`, {
+    signal: context.signal,
+    token: context.token,
+  })
+
+  const [roundsResponse, matchesResponse, stationsResponse, playersResponse] =
+    await Promise.all([
+      apiRequest<DataEnvelope<TournamentRoundResource[]>>(
+        `/tournaments/${idOrSlug}/rounds?per_page=100`,
+        {
+          signal: context.signal,
+          token: context.token,
+        },
+      ),
+      apiRequest<DataEnvelope<TournamentMatchResource[]>>(
+        `/tournaments/${idOrSlug}/matches?per_page=300`,
+        {
+          signal: context.signal,
+          token: context.token,
+        },
+      ),
+      apiRequest<DataEnvelope<TournamentStationResource[]>>(
+        `/tournaments/${idOrSlug}/stations?per_page=100`,
+        {
+          signal: context.signal,
+          token: context.token,
+        },
+      ),
+      apiRequest<DataEnvelope<TournamentPlayerResource[]>>(
+        `/tournaments/${idOrSlug}/players?per_page=300`,
+        {
+          signal: context.signal,
+          token: context.token,
+        },
+      ),
+    ])
+
+  return {
+    tournament: tournamentResponse.data,
+    rounds: roundsResponse.data ?? [],
+    matches: matchesResponse.data ?? [],
+    stations: stationsResponse.data ?? [],
+    players: playersResponse.data ?? [],
+  }
+}
+
+export async function fetchTournamentStandings(idOrSlug: string, context: RequestContext) {
+  const response = await apiRequest<DataEnvelope<TournamentStandingsResponse>>(
+    `/tournaments/${idOrSlug}/standings`,
+    {
+      signal: context.signal,
+      token: context.token,
+    },
+  )
+
+  return response.data
+}
+
+export async function fetchTournamentMatches(idOrSlug: string, token?: string | null) {
+  const response = await apiRequest<DataEnvelope<TournamentMatchResource[]>>(
+    `/tournaments/${idOrSlug}/matches?per_page=300`,
+    { token },
+  )
+
+  return response.data ?? []
+}
+
+export async function fetchTournamentPlayers(idOrSlug: string, token?: string | null) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource[]>>(
+    `/tournaments/${idOrSlug}/players?per_page=300`,
+    { token },
+  )
+
+  return response.data ?? []
+}
+
+export async function reportTournamentMatchResult(
+  idOrSlug: string,
+  matchId: number,
+  body: {
+    result: 'p1' | 'p2'
+    winner_player_id: number
+    participant1_score: number
+    participant2_score: number
+  },
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentMatchResource>>(
+    `/tournaments/${idOrSlug}/matches/${matchId}/report-result`,
+    {
+      method: 'POST',
+      token,
+      body,
+    },
+  )
+
+  return response.data
+}
+
+export async function startTournament(idOrSlug: string, token?: string | null) {
+  const response = await apiRequest<DataEnvelope<TournamentStartResponse>>(
+    `/tournaments/${idOrSlug}/start`,
+    {
+      method: 'POST',
+      token,
+    },
+  )
+
+  return response.data
+}
+
+export async function generateSwissNextRound(idOrSlug: string, token?: string | null) {
+  await apiRequest(`/tournaments/${idOrSlug}/bracket/swiss/generate-next-round`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export async function generateDoubleStageFinals(idOrSlug: string, token?: string | null) {
+  await apiRequest(`/tournaments/${idOrSlug}/bracket/double-stage/generate-finals`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export async function assignMatchToStation(
+  idOrSlug: string,
+  matchId: number,
+  stationId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentMatchResource>>(
+    `/tournaments/${idOrSlug}/matches/${matchId}`,
+    {
+      method: 'PATCH',
+      token,
+      body: { station_id: stationId },
+    },
+  )
+
+  return response.data
+}
+
+export async function randomizeTournamentSeeds(idOrSlug: string, token?: string | null) {
+  await apiRequest(`/tournaments/${idOrSlug}/players/reassign-seeds`, {
+    method: 'POST',
+    token,
+    body: { randomize: true },
+  })
+}
+
+export async function registerTournament(idOrSlug: string, token?: string | null) {
+  const response = await apiRequest<DataEnvelope<TournamentJoinResponse>>(
+    `/tournaments/${idOrSlug}/players`,
+    {
+      method: 'POST',
+      token,
+      body: {},
+    },
+  )
+
+  return response.data
+}
+
+export async function checkInTournamentPlayer(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerCheckInResponse>>(
+    `/tournaments/${idOrSlug}/players/${playerId}/check-in`,
+    {
+      method: 'POST',
+      token,
+      body: {},
+    },
+  )
+
+  return response.data
+}
+
+export async function confirmTournamentPlayer(
+  idOrSlug: string,
+  playerId: number,
+  body: {
+    status?: 'active'
+    check_in?: boolean
+  },
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/players/${playerId}`,
+    {
+      method: 'PATCH',
+      token,
+      body,
+    },
+  )
+
+  return response.data
+}
+
+export async function deleteTournamentPlayer(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  await apiRequest(`/tournaments/${idOrSlug}/players/${playerId}`, {
+    method: 'DELETE',
+    token,
+  })
+}

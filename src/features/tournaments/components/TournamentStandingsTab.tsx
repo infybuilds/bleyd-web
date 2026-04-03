@@ -131,7 +131,7 @@ export function TournamentStandingsTab({
                     const participant =
                       column === 'participant' && typeof value === 'object' && value !== null
                         ? (value as Record<string, unknown>).blader_name ??
-                          `Player #${String((value as Record<string, unknown>).id ?? '?')}`
+                          `Blader #${String((value as Record<string, unknown>).id ?? '?')}`
                         : value
 
                     return (

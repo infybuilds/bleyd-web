@@ -46,20 +46,20 @@ export function TournamentDetailHeader({
         <h1 className="font-display text-xl uppercase tracking-[0.12em] text-white sm:text-2xl">
           {title}
         </h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-white/78">
-          <span className="inline-flex items-center gap-1">
-            <UserRound className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
-            Players: {playersCount}
+        <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5 text-sm text-white/78">
+          <span className="inline-flex items-start gap-1.5">
+            <UserRound className="mt-0.5 size-3.5 shrink-0 text-bleyd-accent/80" aria-hidden="true" />
+            Bladers: {playersCount}
           </span>
           <span className="hidden text-white/35 sm:inline">•</span>
-          <span className="inline-flex items-center gap-1">
-            <Trophy className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
+          <span className="inline-flex items-start gap-1.5">
+            <Trophy className="mt-0.5 size-3.5 shrink-0 text-bleyd-accent/80" aria-hidden="true" />
             Type: {typeLabel}
           </span>
           <span className="hidden text-white/35 sm:inline">•</span>
-          <span className="inline-flex items-center gap-1">
-            <CalendarDays className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
-            {scheduleLabel}
+          <span className="inline-flex max-w-full items-start gap-1.5">
+            <CalendarDays className="mt-0.5 size-3.5 shrink-0 text-bleyd-accent/80" aria-hidden="true" />
+            <span className="leading-5">{scheduleLabel}</span>
           </span>
         </div>
       </div>

@@ -1,36 +1,45 @@
+import { useState } from 'react'
+
 import { Card, CardContent } from '../../../components/ui/card'
+import { TournamentRegistrationDialog } from './TournamentRegistrationDialog'
 
 type TournamentViewerAccessCardProps = {
   show: boolean
   viewerAccessMessage: string | null
   showAdminCannotRegisterNote: boolean
+  requiresPayment: boolean
   canSelfCheckIn: boolean
   canSelfCheckInNow: boolean
   hasCheckInWindowOpened: boolean
   checkInOpensAtLabel: string | null
-  hasTournamentStarted: boolean
+  isTournamentStarted: boolean
   isCheckingInTournament: boolean
   onSelfCheckInTournament: () => void
   canRegisterToTournament: boolean
   isRegisteringTournament: boolean
-  onRegisterTournament: () => void
+  registerErrorMessage: string | null
+  onRegisterTournament: (options?: { paymentProofFile?: File | null }) => Promise<boolean>
 }
 
 export function TournamentViewerAccessCard({
   show,
   viewerAccessMessage,
   showAdminCannotRegisterNote,
+  requiresPayment,
   canSelfCheckIn,
   canSelfCheckInNow,
   hasCheckInWindowOpened,
   checkInOpensAtLabel,
-  hasTournamentStarted,
+  isTournamentStarted,
   isCheckingInTournament,
   onSelfCheckInTournament,
   canRegisterToTournament,
   isRegisteringTournament,
+  registerErrorMessage,
   onRegisterTournament,
 }: TournamentViewerAccessCardProps) {
+  const [isRegistrationDialogOpen, setIsRegistrationDialogOpen] = useState(false)
+
   if (!show) {
     return null
   }
@@ -62,7 +71,7 @@ export function TournamentViewerAccessCard({
                 ? 'Checking in…'
                 : !hasCheckInWindowOpened && checkInOpensAtLabel
                   ? `Opens @ ${checkInOpensAtLabel}`
-                  : hasTournamentStarted
+                  : isTournamentStarted
                     ? 'Check-in closed'
                     : 'Check in'}
             </button>
@@ -70,15 +79,35 @@ export function TournamentViewerAccessCard({
           {canRegisterToTournament ? (
             <button
               type="button"
-              onClick={onRegisterTournament}
+              onClick={() => {
+                if (requiresPayment) {
+                  setIsRegistrationDialogOpen(true)
+                  return
+                }
+
+                void onRegisterTournament()
+              }}
               disabled={isRegisteringTournament}
               className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
-              {isRegisteringTournament ? 'Registering…' : 'Register'}
+              {isRegisteringTournament
+                ? 'Registering…'
+                : requiresPayment
+                  ? 'Register With Proof'
+                  : 'Register'}
             </button>
           ) : null}
         </div>
       </CardContent>
+
+      <TournamentRegistrationDialog
+        open={isRegistrationDialogOpen}
+        onOpenChange={setIsRegistrationDialogOpen}
+        requiresPayment={requiresPayment}
+        isRegistering={isRegisteringTournament}
+        errorMessage={registerErrorMessage}
+        onSubmit={onRegisterTournament}
+      />
     </Card>
   )
 }

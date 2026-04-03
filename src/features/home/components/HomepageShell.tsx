@@ -3,13 +3,11 @@ import { useNavigate } from 'react-router-dom'
 
 import { BladerProfileModal, type BladerProfileData } from '../../../components/rankings/BladerProfileModal'
 import { AnnouncementsSection } from './AnnouncementsSection'
-import { AppealChatModal } from './AppealChatModal'
 import { HomeHeader } from './HomeHeader'
 import { IncomingDuelInviteModal } from './IncomingDuelInviteModal'
 import { NewsSection } from './NewsSection'
 import { DuelOutcomeModal } from './DuelOutcomeModal'
 import { DuelResultModal } from './DuelResultModal'
-import { ReportedBlockModal } from './ReportedBlockModal'
 import { StartDuelModal } from './StartDuelModal'
 import { TopBladersSection } from './TopBladersSection'
 import { TournamentSection } from './TournamentSection'
@@ -19,7 +17,6 @@ import {
   canAccessDuelHistory,
   canAccessParentDashboard,
   canReviewParentRequests,
-  getAccountOwnerUserId,
 } from '../../auth/policies/authPolicy'
 import { useActiveProfileSwitcher } from '../../auth/hooks/useActiveProfileSwitcher'
 import { newsItems } from '../data/mockHomepageData'
@@ -57,7 +54,6 @@ export function HomepageShell() {
   } = useActiveProfileSwitcher(authSession)
   const topBladersSectionRef = useRef<HTMLDivElement | null>(null)
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
-  const [isAppealChatOpen, setIsAppealChatOpen] = useState(false)
   const [selectedBladerProfile, setSelectedBladerProfile] = useState<BladerProfileData | null>(null)
   const isHomepageTopBladersApiEnabled =
     String(import.meta.env.VITE_ENABLE_HOMEPAGE_TOP_BLADERS_API ?? 'false').toLowerCase() === 'true'
@@ -85,7 +81,6 @@ export function HomepageShell() {
   const isAdmin = isAdminRole(role)
   const authToken = authSession.isAuthenticated ? authSession.token : envAuthToken
   const actorUserId = authSession.isAuthenticated ? authSession.userId : null
-  const accountOwnerUserId = getAccountOwnerUserId(authSession)
 
   const {
     viewer,
@@ -149,13 +144,6 @@ export function HomepageShell() {
     handleReportFromResultModal,
     isDuelResultReportLoading,
     handleReportVoidedOpponent,
-    isReportedBlockModalOpen,
-    reportedBlockReportId,
-    isConcedeLoading,
-    reportedBlockMessage,
-    reportedBlockMessageTone,
-    handleReportedBlockModalOpenChange,
-    handleConcedeReport,
     handleMarkNotificationRead,
     handleMarkAllNotificationsRead,
     handleNotificationsMenuOpenChange,
@@ -327,28 +315,8 @@ export function HomepageShell() {
               reportMessageTone={duelOutcomeReportMessageTone}
               voidedMessageOverride={duelOutcomeVoidedMessageOverride}
             />
-            <ReportedBlockModal
-              open={isReportedBlockModalOpen}
-              onOpenChange={handleReportedBlockModalOpenChange}
-              onOpenAppealChat={() => {
-                setIsAppealChatOpen(true)
-              }}
-              reportId={reportedBlockReportId}
-              onConcede={() => void handleConcedeReport()}
-              isConcedeLoading={isConcedeLoading}
-              message={reportedBlockMessage}
-              messageTone={reportedBlockMessageTone}
-            />
           </>
         )}
-        <AppealChatModal
-          open={isAppealChatOpen}
-          onOpenChange={setIsAppealChatOpen}
-          reportId={reportedBlockReportId}
-          currentUserId={accountOwnerUserId}
-          canSend={true}
-          token={isGuestRole(role) ? null : authToken}
-        />
         <BladerProfileModal
           open={selectedBladerProfile !== null}
           onOpenChange={(open) => {

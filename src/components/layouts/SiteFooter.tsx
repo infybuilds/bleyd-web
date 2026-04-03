@@ -55,14 +55,13 @@ export function SiteFooter({ className }: SiteFooterProps) {
               { label: 'Discord', icon: MessageCircle },
               { label: 'Profile', icon: CircleUserRound },
             ].map((item) => (
-              <a
+              <span
                 key={item.label}
-                href="#"
                 aria-label={item.label}
-                className="inline-flex h-5.5 w-5.5 items-center justify-center rounded-full border border-white/20 bg-white/[0.02] text-white/78 transition hover:border-bleyd-accent/60 hover:text-bleyd-accent"
+                className="inline-flex h-5.5 w-5.5 items-center justify-center rounded-full border border-white/12 bg-white/[0.02] text-white/45"
               >
                 <item.icon className="size-2.75" aria-hidden="true" />
-              </a>
+              </span>
             ))}
           </div>
 
@@ -77,12 +76,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
             <ul className="mt-1 list-none space-y-0 p-0">
               {gameLinks.map((item) => (
                 <li key={item} className="m-0 p-0 leading-none">
-                  <a
-                    href="#"
-                    className="inline-block text-[9px] leading-[1.05] text-white/58 transition hover:text-bleyd-accent"
-                  >
-                    {item}
-                  </a>
+                  <span className="inline-block text-[9px] leading-[1.05] text-white/58">{item}</span>
                 </li>
               ))}
             </ul>
@@ -93,12 +87,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
             <ul className="mt-1 list-none space-y-0 p-0">
               {teamLinks.map((item) => (
                 <li key={item} className="m-0 p-0 leading-none">
-                  <a
-                    href="#"
-                    className="inline-block text-[9px] leading-[1.05] text-white/58 transition hover:text-bleyd-accent"
-                  >
-                    {item}
-                  </a>
+                  <span className="inline-block text-[9px] leading-[1.05] text-white/58">{item}</span>
                 </li>
               ))}
             </ul>

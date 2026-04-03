@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
@@ -15,6 +15,7 @@ import {
 import bleydTextDarkMode from '../assets/branding/bleyd-text-dark-mode.png'
 import logoDarkMode from '../assets/branding/logo-dark-mode.png'
 import { MainLayout } from '../components/layouts/MainLayout'
+import { toast } from '../components/ui/toast'
 import {
   AuthApiError,
   getCitiesQueryOptions,
@@ -458,7 +459,7 @@ function SignUpBrandPanel() {
           <div className="rounded-sm border border-white/10 bg-black/20 px-4 py-3">
             Welcome and resend verification flow built-in
           </div>
-        </div>
+                        </div>
       </div>
 
       <div className="relative mt-auto flex items-end justify-center pt-10">
@@ -488,7 +489,7 @@ function AuthModeSwitch() {
         <div className="inline-flex h-10 items-center justify-center rounded-sm border border-bleyd-accent/35 bg-bleyd-accent/20 text-sm font-semibold text-bleyd-accent">
           Sign Up
         </div>
-      </div>
+                        </div>
     </div>
   )
 }
@@ -528,7 +529,7 @@ function SignupStepProgress({
           )
         })}
       </div>
-    </div>
+                        </div>
   )
 }
 
@@ -590,6 +591,13 @@ export function SignupPage() {
   const [submitErrorMessage, setSubmitErrorMessage] = useState<string | null>(null)
   const [registered, setRegistered] = useState<RegisterResponse | null>(null)
   const [resendMessage, setResendMessage] = useState<string | null>(null)
+  const [resendTone, setResendTone] = useState<'success' | 'warning'>('success')
+  const submitToastKeyRef = useRef<string | null>(null)
+  const resendToastKeyRef = useRef<string | null>(null)
+  const registrationToastKeyRef = useRef<string | null>(null)
+  const regionsToastKeyRef = useRef<string | null>(null)
+  const provincesToastKeyRef = useRef<string | null>(null)
+  const citiesToastKeyRef = useRef<string | null>(null)
   const regionId = Number(form.regionId)
   const hasValidRegionId = Number.isFinite(regionId) && regionId > 0
   const provinceId = Number(form.provinceId)
@@ -616,6 +624,130 @@ export function SignupPage() {
   })
   const registering = registerMutation.isPending
   const resendingVerification = resendVerificationMutation.isPending
+
+  useEffect(() => {
+    if (!submitErrorMessage) {
+      submitToastKeyRef.current = null
+      return
+    }
+
+    if (submitToastKeyRef.current === submitErrorMessage) {
+      return
+    }
+
+    submitToastKeyRef.current = submitErrorMessage
+    toast({
+      title: 'Unable to create account',
+      description: submitErrorMessage,
+      variant: 'destructive',
+    })
+  }, [submitErrorMessage])
+
+  useEffect(() => {
+    if (!resendMessage) {
+      resendToastKeyRef.current = null
+      return
+    }
+
+    const nextResendKey = resendTone + ':' + resendMessage
+
+    if (resendToastKeyRef.current === nextResendKey) {
+      return
+    }
+
+    resendToastKeyRef.current = nextResendKey
+    toast({
+      title: resendTone === 'warning' ? 'Verification email not sent' : 'Verification email sent',
+      description: resendMessage,
+      variant: resendTone === 'warning' ? 'warning' : 'success',
+    })
+  }, [resendMessage, resendTone])
+
+  useEffect(() => {
+    if (!registered) {
+      registrationToastKeyRef.current = null
+      return
+    }
+
+    const nextRegistrationKey = String(registered.user.id) + ':' + (registered.message ?? '')
+
+    if (registrationToastKeyRef.current === nextRegistrationKey) {
+      return
+    }
+
+    registrationToastKeyRef.current = nextRegistrationKey
+    toast({
+      title: 'Account created',
+      description: registered.message ?? 'Verify your email before logging in.',
+      variant: 'success',
+    })
+  }, [registered])
+
+  useEffect(() => {
+    const nextMessage = regionsQuery.isError
+      ? getErrorMessage(regionsQuery.error, 'Unable to load locations.')
+      : null
+
+    if (!nextMessage) {
+      regionsToastKeyRef.current = null
+      return
+    }
+
+    if (regionsToastKeyRef.current === nextMessage) {
+      return
+    }
+
+    regionsToastKeyRef.current = nextMessage
+    toast({
+      title: 'Unable to load locations',
+      description: nextMessage,
+      variant: 'warning',
+    })
+  }, [regionsQuery.error, regionsQuery.isError])
+
+  useEffect(() => {
+    const nextMessage = provincesQuery.isError
+      ? getErrorMessage(provincesQuery.error, 'Unable to load provinces.')
+      : null
+
+    if (!nextMessage) {
+      provincesToastKeyRef.current = null
+      return
+    }
+
+    if (provincesToastKeyRef.current === nextMessage) {
+      return
+    }
+
+    provincesToastKeyRef.current = nextMessage
+    toast({
+      title: 'Unable to load provinces',
+      description: nextMessage,
+      variant: 'warning',
+    })
+  }, [provincesQuery.error, provincesQuery.isError])
+
+  useEffect(() => {
+    const nextMessage = citiesQuery.isError
+      ? getErrorMessage(citiesQuery.error, 'Unable to load cities.')
+      : null
+
+    if (!nextMessage) {
+      citiesToastKeyRef.current = null
+      return
+    }
+
+    if (citiesToastKeyRef.current === nextMessage) {
+      return
+    }
+
+    citiesToastKeyRef.current = nextMessage
+    toast({
+      title: 'Unable to load cities',
+      description: nextMessage,
+      variant: 'warning',
+    })
+  }, [citiesQuery.error, citiesQuery.isError])
 
   useEffect(() => {
     if (registered || currentStep === 'success') {
@@ -773,6 +905,7 @@ export function SignupPage() {
     const email = form.email.trim() || registered?.user.email?.trim()
 
     if (!email) {
+      setResendTone('warning')
       setResendMessage('Enter your email first so we know where to send verification.')
       return
     }
@@ -781,8 +914,10 @@ export function SignupPage() {
 
     try {
       const response = await resendVerificationMutation.mutateAsync(email)
+      setResendTone('success')
       setResendMessage(response.message)
     } catch (error: unknown) {
+      setResendTone('warning')
       setResendMessage(getErrorMessage(error, 'Unable to resend verification email.'))
     }
   }
@@ -887,7 +1022,7 @@ export function SignupPage() {
                               Sign up for Challenge
                             </h1>
                             <p className="mt-1 text-sm leading-5 text-white/60">
-                              Complete the steps below to register your player account.
+                              Complete the steps below to register your blader account.
                             </p>
                           </div>
                           <Link
@@ -920,15 +1055,8 @@ export function SignupPage() {
                               </span>
                               <div className="h-px flex-1 bg-white/10" />
                             </div>
-                          </div>
+                        </div>
                         ) : null}
-
-                        {submitErrorMessage ? (
-                          <div className="mb-4 rounded-sm border border-amber-400/20 bg-amber-300/5 px-3 py-2.5 text-sm text-amber-100/90">
-                            {submitErrorMessage}
-                          </div>
-                        ) : null}
-
                         <div className="space-y-3">
                           {currentStep === 'account' ? (
                             <div className="grid gap-3 sm:grid-cols-2">
@@ -1041,29 +1169,11 @@ export function SignupPage() {
                                 </div>
                                 <FieldErrorText message={fieldErrors.gender} />
                               </div>
-                            </div>
+                        </div>
                           ) : null}
 
                           {currentStep === 'location' ? (
                             <div className="space-y-4">
-                              {regionsQuery.isError ? (
-                                <div className="rounded-sm border border-amber-400/20 bg-amber-300/5 px-3 py-2.5 text-sm text-amber-100/90">
-                                  {getErrorMessage(regionsQuery.error, 'Unable to load locations.')}
-                                </div>
-                              ) : null}
-
-                              {provincesQuery.isError ? (
-                                <div className="rounded-sm border border-amber-400/20 bg-amber-300/5 px-3 py-2.5 text-sm text-amber-100/90">
-                                  {getErrorMessage(provincesQuery.error, 'Unable to load provinces.')}
-                                </div>
-                              ) : null}
-
-                              {citiesQuery.isError ? (
-                                <div className="rounded-sm border border-amber-400/20 bg-amber-300/5 px-3 py-2.5 text-sm text-amber-100/90">
-                                  {getErrorMessage(citiesQuery.error, 'Unable to load cities.')}
-                                </div>
-                              ) : null}
-
                               <SelectField
                                 id="signup-region"
                                 label="Region"
@@ -1152,13 +1262,9 @@ export function SignupPage() {
                                   }}
                                 >
                                   I agree to the{' '}
-                                  <a href="#" className="text-bleyd-accent hover:underline">
-                                    Terms and Conditions
-                                  </a>{' '}
+                                  <span className="text-bleyd-accent">Terms and Conditions</span>{' '}
                                   and{' '}
-                                  <a href="#" className="text-bleyd-accent hover:underline">
-                                    Privacy Policy
-                                  </a>
+                                  <span className="text-bleyd-accent">Privacy Policy</span>
                                   .
                                 </ConsentRow>
                                 <ConsentRow
@@ -1174,9 +1280,7 @@ export function SignupPage() {
                                   }}
                                 >
                                   I agree to the{' '}
-                                  <a href="#" className="text-bleyd-accent hover:underline">
-                                    Underage Registration Agreement
-                                  </a>{' '}
+                                  <span className="text-bleyd-accent">Underage Registration Agreement</span>{' '}
                                   (For users Under 18).
                                 </ConsentRow>
                                 <FieldErrorText message={fieldErrors.consents} />
@@ -1185,32 +1289,32 @@ export function SignupPage() {
                           ) : null}
                         </div>
 
-                          <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
-                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                              {currentStep !== 'account' ? (
-                                <button
-                                  type="button"
-                                  onClick={handlePreviousStep}
-                                  className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-white/10 bg-black/20 px-4 text-sm font-semibold text-white/85 transition hover:bg-black/30 sm:min-w-[7rem] sm:w-auto"
-                                >
-                                  Back
-                                </button>
+                        <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            {currentStep !== 'account' ? (
+                              <button
+                                type="button"
+                                onClick={handlePreviousStep}
+                                className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-white/10 bg-black/20 px-4 text-sm font-semibold text-white/85 transition hover:bg-black/30 sm:min-w-[7rem] sm:w-auto"
+                              >
+                                Back
+                              </button>
                             ) : null}
                             {currentStep !== 'agreements' ? (
-                                <button
-                                  type="button"
-                                  onClick={handleNextStep}
-                                  className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/35 bg-bleyd-accent/18 px-4 text-sm font-semibold text-bleyd-accent transition hover:bg-bleyd-accent/24 sm:min-w-[8.5rem] sm:w-auto"
-                                >
-                                  Next Step
-                                </button>
+                              <button
+                                type="button"
+                                onClick={handleNextStep}
+                                className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/35 bg-bleyd-accent/18 px-4 text-sm font-semibold text-bleyd-accent transition hover:bg-bleyd-accent/24 sm:min-w-[8.5rem] sm:w-auto"
+                              >
+                                Next Step
+                              </button>
                             ) : (
-                                <button
-                                  type="button"
-                                  onClick={handleSubmitRegistration}
-                                  disabled={registering}
-                                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/90 px-4 text-sm font-extrabold uppercase tracking-[0.08em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-70 sm:min-w-[11rem] sm:w-auto"
-                                >
+                              <button
+                                type="button"
+                                onClick={handleSubmitRegistration}
+                                disabled={registering}
+                                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/90 px-4 text-sm font-extrabold uppercase tracking-[0.08em] text-black transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-70 sm:min-w-[11rem] sm:w-auto"
+                              >
                                 {registering ? (
                                   <>
                                     <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -1239,12 +1343,6 @@ export function SignupPage() {
                             </button>
                           </div>
                         </div>
-
-                        {resendMessage ? (
-                          <div className="mt-2 rounded-sm border border-white/10 bg-black/20 px-3 py-2 text-sm text-white/70">
-                            {resendMessage}
-                          </div>
-                        ) : null}
 
                         <p className="mt-2 text-center text-sm text-white/60">
                           Already have an account?{' '}
@@ -1304,9 +1402,7 @@ export function SignupPage() {
                           </div>
 
                           <div className="rounded-sm border border-white/10 bg-black/20 p-4 text-sm text-white/65">
-                            The current backend requires profile and location fields during
-                            registration. After email verification, sign in and continue with
-                            welcome/onboarding preferences.
+                            Verify your email, then sign in to finish setting up your blader profile and preferences.
                           </div>
 
                           <div className="flex flex-col gap-3 sm:flex-row">
@@ -1330,12 +1426,6 @@ export function SignupPage() {
                               Go to Login
                             </Link>
                           </div>
-
-                          {resendMessage ? (
-                            <div className="rounded-sm border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white/70">
-                              {resendMessage}
-                            </div>
-                          ) : null}
                         </div>
                       </div>
                     )}

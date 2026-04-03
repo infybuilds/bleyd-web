@@ -57,6 +57,26 @@ function formatPointsDelta(delta: number | null): { label: string; className: st
   return { label: String(delta), className: 'text-red-400' }
 }
 
+function formatDurationLabel(durationSeconds?: number | null) {
+  if (durationSeconds == null || durationSeconds < 0) {
+    return '—'
+  }
+
+  if (durationSeconds < 60) {
+    return `${durationSeconds}s`
+  }
+
+  const hours = Math.floor(durationSeconds / 3600)
+  const minutes = Math.floor((durationSeconds % 3600) / 60)
+  const seconds = durationSeconds % 60
+
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m`
+  }
+
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`
+}
+
 function DuelResultBadge({ result }: { result: DuelHistoryItem['result'] }) {
   return (
     <span
@@ -135,6 +155,7 @@ export function DuelHistorySection({
             <div className="space-y-2 md:hidden">
               {items.map((item) => {
                 const pointsDelta = formatPointsDelta(item.points_delta)
+                const durationLabel = formatDurationLabel(item.duration_seconds)
                 const opponentName = item.opponent?.blader_name ?? 'Unknown'
                 const timeValue = item.occurred_at ?? item.created_at
                 const timeLabel = formatTimeAgo(timeValue)
@@ -168,6 +189,14 @@ export function DuelHistorySection({
                         </div>
                         <div>
                           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45">
+                            Duration
+                          </p>
+                          <p className="text-xs tabular-nums text-white/65">
+                            {durationLabel}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/45">
                             When
                           </p>
                           <time dateTime={timeValue ?? undefined} className="text-xs tabular-nums text-white/55">
@@ -186,6 +215,7 @@ export function DuelHistorySection({
                 <colgroup>
                   <col className="w-[11rem]" />
                   <col />
+                  <col className="w-[7rem]" />
                   <col className="w-[6.5rem]" />
                   <col className="w-[6.5rem]" />
                 </colgroup>
@@ -193,6 +223,7 @@ export function DuelHistorySection({
                   <tr className="border-b border-white/8 text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/80">
                     <th scope="col" className="px-4 py-3 text-left">Result</th>
                     <th scope="col" className="px-4 py-3 text-left">Opponent</th>
+                    <th scope="col" className="px-4 py-3 text-right">Duration</th>
                     <th scope="col" className="px-4 py-3 text-right">Pts</th>
                     <th scope="col" className="px-4 py-3 text-right">When</th>
                   </tr>
@@ -200,6 +231,7 @@ export function DuelHistorySection({
                 <tbody>
                   {items.map((item) => {
                     const pointsDelta = formatPointsDelta(item.points_delta)
+                    const durationLabel = formatDurationLabel(item.duration_seconds)
                     const opponentName = item.opponent?.blader_name ?? 'Unknown'
                     const timeValue = item.occurred_at ?? item.created_at
                     const timeLabel = formatTimeAgo(timeValue)
@@ -216,6 +248,11 @@ export function DuelHistorySection({
                           <div className="min-w-0 truncate font-display text-sm uppercase tracking-[0.04em] text-white">
                             {opponentName}
                           </div>
+                        </td>
+                        <td className="px-4 py-3 text-right align-middle">
+                          <span className="text-xs tabular-nums text-white/65">
+                            {durationLabel}
+                          </span>
                         </td>
                         <td className="px-4 py-3 text-right align-middle">
                           <span className={cn('text-sm font-semibold tabular-nums', pointsDelta?.className ?? 'text-white/35')}>

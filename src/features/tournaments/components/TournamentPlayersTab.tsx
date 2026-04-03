@@ -43,7 +43,7 @@ export function TournamentPlayersTab({
   if (players.length === 0) {
     return (
       <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
-        No players joined this tournament yet.
+        No bladers joined this tournament yet.
       </CardInset>
     )
   }
@@ -80,7 +80,7 @@ export function TournamentPlayersTab({
             <thead>
               <tr>
                 <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
-                  Player
+                  Blader
                 </th>
                 <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
                   Status
@@ -106,7 +106,7 @@ export function TournamentPlayersTab({
               {players.map((player) => (
                 <tr key={player.id}>
                   <td className="whitespace-nowrap px-2.5 py-2 text-white/82">
-                    {player.user?.blader_name || `Player #${player.user_id ?? player.id}`}
+                    {player.user?.blader_name || `Blader #${player.user_id ?? player.id}`}
                   </td>
                   <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
                     {formatLabelFromKey(player.status)}
@@ -127,7 +127,7 @@ export function TournamentPlayersTab({
                         type="button"
                         onClick={() => onOpenDeletePlayerDialog(player)}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-                        aria-label={`Remove ${player.user?.blader_name ?? 'player'}`}
+                        aria-label={`Remove ${player.user?.blader_name ?? 'blader'}`}
                       >
                         <Trash2 className="size-3.5" aria-hidden="true" />
                       </button>
@@ -153,7 +153,7 @@ export function TournamentPlayersTab({
             <div className="flex items-center gap-2">
               <AlertTriangle className="size-5 text-amber-400" aria-hidden="true" />
               <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                Remove Player
+                Remove Blader
               </DialogTitle>
             </div>
           </DialogHeader>
@@ -161,7 +161,7 @@ export function TournamentPlayersTab({
           <p className="text-sm text-white/75">
             Are you sure you want to remove{' '}
             <span className="font-semibold text-white">
-              {deleteTargetPlayer?.user?.blader_name ?? `Player #${deleteTargetPlayer?.id}`}
+              {deleteTargetPlayer?.user?.blader_name ?? `Blader #${deleteTargetPlayer?.id}`}
             </span>{' '}
             from this tournament? This action cannot be undone.
           </p>
@@ -184,7 +184,7 @@ export function TournamentPlayersTab({
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-red-500/60 bg-red-500/80 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Trash2 className="size-3.5" aria-hidden="true" />
-              {isDeletingPlayer ? 'Removing…' : 'Remove Player'}
+              {isDeletingPlayer ? 'Removing…' : 'Remove Blader'}
             </button>
           </DialogFooter>
         </DialogContent>

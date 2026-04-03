@@ -8,6 +8,7 @@ import { TournamentConfirmationsTab } from '../features/tournaments/components/T
 import { TournamentDetailHeader } from '../features/tournaments/components/TournamentDetailHeader'
 import { TournamentDetailTabNav } from '../features/tournaments/components/TournamentDetailTabNav'
 import { TournamentMatchReportModal } from '../features/tournaments/components/TournamentMatchReportModal'
+import { TournamentOverviewTab } from '../features/tournaments/components/TournamentOverviewTab'
 import { TournamentPlayersTab } from '../features/tournaments/components/TournamentPlayersTab'
 import { TournamentStandingsTab } from '../features/tournaments/components/TournamentStandingsTab'
 import { TournamentStationsTab } from '../features/tournaments/components/TournamentStationsTab'
@@ -18,7 +19,7 @@ export function TournamentDetailPage() {
   const { idOrSlug } = useParams<{ idOrSlug: string }>()
   const detailPage = useTournamentDetailPage({ idOrSlug: idOrSlug ?? null })
   const activeTabLabel =
-    detailPage.tabs.find((tab) => tab.id === detailPage.activeTab)?.label || 'Bracket'
+    detailPage.tabs.find((tab) => tab.id === detailPage.activeTab)?.label || 'Overview'
 
   return (
     <MainLayout>
@@ -29,13 +30,19 @@ export function TournamentDetailPage() {
           <TournamentDetailHeader {...detailPage.header} />
 
           {detailPage.alerts.startErrorMessage ? (
-            <p className="text-xs text-[#f2b36f]">{detailPage.alerts.startErrorMessage}</p>
+            <p className="text-xs text-[#f2b36f]" aria-live="polite">
+              {detailPage.alerts.startErrorMessage}
+            </p>
           ) : null}
           {detailPage.alerts.registerErrorMessage ? (
-            <p className="text-xs text-[#f2b36f]">{detailPage.alerts.registerErrorMessage}</p>
+            <p className="text-xs text-[#f2b36f]" aria-live="polite">
+              {detailPage.alerts.registerErrorMessage}
+            </p>
           ) : null}
           {detailPage.alerts.confirmErrorMessage ? (
-            <p className="text-xs text-[#f2b36f]">{detailPage.alerts.confirmErrorMessage}</p>
+            <p className="text-xs text-[#f2b36f]" aria-live="polite">
+              {detailPage.alerts.confirmErrorMessage}
+            </p>
           ) : null}
 
           {detailPage.pageState.isLoading ? (
@@ -66,6 +73,9 @@ export function TournamentDetailPage() {
                     <CardTitle>{activeTabLabel}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
+                    {detailPage.activeTab === 'overview' ? (
+                      <TournamentOverviewTab {...detailPage.overview} />
+                    ) : null}
                     {detailPage.activeTab === 'bracket' ? (
                       <TournamentBracketTab {...detailPage.bracket} />
                     ) : null}

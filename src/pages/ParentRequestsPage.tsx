@@ -14,6 +14,10 @@ import {
 } from '../features/admin/services/adminService'
 import { cn } from '../utils/cn'
 
+function requestTypeLabel(type: ParentRequestItem['request_type']) {
+  return type === 'additional_child_slot' ? 'Additional Slot' : 'Parent Access'
+}
+
 function formatDateTime(value?: string | null) {
   if (!value) {
     return 'N/A'
@@ -63,10 +67,13 @@ export function ParentRequestsPage() {
       return
     }
 
+    const request = requests.find((item) => item.id === requestId)
+    const label = request ? requestTypeLabel(request.request_type).toLowerCase() : 'parent request'
+
     const prompt =
       status === 'approved'
-        ? 'Approve this parent request?'
-        : 'Decline this parent request?'
+        ? `Approve this ${label}?`
+        : `Decline this ${label}?`
 
     if (!window.confirm(prompt)) {
       return
@@ -80,8 +87,8 @@ export function ParentRequestsPage() {
       setRequests((current) => current.filter((item) => item.id !== requestId))
       setFeedbackMessage(
         status === 'approved'
-          ? 'Parent request approved.'
-          : 'Parent request declined.',
+          ? `${request ? requestTypeLabel(request.request_type) : 'Parent'} request approved.`
+          : `${request ? requestTypeLabel(request.request_type) : 'Parent'} request declined.`,
       )
     } catch (error) {
       setFeedbackMessage(
@@ -108,7 +115,7 @@ export function ParentRequestsPage() {
                     <Badge tone="accent">Reviewer</Badge>
                   </div>
                   <p className="text-xs text-white/58">
-                    Review parent access applications from verified member accounts.
+                    Review parent access and additional child-slot requests from verified member accounts.
                   </p>
                 </div>
                 <Button variant="muted" size="sm" onClick={() => void loadRequests()} disabled={isLoading}>
@@ -141,7 +148,7 @@ export function ParentRequestsPage() {
                 </CardInset>
               ) : requests.length === 0 ? (
                 <CardInset className="border-white/10 px-3 py-5">
-                  <p className="text-sm text-white/66">No pending parent requests.</p>
+                  <p className="text-sm text-white/66">No pending parent-related requests.</p>
                 </CardInset>
               ) : (
                 <>
@@ -161,9 +168,43 @@ export function ParentRequestsPage() {
                           <p className="text-[11px] uppercase tracking-[0.12em] text-white/45 md:hidden">
                             Requester
                           </p>
-                          <p className="truncate text-sm text-white/90">
-                            {request.requester_user?.blader_name || `User #${request.requester_user_id}`}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm text-white/90">
+                              {request.requester_user?.blader_name || `User #${request.requester_user_id}`}
+                            </p>
+                            <Badge tone={request.request_type === 'additional_child_slot' ? 'muted' : 'accent'}>
+                              {requestTypeLabel(request.request_type)}
+                            </Badge>
+                          </div>
+                          {request.request_type === 'additional_child_slot' ? (
+                            <p className="mt-1 text-xs text-white/55">
+                              Requested +{request.requested_additional_slots ?? 1} child slot.
+                            </p>
+                          ) : null}
+                          {(request.id_front_image_url || request.id_back_image_url) ? (
+                            <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                              {request.id_front_image_url ? (
+                                <a
+                                  href={request.id_front_image_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-bleyd-accent hover:underline"
+                                >
+                                  View primary proof
+                                </a>
+                              ) : null}
+                              {request.id_back_image_url ? (
+                                <a
+                                  href={request.id_back_image_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-bleyd-accent hover:underline"
+                                >
+                                  View secondary proof
+                                </a>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </div>
                         <div className="min-w-0">
                           <p className="mt-2 text-[11px] uppercase tracking-[0.12em] text-white/45 md:hidden">

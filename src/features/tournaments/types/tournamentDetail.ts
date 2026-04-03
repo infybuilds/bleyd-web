@@ -1,7 +1,20 @@
-export type DetailTab = 'bracket' | 'standings' | 'stations' | 'players' | 'confirmations'
+export type DetailTab =
+  | 'overview'
+  | 'bracket'
+  | 'standings'
+  | 'stations'
+  | 'players'
+  | 'confirmations'
 
 export type DataEnvelope<T> = {
   data: T
+}
+
+export type TournamentSwissSettingsResource = {
+  total_rounds?: number | null
+  initial_total_rounds?: number | null
+  minimum_total_rounds?: number | null
+  maximum_total_rounds?: number | null
 }
 
 export type TournamentResource = {
@@ -10,10 +23,28 @@ export type TournamentResource = {
   winner_player_id?: number | null
   slug?: string | null
   title?: string | null
+  summary?: string | null
+  description?: string | null
+  banner_path?: string | null
+  banner_url?: string | null
   status?: string | null
   starts_at?: string | null
   ends_at?: string | null
   players_count?: number | null
+  organizer_user?: {
+    id?: number | null
+    blader_name?: string | null
+    first_name?: string | null
+    last_name?: string | null
+  } | null
+  category?: {
+    id?: number | null
+    name?: string | null
+    status?: string | null
+  } | null
+  city?: {
+    name?: string | null
+  } | null
   format?: {
     id?: number | null
     name?: string | null
@@ -23,10 +54,16 @@ export type TournamentResource = {
     name?: string | null
   } | null
   registration?: {
+    registration_type?: string | null
+    fee_type?: string | null
+    fee_amount?: number | string | null
+    require_payment?: boolean
     require_check_in?: boolean
     check_in_admin_only?: boolean
     check_in_duration?: number | null
+    is_tentative?: boolean
   } | null
+  swiss_settings?: TournamentSwissSettingsResource | null
   viewer_player?: {
     id?: number | null
     status?: string | null
@@ -113,6 +150,8 @@ export type TournamentPlayerResource = {
   group_number?: number | null
   final_rank?: number | null
   checked_in_at?: string | null
+  payment_proof_path?: string | null
+  payment_proof_url?: string | null
   user?: {
     id: number
     blader_name?: string | null
@@ -171,4 +210,3 @@ export type TournamentDetailTabOption = {
   id: DetailTab
   label: string
 }
-

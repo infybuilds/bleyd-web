@@ -12,6 +12,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu'
 import { Input } from '../components/ui/input'
@@ -59,6 +61,8 @@ type TournamentTab =
   | 'joined'
   | 'joined_history'
   | 'organizer_history'
+
+type TournamentVisibleSortMode = 'starts_at' | 'city'
 
 type PaginationMeta = {
   current_page?: number
@@ -155,6 +159,8 @@ function normalizeStatusKey(raw?: string | null) {
   return raw.toLowerCase().trim().replace(/[-\s]+/g, '_')
 }
 
+const tournamentListCollator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
+
 function toTournamentRow(resource: TournamentResource): TournamentRow {
   const statusKey = normalizeStatusKey(resource.status)
 
@@ -230,7 +236,14 @@ function TournamentCard({
           <div className="flex items-start gap-3">
             <div className="hidden h-14 w-24 shrink-0 overflow-hidden rounded-sm border border-white/10 bg-black/30 md:block">
               {item.bannerUrl ? (
-                <img src={item.bannerUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                <img
+                  src={item.bannerUrl}
+                  alt=""
+                  width={192}
+                  height={112}
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
                   No Banner
@@ -242,23 +255,35 @@ function TournamentCard({
                 {item.title}
               </p>
               <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-bleyd-accent/80">
-                {item.formatLabel} • {item.timeLabel}
+                {item.formatLabel}
               </p>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/55 md:hidden">
-                <span className="inline-flex items-center gap-1">
+              <div className="mt-2 grid gap-1.5 text-xs text-white/58 md:hidden">
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays className="size-3.5 shrink-0 text-bleyd-accent/80" aria-hidden="true" />
+                  <span>
+                    {item.dateLabel}
+                    {item.timeLabel !== 'TBA' ? ` • ${item.timeLabel}` : ''}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
                   <MapPin className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
                   {item.city}
                 </span>
-                <span>•</span>
-                <span>{item.dateLabel}</span>
-                <span>•</span>
-                <span>{item.organizer}</span>
+                <span className="truncate text-white/48">{item.organizer}</span>
               </div>
             </div>
           </div>
         </div>
         <div className="hidden text-sm text-white/70 md:block">{item.city}</div>
-        <div className="hidden text-sm text-white/70 md:block">{item.dateLabel} • {item.timeLabel}</div>
+        <div className="hidden md:block">
+          <div className="inline-flex items-start gap-1.5 text-sm text-white/70">
+            <CalendarDays className="mt-0.5 size-4 shrink-0 text-bleyd-accent/80" aria-hidden="true" />
+            <span className="leading-5">
+              {item.dateLabel}
+              {item.timeLabel !== 'TBA' ? ` • ${item.timeLabel}` : ''}
+            </span>
+          </div>
+        </div>
         <div className="hidden text-sm text-white/70 md:block">{item.organizer}</div>
         <div className="flex justify-start md:justify-end">
           <Link
@@ -286,6 +311,7 @@ export function EventsPage() {
   const [isLoadingTournaments, setIsLoadingTournaments] = useState(true)
   const [tournamentsError, setTournamentsError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [visibleSortMode, setVisibleSortMode] = useState<TournamentVisibleSortMode>('starts_at')
   const [activeTab, setActiveTab] = useState<TournamentTab>('upcoming')
   const [currentPage, setCurrentPage] = useState(1)
   const [paginationMeta, setPaginationMeta] = useState<{
@@ -446,6 +472,16 @@ export function EventsPage() {
 
   const canGoToPreviousPage = paginationMeta.currentPage > 1
   const canGoToNextPage = paginationMeta.currentPage < paginationMeta.lastPage
+  const orderedTournaments = useMemo(() => {
+    if (visibleSortMode === 'starts_at') {
+      return tournaments
+    }
+
+    return [...tournaments].sort((left, right) => (
+      tournamentListCollator.compare(left.city, right.city) ||
+      tournamentListCollator.compare(left.title, right.title)
+    ))
+  }, [tournaments, visibleSortMode])
 
   async function handleRequestOrganizerAccess() {
     if (!canRequestOrganizerRole || isSubmittingRequest) {
@@ -744,6 +780,37 @@ export function EventsPage() {
                           className="w-full bg-transparent text-sm text-white placeholder:text-white/35 focus:outline-none"
                         />
                       </label>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="inline-flex h-9 items-center justify-center gap-1 rounded-sm border border-white/10 bg-black/20 px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75 transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                          >
+                            {visibleSortMode === 'starts_at'
+                              ? 'Soonest start'
+                              : 'City A-Z (page)'}
+                            <ChevronDown className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          className="border-white/12 bg-[#0e1117] text-white"
+                        >
+                          <DropdownMenuRadioGroup
+                            value={visibleSortMode}
+                            onValueChange={(value) => {
+                              setVisibleSortMode(value as TournamentVisibleSortMode)
+                            }}
+                          >
+                            <DropdownMenuRadioItem value="starts_at">
+                              Soonest start
+                            </DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="city">
+                              City A-Z (visible results)
+                            </DropdownMenuRadioItem>
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 </CardHeader>
@@ -800,7 +867,7 @@ export function EventsPage() {
                       </p>
                     </CardInset>
                   ) : (
-                    tournaments.map((item) => (
+                    orderedTournaments.map((item) => (
                       <TournamentCard
                         key={item.id}
                         item={item}

@@ -68,7 +68,6 @@ export function CreateTournamentPage() {
   const [description, setDescription] = useState('')
   const [bannerFile, setBannerFile] = useState<File | null>(null)
   const [feeType, setFeeType] = useState<FeeType>('free')
-  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null)
   const [hasParticipantCap, setHasParticipantCap] = useState(false)
   const [participantCap, setParticipantCap] = useState('')
   const [regionId, setRegionId] = useState('')
@@ -665,7 +664,6 @@ export function CreateTournamentPage() {
                         type="button"
                         onClick={() => {
                           setFeeType('free')
-                          setPaymentProofFile(null)
                         }}
                         className={`h-8 px-3 text-xs font-semibold uppercase tracking-[0.1em] transition ${
                           feeType === 'free'
@@ -688,25 +686,10 @@ export function CreateTournamentPage() {
                       </button>
                     </div>
                     {feeType === 'paid' ? (
-                      <div className="mt-2">
-                        <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/70">
-                          Upload proof of payment
-                        </label>
-                        <input
-                          type="file"
-                          accept=".jpg,.jpeg,.png,.webp,.pdf"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0] ?? null
-                            setPaymentProofFile(file)
-                          }}
-                          className="mt-1 h-9 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
-                        />
-                        {paymentProofFile ? (
-                          <p className="mt-1 text-[11px] text-white/55">
-                            {paymentProofFile.name}
-                          </p>
-                        ) : null}
-                      </div>
+                      <p className="mt-2 text-xs leading-5 text-white/62">
+                        Paid tournaments require each joining blader to upload payment proof during
+                        registration. Organizers do not upload proof while creating the tournament.
+                      </p>
                     ) : null}
                   </div>
 

@@ -24,8 +24,9 @@ export function TournamentDetailTabNav({
             key={tab.id}
             type="button"
             onClick={() => onSelectTab(tab.id)}
+            aria-pressed={activeTab === tab.id}
             className={cn(
-              'flex h-9 shrink-0 items-center rounded-sm border px-3 text-left text-sm transition xl:w-full',
+              'flex h-9 shrink-0 items-center rounded-sm border px-3 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 xl:w-full',
               activeTab === tab.id
                 ? 'border-bleyd-accent/45 bg-bleyd-accent/20 text-white'
                 : 'border-white/10 bg-black/25 text-white/78 hover:border-white/20 hover:text-white',

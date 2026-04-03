@@ -17,6 +17,14 @@ type ChildAccountUpgradeResponse = {
   data: ChildAccountUpgradeSummary
 }
 
+type ParentRequestResponse = {
+  data: {
+    id: number
+    request_type: 'parent_access' | 'additional_child_slot'
+    status: 'for_verification' | 'approved' | 'declined' | 'cancelled'
+  }
+}
+
 export class ChildProfileApiError extends Error {
   fieldErrors: Record<string, string[]>
 
@@ -131,5 +139,25 @@ export async function initiateChildAccountUpgrade(
     return response.data
   } catch (error) {
     throw toChildProfileApiError(error, 'Unable to start the child account upgrade.')
+  }
+}
+
+export async function requestAdditionalChildSlot(
+  idFrontImage: File,
+  idBackImage?: File | null,
+): Promise<ParentRequestResponse> {
+  try {
+    const formData = new FormData()
+    formData.append('request_type', 'additional_child_slot')
+    formData.append('id_front_image', idFrontImage)
+
+    if (idBackImage instanceof File) {
+      formData.append('id_back_image', idBackImage)
+    }
+
+    const response = await apiAxios.post<ParentRequestResponse>('/parent-requests', formData)
+    return response.data
+  } catch (error) {
+    throw toChildProfileApiError(error, 'Unable to submit the additional slot request.')
   }
 }

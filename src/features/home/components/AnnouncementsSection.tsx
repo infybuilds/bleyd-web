@@ -16,7 +16,7 @@ const announcements = [
   {
     id: 'ann-2',
     title: 'Organizer Applications Open',
-    detail: 'Players can now apply for organizer access through the account flow.',
+    detail: 'Bladers can now apply for organizer access through the account flow.',
     type: 'Admin',
   },
   {

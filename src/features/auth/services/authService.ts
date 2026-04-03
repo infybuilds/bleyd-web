@@ -132,6 +132,21 @@ export type AuthProfileResponse = {
   user: AuthUser
 }
 
+export type AuthSessionResponse = {
+  authenticated: boolean
+  account: AuthAccount | null
+  active_profile: AuthProfileSummary | null
+  profiles: AuthProfileSummary[]
+  user: AuthUser | null
+}
+
+export type AuthenticatedAuthSessionResponse = AuthSessionResponse & {
+  authenticated: true
+  account: AuthAccount
+  active_profile: AuthProfileSummary
+  user: AuthUser
+}
+
 export type LoginResponse = AuthProfileResponse
 
 export type UpdateProfilePayload = {
@@ -222,7 +237,9 @@ export type OrganizerRequestResponse = {
 export type ParentRequestItem = {
   id: number
   requester_user_id: number
+  request_type: 'parent_access' | 'additional_child_slot'
   status: 'for_verification' | 'approved' | 'declined' | 'cancelled'
+  requested_additional_slots?: number | null
   id_front_image?: string | null
   id_back_image?: string | null
 }
@@ -233,7 +250,6 @@ export type ParentRequestResponse = {
 
 const AUTH_PROFILE_STALE_TIME_MS = 15_000
 const LOCATION_QUERY_STALE_TIME_MS = 60 * 60 * 1000
-const POST_LOGIN_PROFILE_VERIFY_RETRY_DELAY_MS = 150
 
 const authQueryKeys = {
   profile: (tokenKey: string) => ['auth', 'profile', tokenKey] as const,
@@ -368,6 +384,19 @@ function normalizeAuthProfileResponse(response: AuthProfileResponse): AuthProfil
   }
 }
 
+function normalizeAuthSessionResponse(response: AuthSessionResponse): AuthSessionResponse {
+  return {
+    ...response,
+    active_profile: response.active_profile
+      ? normalizeAuthProfile(response.active_profile)
+      : null,
+    profiles: Array.isArray(response.profiles)
+      ? response.profiles.map((profile) => normalizeAuthProfile(profile))
+      : [],
+    user: response.user ? normalizeAuthUser(response.user) : null,
+  }
+}
+
 function normalizeLoginResponse(response: LoginResponse): LoginResponse {
   const normalized = normalizeAuthProfileResponse(response)
 
@@ -386,13 +415,7 @@ function normalizeUpdateProfileResponse(response: UpdateProfileResponse): Update
   }
 }
 
-function waitFor(ms: number) {
-  return new Promise<void>((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
-function shouldRetryAuthProfileWithoutStoredProfile(error: unknown) {
+function shouldRetryWithoutStoredProfile(error: unknown) {
   if (!axios.isAxiosError(error)) {
     return false
   }
@@ -418,12 +441,26 @@ async function requestAuthProfile(signal?: AbortSignal, retryWithoutStoredProfil
     const response = await apiAxios.get<AuthProfileResponse>('/auth/profile', { signal })
     return normalizeAuthProfileResponse(response.data)
   } catch (error) {
-    if (retryWithoutStoredProfile && shouldRetryAuthProfileWithoutStoredProfile(error)) {
+    if (retryWithoutStoredProfile && shouldRetryWithoutStoredProfile(error)) {
       clearStoredActiveProfileId()
       return requestAuthProfile(signal, false)
     }
 
     throw toAuthApiError(error, 'Unable to load your profile.')
+  }
+}
+
+async function requestAuthSession(signal?: AbortSignal, retryWithoutStoredProfile = true) {
+  try {
+    const response = await apiAxios.get<AuthSessionResponse>('/auth/session', { signal })
+    return normalizeAuthSessionResponse(response.data)
+  } catch (error) {
+    if (retryWithoutStoredProfile && shouldRetryWithoutStoredProfile(error)) {
+      clearStoredActiveProfileId()
+      return requestAuthSession(signal, false)
+    }
+
+    throw toAuthApiError(error, 'Unable to load your session.')
   }
 }
 
@@ -539,39 +576,14 @@ export async function loginUser(payload: LoginPayload): Promise<LoginResponse> {
     })
 
     invalidateAuthProfileCache()
-    const loginResponse = normalizeLoginResponse(response.data)
-
-    try {
-      return await requestAuthProfile(undefined)
-    } catch (error) {
-      const normalizedError = toAuthApiError(
-        error,
-        'Login succeeded, but the session could not be established. Please try again.',
-      )
-
-      if (normalizedError instanceof AuthApiError && normalizedError.status === 401) {
-        await waitFor(POST_LOGIN_PROFILE_VERIFY_RETRY_DELAY_MS)
-        invalidateAuthProfileCache()
-
-        try {
-          return await requestAuthProfile(undefined)
-        } catch (retryError) {
-          throw toAuthApiError(
-            retryError,
-            'Login succeeded, but the session could not be established. Please try again.',
-          )
-        }
-      }
-
-      if (normalizedError instanceof AuthApiError || normalizedError instanceof Error) {
-        throw normalizedError
-      }
-
-      return loginResponse
-    }
+    return normalizeLoginResponse(response.data)
   } catch (error) {
     throw toAuthApiError(error, 'Unable to sign in right now.')
   }
+}
+
+export async function fetchAuthSession(signal?: AbortSignal) {
+  return requestAuthSession(signal)
 }
 
 export function fetchAuthProfile(signal?: AbortSignal) {
@@ -744,9 +756,10 @@ export async function cancelOrganizerRequest(requestId: number) {
 
 export async function createParentRequest(idFrontImage: File, idBackImage?: File | null) {
   try {
+    const formData = buildIdUploadFormData(idFrontImage, idBackImage)
     const response = await apiAxios.post<ParentRequestResponse>(
       '/parent-requests',
-      buildIdUploadFormData(idFrontImage, idBackImage),
+      formData,
     )
     return response.data
   } catch (error) {

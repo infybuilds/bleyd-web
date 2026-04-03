@@ -283,7 +283,10 @@ export function StartDuelModal({
                   <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-white/82">
                     Invite Code
                   </p>
-                  <p className="mt-1 font-display text-3xl font-semibold tracking-[0.12em] text-bleyd-accent">
+                  <p
+                    data-testid="duel-invite-code"
+                    className="mt-1 font-display text-3xl font-semibold tracking-[0.12em] text-bleyd-accent"
+                  >
                     {isInviteLoading ? '------' : (inviteCode ?? '------')}
                   </p>
                 </div>
@@ -296,6 +299,7 @@ export function StartDuelModal({
                   Enter Invite Code
                 </p>
                 <Input
+                  data-testid="duel-opponent-invite-code"
                   value={opponentInviteCode}
                   onChange={(event) => onOpponentInviteCodeChange(event.target.value)}
                   placeholder="e.g. 1H1-4NW"

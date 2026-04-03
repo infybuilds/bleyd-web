@@ -8,7 +8,7 @@ type TournamentConfirmationsTabProps = {
   checkInAdminOnly: boolean
   confirmingPlayerId: number | null
   hasCheckInWindowOpened: boolean
-  hasTournamentStarted: boolean
+  isTournamentStarted: boolean
   checkInOpensAtLabel: string | null
   onConfirmPendingPlayer: (
     player: TournamentPlayerResource,
@@ -22,7 +22,7 @@ export function TournamentConfirmationsTab({
   checkInAdminOnly,
   confirmingPlayerId,
   hasCheckInWindowOpened,
-  hasTournamentStarted,
+  isTournamentStarted,
   checkInOpensAtLabel,
   onConfirmPendingPlayer,
 }: TournamentConfirmationsTabProps) {
@@ -57,9 +57,19 @@ export function TournamentConfirmationsTab({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                    {player.user?.blader_name || `Player #${player.user_id ?? player.id}`}
+                    {player.user?.blader_name || `Blader #${player.user_id ?? player.id}`}
                   </p>
                   <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
+                  {player.payment_proof_url ? (
+                    <a
+                      href={player.payment_proof_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs text-bleyd-accent transition hover:text-bleyd-accent/80 hover:underline"
+                    >
+                      View payment proof
+                    </a>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -85,14 +95,14 @@ export function TournamentConfirmationsTab({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                    {player.user?.blader_name || `Player #${player.user_id ?? player.id}`}
+                    {player.user?.blader_name || `Blader #${player.user_id ?? player.id}`}
                   </p>
                   <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onConfirmPendingPlayer(player, { checkIn: true })}
-                  disabled={confirmingPlayerId === player.id || !hasCheckInWindowOpened || hasTournamentStarted}
+                  disabled={confirmingPlayerId === player.id || !hasCheckInWindowOpened || isTournamentStarted}
                   className="inline-flex h-8 items-center justify-center rounded-sm border border-bleyd-accent/65 bg-bleyd-accent/15 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {confirmingPlayerId === player.id
@@ -101,7 +111,7 @@ export function TournamentConfirmationsTab({
                       ? checkInOpensAtLabel
                         ? `Opens @ ${checkInOpensAtLabel}`
                         : 'Not open yet'
-                      : hasTournamentStarted
+                      : isTournamentStarted
                         ? 'Check-in closed'
                         : 'Confirm check-in'}
                 </button>

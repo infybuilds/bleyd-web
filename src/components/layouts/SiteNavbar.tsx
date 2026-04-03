@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 
 import {
   canAccessAdminPanel,
+  canAccessMemberSurface,
   canAccessDuelHistory,
   canAccessParentDashboard,
   canReviewParentRequests,
@@ -82,7 +83,7 @@ export function SiteNavbar({ sticky = false }: SiteNavbarProps) {
         startDuelDisabledReason={undefined}
         duelFeedbackMessage={null}
         duelFeedbackTone="muted"
-        showStartDuel={false}
+        showStartDuel={canAccessMemberSurface(authSession)}
         onStartDuel={handleStartDuel}
         onSelectProfile={authSession.isAuthenticated ? handleSelectProfile : undefined}
         onLogout={authSession.isAuthenticated ? handleLogout : undefined}

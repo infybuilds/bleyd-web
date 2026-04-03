@@ -9,10 +9,12 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import { ChildProfileCard } from '../features/parent/components/ChildProfileCard'
 import { ChildProfileDialog } from '../features/parent/components/ChildProfileDialog'
+import { AdditionalChildSlotRequestDialog } from '../features/parent/components/AdditionalChildSlotRequestDialog'
 import {
   createChildProfile,
   fetchChildren,
   removeChildProfile,
+  requestAdditionalChildSlot,
   updateChildProfile,
 } from '../features/parent/services/parentService'
 import { refreshAuthProfile } from '../features/auth/services/authService'
@@ -27,17 +29,18 @@ import { cn } from '../utils/cn'
 
 export function ParentDashboardPage() {
   const dispatch = useAppDispatch()
-  const { displayName } = useAppSelector((state) => state.auth)
+  const { displayName, capabilities } = useAppSelector((state) => state.auth)
 
   const [children, setChildren] = useState<ManagedChildProfile[]>([])
   const [meta, setMeta] = useState<ManagedChildProfilesMeta>({
     count: 0,
-    limit: 3,
-    remaining: 3,
+    limit: capabilities.child_profile_slot_limit || 1,
+    remaining: capabilities.child_profile_slot_limit || 1,
   })
   const [loading, setLoading] = useState(true)
   const [feedback, setFeedback] = useState<{ tone: 'accent' | 'warning'; message: string } | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [isAdditionalSlotRequestDialogOpen, setIsAdditionalSlotRequestDialogOpen] = useState(false)
   const [activeChild, setActiveChild] = useState<ManagedChildProfile | null>(null)
 
   const loadChildren = useCallback(async () => {
@@ -60,8 +63,11 @@ export function ParentDashboardPage() {
     loadChildren()
   }, [loadChildren])
 
-  const isAtLimit = meta.remaining <= 0
+  const effectiveSlotLimit = meta.limit > 0 ? meta.limit : (capabilities.child_profile_slot_limit || 1)
+  const isAtLimit = meta.count >= effectiveSlotLimit && meta.remaining <= 0
   const dialogMode = activeChild ? 'edit' : 'create'
+  const canRequestAdditionalChildSlot = capabilities.can_request_additional_child_slot
+  const hasPendingAdditionalChildSlotRequest = capabilities.has_pending_additional_child_slot_request
 
   async function syncAuthProfiles() {
     try {
@@ -154,6 +160,18 @@ export function ParentDashboardPage() {
     }
   }
 
+  async function handleSubmitAdditionalChildSlotRequest(payload: {
+    idFrontImage: File
+    idBackImage?: File | null
+  }) {
+    await requestAdditionalChildSlot(payload.idFrontImage, payload.idBackImage)
+    await syncAuthProfiles()
+    setFeedback({
+      tone: 'accent',
+      message: 'Additional child slot request submitted for review.',
+    })
+  }
+
   return (
     <MainLayout>
       <div className="bleyd-page-shell bleyd-page-shell--narrow min-h-screen">
@@ -171,24 +189,47 @@ export function ParentDashboardPage() {
                   <div className="space-y-1">
                     <CardTitle className="text-base sm:text-lg">Managed Child Profiles</CardTitle>
                     <p className="max-w-2xl text-sm text-white/60">
-                      Create and maintain up to {meta.limit} child profiles under your parent account.
-                      Your own player account stays separate.
+                      Manage child profiles under your parent account. Your current reviewed slot limit is {effectiveSlotLimit}, and your own blader account stays separate.
                     </p>
                   </div>
                 </div>
 
-                <Button onClick={handleOpenCreateDialog} disabled={isAtLimit} className="min-w-40 self-start w-full sm:w-auto lg:self-auto">
-                  <Plus className="size-4" aria-hidden="true" />
-                  {isAtLimit ? 'Profile Limit Reached' : 'Add Child Profile'}
-                </Button>
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row lg:self-auto">
+                  {isAtLimit && canRequestAdditionalChildSlot ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => setIsAdditionalSlotRequestDialogOpen(true)}
+                      className="min-w-44 self-start w-full sm:w-auto"
+                    >
+                      Request Additional Slot
+                    </Button>
+                  ) : null}
+                  {isAtLimit && hasPendingAdditionalChildSlotRequest ? (
+                    <Button
+                      variant="muted"
+                      disabled
+                      className="min-w-44 self-start w-full border-[#f2b36f]/35 text-[#f2b36f] hover:bg-[#f2b36f]/10 sm:w-auto"
+                    >
+                      Additional Slot Pending
+                    </Button>
+                  ) : null}
+                  <Button onClick={handleOpenCreateDialog} disabled={isAtLimit} className="min-w-40 self-start w-full sm:w-auto">
+                    <Plus className="size-4" aria-hidden="true" />
+                    {isAtLimit ? 'Profile Limit Reached' : 'Add Child Profile'}
+                  </Button>
+                </div>
               </div>
             </CardHeader>
 
             <CardContent className="space-y-4 pt-3">
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 <CardInset className="border-white/10 bg-[linear-gradient(180deg,rgba(100,198,194,0.12),rgba(100,198,194,0.02))]">
                   <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Profiles Created</p>
                   <p className="mt-2 text-2xl font-semibold text-white">{meta.count}</p>
+                </CardInset>
+                <CardInset className="border-white/10">
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Current Slot Limit</p>
+                  <p className="mt-2 text-2xl font-semibold text-white">{effectiveSlotLimit}</p>
                 </CardInset>
                 <CardInset className="border-white/10">
                   <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Remaining Slots</p>
@@ -204,6 +245,18 @@ export function ParentDashboardPage() {
                   </p>
                 </CardInset>
               </div>
+
+              {isAtLimit ? (
+                <CardInset className="border-white/10 bg-[linear-gradient(180deg,rgba(242,179,111,0.12),rgba(242,179,111,0.04))] px-4 py-3">
+                  <p className="text-sm text-white/75">
+                    {hasPendingAdditionalChildSlotRequest
+                      ? 'Your additional slot request is already pending review. You can keep managing existing child profiles while waiting for the decision.'
+                      : canRequestAdditionalChildSlot
+                        ? 'You have used every available child-profile slot. Submit proof to request one more slot for review.'
+                        : 'You have reached the current child-profile limit. Existing child profiles remain available.'}
+                  </p>
+                </CardInset>
+              ) : null}
 
               {feedback ? (
                 <div
@@ -259,6 +312,12 @@ export function ParentDashboardPage() {
           childProfile={activeChild}
           onOpenChange={handleDialogOpenChange}
           onSubmit={handleSaveChildProfile}
+        />
+
+        <AdditionalChildSlotRequestDialog
+          open={isAdditionalSlotRequestDialogOpen}
+          onOpenChange={setIsAdditionalSlotRequestDialogOpen}
+          onSubmit={handleSubmitAdditionalChildSlotRequest}
         />
       </div>
     </MainLayout>

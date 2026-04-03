@@ -51,7 +51,7 @@ apiAxios.interceptors.response.use(
     const contentType = response?.headers?.['content-type']
     const isJsonResponse = String(contentType ?? '').includes('application/json')
 
-    if (axiosError?.response?.status === 401) {
+    if (axiosError?.response?.status === 401 && store.getState().auth.isAuthenticated) {
       clearLegacyStoredAuthSession()
       store.dispatch(bootstrapGuest())
     }

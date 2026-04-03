@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Search, Trophy } from 'lucide-react'
+import { ChevronDown, Search, Trophy } from 'lucide-react'
 
 import logoOnly from '../assets/branding/logo-only.png'
 import { Badge } from '../components/ui/badge'
@@ -9,6 +9,13 @@ import { FeatureInProgressBadge } from '../components/ui/feature-in-progress-bad
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu'
 import { BladerProfileModal, type BladerProfileData } from '../components/rankings/BladerProfileModal'
 import {
   fetchRankingBoardScores,
@@ -22,6 +29,8 @@ type RankingRow = {
   id: string
   rank: number
   name: string
+  city: string
+  province: string
   subtitle: string
   points: string
   /** Raw numeric points value for modal display. */
@@ -31,7 +40,16 @@ type RankingRow = {
   rankPosition: number | null
 }
 
+type RankingSortMode = 'official_rank' | 'city' | 'province' | 'name'
+
 const MAX_RANKING_PLAYERS = 100
+const rankingSortLabels: Record<RankingSortMode, string> = {
+  official_rank: 'Official rank',
+  city: 'City A-Z',
+  province: 'Province A-Z',
+  name: 'Blader name',
+}
+const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 
 function normalizePath(pathname: string) {
   if (pathname.length > 1 && pathname.endsWith('/')) {
@@ -70,6 +88,8 @@ function toRankingRow(item: RankingScoreResource, fallbackRank: number): Ranking
     id: String(item.id),
     rank,
     name,
+    city,
+    province,
     subtitle,
     points: `${pointsValue} PTS`,
     rawPoints: pointsValue,
@@ -80,21 +100,31 @@ function toRankingRow(item: RankingScoreResource, fallbackRank: number): Ranking
 }
 
 function rowToProfile(row: RankingRow): BladerProfileData {
-  const [city = '', province = ''] = row.subtitle === 'Location not set'
-    ? ['', '']
-    : row.subtitle.includes(', ')
-      ? row.subtitle.split(', ')
-      : [row.subtitle, '']
-
   return {
     blader_name: row.name,
-    city,
-    province,
+    city: row.city,
+    province: row.province,
     points: row.rawPoints,
     wins: row.wins,
     losses: row.losses,
     rankPosition: row.rankPosition,
   }
+}
+
+function compareLocationValue(left: string, right: string) {
+  if (!left && !right) {
+    return 0
+  }
+
+  if (!left) {
+    return 1
+  }
+
+  if (!right) {
+    return -1
+  }
+
+  return collator.compare(left, right)
 }
 
 function RankingRowCard({
@@ -153,6 +183,7 @@ export function RankingsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortMode, setSortMode] = useState<RankingSortMode>('official_rank')
   const [selectedProfile, setSelectedProfile] = useState<BladerProfileData | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
 
@@ -215,14 +246,42 @@ export function RankingsPage() {
     }
   }, [isRankingsRouteActive, reloadKey])
 
-  const filteredRows = useMemo(() => {
+  const visibleRows = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase()
-    if (!normalizedQuery) {
-      return rows
+    const filtered = !normalizedQuery
+      ? rows
+      : rows.filter((row) => (
+          row.name.toLowerCase().includes(normalizedQuery) ||
+          row.city.toLowerCase().includes(normalizedQuery) ||
+          row.province.toLowerCase().includes(normalizedQuery)
+        ))
+
+    if (sortMode === 'official_rank') {
+      return filtered
     }
 
-    return rows.filter((row) => row.name.toLowerCase().includes(normalizedQuery))
-  }, [rows, searchQuery])
+    return [...filtered].sort((left, right) => {
+      if (sortMode === 'city') {
+        return (
+          compareLocationValue(left.city, right.city) ||
+          compareLocationValue(left.province, right.province) ||
+          collator.compare(left.name, right.name) ||
+          left.rank - right.rank
+        )
+      }
+
+      if (sortMode === 'province') {
+        return (
+          compareLocationValue(left.province, right.province) ||
+          compareLocationValue(left.city, right.city) ||
+          collator.compare(left.name, right.name) ||
+          left.rank - right.rank
+        )
+      }
+
+      return collator.compare(left.name, right.name) || left.rank - right.rank
+    })
+  }, [rows, searchQuery, sortMode])
 
   function handleRowClick(row: RankingRow) {
     setSelectedProfile(rowToProfile(row))
@@ -246,16 +305,49 @@ export function RankingsPage() {
                       <Badge tone="accent">Duel</Badge>
                     </div>
                     <p className="text-xs text-white/55">
-                      Player standings from completed duel results.
+                      Blader standings from completed duel results.
                     </p>
                   </div>
                   <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
                     <FeatureInProgressBadge label="In Progress" />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="inline-flex h-9 items-center justify-center gap-1 rounded-sm border border-white/10 bg-black/20 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white/75 transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+                        >
+                          {rankingSortLabels[sortMode]}
+                          <ChevronDown className="size-3.5 text-bleyd-accent/80" aria-hidden="true" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        className="border-white/12 bg-[#0e1117] text-white"
+                      >
+                        <DropdownMenuRadioGroup value={sortMode} onValueChange={(value) => {
+                          setSortMode(value as RankingSortMode)
+                        }}>
+                          <DropdownMenuRadioItem value="official_rank">
+                            Official rank
+                          </DropdownMenuRadioItem>
+                          <DropdownMenuRadioItem value="city">
+                            City A-Z
+                          </DropdownMenuRadioItem>
+                          <DropdownMenuRadioItem value="province">
+                            Province A-Z
+                          </DropdownMenuRadioItem>
+                          <DropdownMenuRadioItem value="name">
+                            Blader name
+                          </DropdownMenuRadioItem>
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                     <label className="flex h-9 w-full items-center gap-2 rounded-sm border border-white/10 bg-black/20 px-3 text-white/70 sm:w-64">
                       <Search className="size-4 text-bleyd-accent/80" aria-hidden="true" />
                       <input
                         type="search"
-                        placeholder="Search blader name…"
+                        aria-label="Search rankings by blader or location"
+                        placeholder="Search blader or location…"
                         value={searchQuery}
                         onChange={(event) => {
                           setSearchQuery(event.target.value)
@@ -304,17 +396,17 @@ export function RankingsPage() {
                   </div>
                 ) : null}
 
-                {!isLoading && !errorMessage && rows.length > 0 && filteredRows.length === 0 ? (
+                {!isLoading && !errorMessage && rows.length > 0 && visibleRows.length === 0 ? (
                   <div className="rounded-sm border border-white/10 bg-white/5 px-3 py-4 text-center text-sm text-white/65">
-                    No players found for "{searchQuery}".
+                    No bladers found for "{searchQuery}".
                   </div>
                 ) : null}
 
-                {!isLoading && !errorMessage && filteredRows.length > 0 ? (
+                {!isLoading && !errorMessage && visibleRows.length > 0 ? (
                   <div className="rounded-sm border border-white/8 bg-black/15 p-2">
                     <div className="max-h-[65vh] min-h-[360px] overflow-y-auto pr-1">
                       <div className="space-y-2">
-                        {filteredRows.map((row) => (
+                        {visibleRows.map((row) => (
                           <RankingRowCard
                             key={row.id}
                             row={row}

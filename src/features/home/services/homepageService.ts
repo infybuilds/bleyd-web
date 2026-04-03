@@ -122,6 +122,7 @@ export type DuelHistoryItem = {
   result: 'win' | 'loss' | 'pending' | 'cancelled' | 'declined' | 'invalid' | 'reported'
   opponent: { id: number; blader_name?: string | null } | null
   points_delta: number | null
+  duration_seconds?: number | null
   occurred_at?: string | null
   created_at?: string | null
 }

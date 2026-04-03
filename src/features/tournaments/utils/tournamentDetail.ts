@@ -99,7 +99,7 @@ export function resolveMatchParticipantName(
     return side === 1 ? 'TBD (P1)' : 'TBD (P2)'
   }
 
-  return playerNameById.get(participantId) ?? `Player #${participantId}`
+  return playerNameById.get(participantId) ?? `Blader #${participantId}`
 }
 
 export function resolveMatchStatusKey(match: TournamentMatchResource) {
@@ -138,4 +138,3 @@ export function canEditTournamentMatch(
 
   return true
 }
-

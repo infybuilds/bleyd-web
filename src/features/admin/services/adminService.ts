@@ -32,7 +32,9 @@ export type OrganizerRequestItem = {
 export type ParentRequestItem = {
   id: number
   requester_user_id: number
+  request_type: 'parent_access' | 'additional_child_slot'
   status: 'for_verification' | 'approved' | 'declined' | 'cancelled'
+  requested_additional_slots?: number | null
   id_front_image?: string | null
   id_back_image?: string | null
   id_front_image_url?: string | null

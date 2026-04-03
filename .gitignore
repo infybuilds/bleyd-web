@@ -13,6 +13,10 @@ dist-ssr
 build
 .react-router
 *.local
+playwright/.auth
+.playwright-browsers
+playwright-report
+test-results
 
 # Editor directories and files
 .vscode/*

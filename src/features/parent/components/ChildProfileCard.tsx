@@ -1,4 +1,4 @@
-import { CalendarDays, Pencil, ShieldPlus, Trash2 } from 'lucide-react'
+import { CalendarDays, MapPin, Pencil, ShieldPlus, Trash2 } from 'lucide-react'
 
 import { Badge } from '../../../components/ui/badge'
 import { Button } from '../../../components/ui/button'
@@ -34,6 +34,7 @@ function formatBirthday(value: string): string {
 export function ChildProfileCard({ child, onEdit, onRemove }: ChildProfileCardProps) {
   const initials = child.blader_name.slice(0, 2).toUpperCase()
   const fullName = `${child.first_name} ${child.last_name}`.trim()
+  const locationLabel = [child.address?.city, child.address?.province].filter(Boolean).join(', ')
 
   return (
     <CardInset className="flex h-full flex-col gap-4 border-white/10 bg-[radial-gradient(circle_at_top_left,rgba(100,198,194,0.12),transparent_48%),linear-gradient(180deg,rgba(255,255,255,0.04),rgba(255,255,255,0.02))] p-4 sm:p-5">
@@ -52,7 +53,7 @@ export function ChildProfileCard({ child, onEdit, onRemove }: ChildProfileCardPr
         <Badge tone="accent">Child</Badge>
       </div>
 
-      <div className="grid gap-3 text-sm text-white/75 sm:grid-cols-2">
+      <div className="grid gap-3 text-sm text-white/75 sm:grid-cols-3">
         <div className="rounded-xl border border-white/8 bg-black/20 px-3 py-2.5">
           <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Gender</p>
           <p className="mt-1">{genderLabels[child.gender]}</p>
@@ -62,6 +63,13 @@ export function ChildProfileCard({ child, onEdit, onRemove }: ChildProfileCardPr
           <p className="mt-1 inline-flex items-center gap-2">
             <CalendarDays className="size-4 text-bleyd-accent/70" aria-hidden="true" />
             {formatBirthday(child.birthday)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-white/8 bg-black/20 px-3 py-2.5">
+          <p className="text-[11px] uppercase tracking-[0.14em] text-white/45">Location</p>
+          <p className="mt-1 inline-flex items-center gap-2">
+            <MapPin className="size-4 text-bleyd-accent/70" aria-hidden="true" />
+            {locationLabel || 'Not set'}
           </p>
         </div>
       </div>

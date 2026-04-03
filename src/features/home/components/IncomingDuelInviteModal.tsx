@@ -31,7 +31,7 @@ export function IncomingDuelInviteModal({
     return null
   }
 
-  const challengerName = duel.challenger?.blader_name ?? 'Another player'
+  const challengerName = duel.challenger?.blader_name ?? 'Another blader'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -11,8 +11,12 @@ import {
   useRouteError,
 } from 'react-router'
 
-import { fetchAuthProfile } from './features/auth/services/authService'
+import {
+  fetchAuthSession,
+  type AuthSessionResponse,
+} from './features/auth/services/authService'
 import { clearLegacyStoredAuthSession } from './features/auth/utils/authSessionStorage'
+import { Toaster } from './components/ui/toast'
 import { queryClient } from './lib/query-client'
 import { store } from './store'
 import {
@@ -23,12 +27,43 @@ import {
 import './styles/global.css'
 
 const BLEYD_SCROLLBAR_THEME = 'bleyd'
-let authBootstrapStarted = false
+const BLEYD_META_DESCRIPTION =
+  'Bleyd is the tournament and duel platform for bladers, organizers, and communities.'
+let authBootstrapRequest: Promise<AuthSessionResponse> | null = null
+
+export function meta() {
+  return [
+    { title: 'Bleyd' },
+    { name: 'description', content: BLEYD_META_DESCRIPTION },
+    { name: 'application-name', content: 'Bleyd' },
+    { name: 'apple-mobile-web-app-title', content: 'Bleyd' },
+    { property: 'og:site_name', content: 'Bleyd' },
+    { property: 'og:title', content: 'Bleyd' },
+    { property: 'og:description', content: BLEYD_META_DESCRIPTION },
+    { property: 'og:type', content: 'website' },
+    { name: 'twitter:card', content: 'summary' },
+    { name: 'twitter:title', content: 'Bleyd' },
+    { name: 'twitter:description', content: BLEYD_META_DESCRIPTION },
+  ]
+}
 
 function isAbortError(error: unknown) {
   return error instanceof DOMException
     ? error.name === 'AbortError'
     : error instanceof Error && error.name === 'AbortError'
+}
+
+function ensureAuthBootstrapRequest() {
+  if (authBootstrapRequest) {
+    return authBootstrapRequest
+  }
+
+  clearLegacyStoredAuthSession()
+  authBootstrapRequest = fetchAuthSession().finally(() => {
+    authBootstrapRequest = null
+  })
+
+  return authBootstrapRequest
 }
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -39,7 +74,6 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#050708" />
         <link rel="icon" type="image/png" href="/favicon.png" />
-        <title>Bleyd</title>
         <Meta />
         <Links />
       </head>
@@ -58,6 +92,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <AuthSessionBootstrap />
         <Outlet />
+        <Toaster />
       </QueryClientProvider>
     </Provider>
   )
@@ -65,33 +100,36 @@ export default function App() {
 
 function AuthSessionBootstrap() {
   useEffect(() => {
-    if (authBootstrapStarted) {
+    if (store.getState().auth.isBootstrapped) {
       return
     }
 
-    authBootstrapStarted = true
-    clearLegacyStoredAuthSession()
     store.dispatch(bootstrapStarted())
 
-    let isCancelled = false
+    let isActive = true
 
-    void fetchAuthProfile()
-      .then((profile) => {
-        if (isCancelled) {
+    void ensureAuthBootstrapRequest()
+      .then((session) => {
+        if (!isActive) {
+          return
+        }
+
+        if (!session.authenticated || !session.account || !session.active_profile || !session.user) {
+          store.dispatch(bootstrapGuest())
           return
         }
 
         store.dispatch(
           signInSuccess({
-            account: profile.account,
-            activeProfile: profile.active_profile,
-            profiles: profile.profiles,
-            user: profile.user,
+            account: session.account,
+            activeProfile: session.active_profile,
+            profiles: session.profiles,
+            user: session.user,
           }),
         )
       })
       .catch((error: unknown) => {
-        if (isCancelled) {
+        if (!isActive) {
           return
         }
 
@@ -103,7 +141,7 @@ function AuthSessionBootstrap() {
       })
 
     return () => {
-      isCancelled = true
+      isActive = false
     }
   }, [])
 

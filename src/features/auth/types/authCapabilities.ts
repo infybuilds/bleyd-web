@@ -8,6 +8,10 @@ export type AuthCapabilities = {
   can_request_parent: boolean
   has_pending_parent_request: boolean
   pending_parent_request_id: number | null
+  can_request_additional_child_slot: boolean
+  has_pending_additional_child_slot_request: boolean
+  pending_additional_child_slot_request_id: number | null
+  child_profile_slot_limit: number
   can_review_parent_requests: boolean
   is_parent: boolean
   can_view_children: boolean
@@ -25,6 +29,10 @@ export const defaultAuthCapabilities: AuthCapabilities = {
   can_request_parent: false,
   has_pending_parent_request: false,
   pending_parent_request_id: null,
+  can_request_additional_child_slot: false,
+  has_pending_additional_child_slot_request: false,
+  pending_additional_child_slot_request_id: null,
+  child_profile_slot_limit: 0,
   can_review_parent_requests: false,
   is_parent: false,
   can_view_children: false,
@@ -44,6 +52,10 @@ export function deriveAuthCapabilitiesFromRole(role: AuthCapabilityRole): AuthCa
     can_request_parent: role === 'player' || role === 'organizer',
     has_pending_parent_request: false,
     pending_parent_request_id: null,
+    can_request_additional_child_slot: false,
+    has_pending_additional_child_slot_request: false,
+    pending_additional_child_slot_request_id: null,
+    child_profile_slot_limit: role === 'parent' ? 1 : 0,
     can_review_parent_requests: role === 'admin' || role === 'moderator',
     is_parent: role === 'parent',
     can_view_children: role === 'parent',
@@ -78,6 +90,18 @@ export function normalizeAuthCapabilities(
     has_pending_parent_request: raw.has_pending_parent_request === true,
     pending_parent_request_id:
       typeof raw.pending_parent_request_id === 'number' ? raw.pending_parent_request_id : null,
+    can_request_additional_child_slot:
+      raw.can_request_additional_child_slot === true || fallback.can_request_additional_child_slot,
+    has_pending_additional_child_slot_request:
+      raw.has_pending_additional_child_slot_request === true,
+    pending_additional_child_slot_request_id:
+      typeof raw.pending_additional_child_slot_request_id === 'number'
+        ? raw.pending_additional_child_slot_request_id
+        : null,
+    child_profile_slot_limit:
+      typeof raw.child_profile_slot_limit === 'number'
+        ? raw.child_profile_slot_limit
+        : fallback.child_profile_slot_limit,
     can_review_parent_requests:
       raw.can_review_parent_requests === true || fallback.can_review_parent_requests,
     is_parent: raw.is_parent === true,

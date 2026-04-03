@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode } from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
@@ -12,6 +12,7 @@ import {
 import bleydTextDarkMode from '../assets/branding/bleyd-text-dark-mode.png'
 import logoDarkMode from '../assets/branding/logo-dark-mode.png'
 import { MainLayout } from '../components/layouts/MainLayout'
+import { toast } from '../components/ui/toast'
 import { PasswordInput } from '../components/ui/password-input'
 import {
   AuthApiError,
@@ -128,7 +129,7 @@ function LoginBrandPanel() {
         <div className="rounded-sm border border-white/10 bg-black/20 px-4 py-3 text-sm text-white/70">
           Fast sign-in entry for players and organizers.
         </div>
-      </div>
+                        </div>
 
       <div className="relative mt-auto flex items-end justify-center pt-10">
         <img
@@ -158,7 +159,7 @@ function AuthModeSwitch() {
           Sign Up
         </Link>
       </div>
-    </div>
+                        </div>
   )
 }
 
@@ -199,6 +200,71 @@ export function LoginPage() {
   const [isResendingVerification, setIsResendingVerification] = useState(false)
   const [resendVerificationMessage, setResendVerificationMessage] = useState<string | null>(null)
   const [resendVerificationTone, setResendVerificationTone] = useState<'muted' | 'warning'>('muted')
+  const statusToastKeyRef = useRef<string | null>(null)
+  const submitErrorToastKeyRef = useRef<string | null>(null)
+  const resendToastKeyRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const banner = statusBanner
+
+    if (!banner) {
+      statusToastKeyRef.current = null
+      return
+    }
+
+    const nextStatusKey = String(banner.tone) + ':' + banner.message
+
+    if (statusToastKeyRef.current === nextStatusKey) {
+      return
+    }
+
+    statusToastKeyRef.current = nextStatusKey
+    toast({
+      title: banner.tone === 'success' ? 'Success' : 'Notice',
+      description: banner.message,
+      variant: banner.tone === 'success' ? 'success' : 'warning',
+    })
+  }, [statusBanner])
+
+  useEffect(() => {
+    if (!submitErrorMessage) {
+      submitErrorToastKeyRef.current = null
+      return
+    }
+
+    if (submitErrorToastKeyRef.current === submitErrorMessage) {
+      return
+    }
+
+    submitErrorToastKeyRef.current = submitErrorMessage
+    toast({
+      title: 'Unable to sign in',
+      description: submitErrorMessage,
+      variant: 'destructive',
+    })
+  }, [submitErrorMessage])
+
+  useEffect(() => {
+    if (!resendVerificationMessage) {
+      resendToastKeyRef.current = null
+      return
+    }
+
+    const nextResendKey = resendVerificationTone + ":" + resendVerificationMessage
+
+    if (resendToastKeyRef.current === nextResendKey) {
+      return
+    }
+
+    resendToastKeyRef.current = nextResendKey
+    toast({
+      title: resendVerificationTone === 'warning'
+        ? 'Verification email not sent'
+        : 'Verification email sent',
+      description: resendVerificationMessage,
+      variant: resendVerificationTone === 'warning' ? 'warning' : 'success',
+    })
+  }, [resendVerificationMessage, resendVerificationTone])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -326,20 +392,6 @@ export function LoginPage() {
                         Use your account to access dashboard features.
                       </p>
                     </div>
-
-                    {statusBanner ? (
-                      <div
-                        className={cn(
-                          'mb-4 rounded-sm border px-3 py-2.5 text-sm',
-                          statusBanner.tone === 'success'
-                            ? 'border-emerald-400/25 bg-emerald-400/8 text-emerald-200'
-                            : 'border-amber-400/20 bg-amber-300/5 text-amber-100/90',
-                        )}
-                      >
-                        {statusBanner.message}
-                      </div>
-                    ) : null}
-
                     <div className="grid gap-2 sm:grid-cols-2">
                       <SocialAuthButton
                         label="Google"
@@ -397,14 +449,7 @@ export function LoginPage() {
                           />
                           {passwordFieldError ? <p className="text-xs text-amber-200/90">{passwordFieldError}</p> : null}
                         </div>
-                      </div>
-
-                      {submitErrorMessage ? (
-                        <div className="rounded-sm border border-amber-400/20 bg-amber-300/5 px-3 py-2.5 text-sm text-amber-100/90">
-                          {submitErrorMessage}
                         </div>
-                      ) : null}
-
                       {showResendVerification ? (
                         <div className="rounded-sm border border-white/10 bg-black/20 px-3 py-3">
                           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -420,18 +465,6 @@ export function LoginPage() {
                               {isResendingVerification ? 'Sending…' : 'Resend Verification'}
                             </button>
                           </div>
-                          {resendVerificationMessage ? (
-                            <p
-                              className={cn(
-                                'mt-2 text-sm',
-                                resendVerificationTone === 'warning'
-                                  ? 'text-amber-100/90'
-                                  : 'text-white/70',
-                              )}
-                            >
-                              {resendVerificationMessage}
-                            </p>
-                          ) : null}
                         </div>
                       ) : null}
 
@@ -453,12 +486,6 @@ export function LoginPage() {
                         {isSubmitting ? 'Signing In…' : 'Login'}
                       </button>
                     </form>
-
-                    <div className="mt-4 rounded-sm border border-white/10 bg-black/20 px-3 py-2.5 text-xs text-white/60">
-                      API login is enabled. Credentials are sent to the backend auth endpoint
-                      and kept in a secure browser session cookie.
-                    </div>
-
                     <p className="mt-4 text-center text-sm text-white/60">
                       Don&apos;t have an account?{' '}
                       <Link
@@ -471,9 +498,9 @@ export function LoginPage() {
                   </div>
                 </section>
               </div>
-            </div>
+                        </div>
           </div>
-        </div>
+                        </div>
       </main>
     </MainLayout>
   )

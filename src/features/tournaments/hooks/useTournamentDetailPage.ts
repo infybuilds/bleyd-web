@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { getAccountOwnerUserId } from '../../auth/policies/authPolicy'
 import { useAppSelector } from '../../../store/hooks'
@@ -14,7 +15,9 @@ import {
   generateSwissNextRound,
   randomizeTournamentSeeds,
   registerTournament,
+  registerTournamentWithPaymentProof,
   startTournament,
+  updateTournamentSwissRounds,
 } from '../services/tournamentDetailService'
 import type {
   DetailTab,
@@ -50,7 +53,7 @@ type UseTournamentDetailPageOptions = {
 export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOptions) {
   const authSession = useAppSelector((state) => state.auth)
   const accountOwnerUserId = getAccountOwnerUserId(authSession, { requireAccountProfile: true })
-  const [activeTab, setActiveTab] = useState<DetailTab>('bracket')
+  const [searchParams, setSearchParams] = useSearchParams()
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingStandings, setIsLoadingStandings] = useState(false)
   const [isStartingTournament, setIsStartingTournament] = useState(false)
@@ -74,12 +77,29 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [standings, setStandings] = useState<TournamentStandingsResponse | null>(null)
   const [isGeneratingSwissRound, setIsGeneratingSwissRound] = useState(false)
   const [generateSwissRoundError, setGenerateSwissRoundError] = useState<string | null>(null)
+  const [isSavingSwissRounds, setIsSavingSwissRounds] = useState(false)
+  const [saveSwissRoundsError, setSaveSwissRoundsError] = useState<string | null>(null)
   const [isGeneratingDoubleStageFinals, setIsGeneratingDoubleStageFinals] = useState(false)
   const [generateDoubleStageFinalsError, setGenerateDoubleStageFinalsError] = useState<string | null>(null)
   const [assigningMatchToStation, setAssigningMatchToStation] = useState<number | null>(null)
   const [stationAssignErrors, setStationAssignErrors] = useState<Record<number, string>>({})
   const [isRandomizingSeeds, setIsRandomizingSeeds] = useState(false)
   const [randomizeSeedsError, setRandomizeSeedsError] = useState<string | null>(null)
+  const activeTab = resolveDetailTab(searchParams.get('tab'))
+
+  function setActiveTab(nextTab: DetailTab) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+
+      if (nextTab === 'overview') {
+        next.delete('tab')
+      } else {
+        next.set('tab', nextTab)
+      }
+
+      return next
+    }, { replace: true })
+  }
 
   useEffect(() => {
     if (!idOrSlug) {
@@ -97,6 +117,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       setStandingsErrorMessage(null)
       setRegisterErrorMessage(null)
       setConfirmErrorMessage(null)
+      setSaveSwissRoundsError(null)
 
       try {
         const response = await fetchTournamentDetailBundle(idOrSlug, {
@@ -158,7 +179,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     return new Date(tournamentStartsAtDate.getTime() - checkInDurationMinutes * 60 * 1000)
   }, [checkInDurationMinutes, requiresCheckIn, tournamentStartsAtDate])
   const hasCheckInWindowOpened = checkInOpensAtDate ? new Date() >= checkInOpensAtDate : true
-  const hasTournamentStarted = tournamentStartsAtDate ? new Date() >= tournamentStartsAtDate : false
+  const tournamentStatusKey = normalizeFormatKey(tournament?.status)
+  const isTournamentHistorical =
+    tournamentStatusKey === 'completed' || tournamentStatusKey === 'cancelled'
+  const isTournamentStarted = tournamentStatusKey === 'ongoing' || isTournamentHistorical
   const checkInOpensAtLabel = checkInOpensAtDate ? formatTimeOnly(checkInOpensAtDate) : null
   const viewerRequiresCheckInFromApi =
     typeof tournament?.viewer_requires_check_in === 'boolean'
@@ -174,12 +198,6 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       tournament?.organizer_user_id &&
       accountOwnerUserId === tournament.organizer_user_id,
   )
-  const canViewTournamentData = Boolean(
-    authSession.isAuthenticated || authSession.capabilities.can_access_admin_panel,
-  )
-  const tournamentStatusKey = normalizeFormatKey(tournament?.status)
-  const isTournamentHistorical =
-    tournamentStatusKey === 'completed' || tournamentStatusKey === 'cancelled'
   const inferredWaitingForConfirmation =
     !isOrganizerOwner &&
     checkInAdminOnly &&
@@ -201,13 +219,13 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       requiresViewerCheckIn &&
       !isWaitingForConfirmation,
   )
-  const canSelfCheckInNow = canSelfCheckIn && hasCheckInWindowOpened && !hasTournamentStarted
+  const canSelfCheckInNow = canSelfCheckIn && hasCheckInWindowOpened && !isTournamentStarted
   const canRegisterToTournament = Boolean(
     authSession.isAuthenticated &&
       authSession.capabilities.can_access_member_surface &&
       !isOrganizerOwner &&
       !tournament?.viewer_player?.id &&
-      !hasTournamentStarted &&
+      tournamentStatusKey !== 'registration_closed' &&
       tournamentStatusKey !== 'ongoing' &&
       !isTournamentHistorical,
   )
@@ -227,7 +245,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     if (canSelfCheckIn) {
       return !hasCheckInWindowOpened && checkInOpensAtLabel
         ? `Check-in opens at ${checkInOpensAtLabel}. You can review tournament details while you wait.`
-        : hasTournamentStarted
+        : isTournamentStarted
           ? 'Check-in is closed for participation, but tournament details remain available in read-only mode.'
           : 'Check in when ready. Tournament details are already available in read-only mode.'
     }
@@ -237,7 +255,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
 
     if (canRegisterToTournament) {
-      return 'Tournament details are open for viewing. Register if you want to participate.'
+      return tournament?.registration?.require_payment
+        ? 'Tournament details are open for viewing. Upload payment proof when you register.'
+        : 'Tournament details are open for viewing. Register if you want to participate.'
     }
 
     if (!tournament?.viewer_player?.id) {
@@ -245,7 +265,11 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
         return 'This tournament is finished. Details remain available in read-only mode.'
       }
 
-      if (tournamentStatusKey === 'ongoing' || hasTournamentStarted) {
+      if (tournamentStatusKey === 'registration_closed') {
+        return 'Registration is closed for this tournament. Details remain available in read-only mode.'
+      }
+
+      if (isTournamentStarted) {
         return 'Registration is closed because this tournament has already started. Details remain available in read-only mode.'
       }
     }
@@ -256,11 +280,12 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     canSelfCheckIn,
     checkInOpensAtLabel,
     hasCheckInWindowOpened,
-    hasTournamentStarted,
+    isTournamentStarted,
     isOrganizerOwner,
     isTournamentHistorical,
     isWaitingForConfirmation,
     requiresViewerCheckIn,
+    tournament?.registration?.require_payment,
     tournament?.viewer_player?.id,
     tournamentStatusKey,
     viewerPlayerStatusKey,
@@ -273,7 +298,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   )
 
   useEffect(() => {
-    if (!idOrSlug || !canViewTournamentData || !canLoadStandings || standings || isLoading) {
+    if (!idOrSlug || !canLoadStandings || standings || isLoading) {
       return
     }
 
@@ -305,7 +330,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     return () => {
       controller.abort()
     }
-  }, [authSession.token, canLoadStandings, canViewTournamentData, idOrSlug, isLoading, standings])
+  }, [authSession.token, canLoadStandings, idOrSlug, isLoading, standings])
 
   const playerNameById = useMemo(() => buildPlayerNameById(players), [players])
   const matchesGroupedByRound = useMemo(() => buildMatchesGroupedByRound(matches), [matches])
@@ -329,7 +354,45 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   )
 
   const playersCount = tournament?.players_count ?? players.length
-  const typeLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
+  const formatLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
+  const tournamentTypeLabel = tournament?.type?.name
+    ? formatLabelFromKey(tournament.type.name)
+    : null
+  const categoryLabel = tournament?.category?.name
+    ? formatLabelFromKey(tournament.category.name)
+    : null
+  const organizerLabel = useMemo(() => {
+    const bladerName = tournament?.organizer_user?.blader_name?.trim()
+    if (bladerName) {
+      return bladerName
+    }
+
+    const fullName = [
+      tournament?.organizer_user?.first_name?.trim(),
+      tournament?.organizer_user?.last_name?.trim(),
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join(' ')
+      .trim()
+
+    return fullName || null
+  }, [
+    tournament?.organizer_user?.blader_name,
+    tournament?.organizer_user?.first_name,
+    tournament?.organizer_user?.last_name,
+  ])
+  const cityLabel = tournament?.city?.name?.trim() || null
+  const registrationTypeLabel = tournament?.registration?.registration_type
+    ? formatLabelFromKey(tournament.registration.registration_type)
+    : null
+  const feeTypeLabel = tournament?.registration?.fee_type
+    ? formatLabelFromKey(tournament.registration.fee_type)
+    : null
+  const checkInModeLabel = requiresCheckIn
+    ? checkInAdminOnly
+      ? 'Organizer confirms check-in'
+      : 'Self check-in'
+    : 'Not required'
   const statusLabel = tournament?.status ? formatLabelFromKey(tournament.status) : 'Draft'
   const scheduleLabel = formatScheduleRange(tournament?.starts_at, tournament?.ends_at)
   const isTournamentOngoing = tournamentStatusKey === 'ongoing'
@@ -349,10 +412,11 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   const tabs: TournamentDetailTabOption[] = useMemo(() => {
     const nextTabs: TournamentDetailTabOption[] = [
+      { id: 'overview', label: 'Overview' },
       { id: 'bracket', label: 'Bracket' },
       { id: 'standings', label: 'Standings' },
       { id: 'stations', label: 'Stations' },
-      { id: 'players', label: 'Players' },
+      { id: 'players', label: 'Bladers' },
     ]
 
     if (isOrganizerOwner) {
@@ -364,7 +428,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   useEffect(() => {
     if (activeTab === 'confirmations' && !isOrganizerOwner) {
-      setActiveTab('bracket')
+      setActiveTab('overview')
     }
   }, [activeTab, isOrganizerOwner])
 
@@ -424,6 +488,31 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       setGenerateSwissRoundError(resolveApiErrorMessage(error))
     } finally {
       setIsGeneratingSwissRound(false)
+    }
+  }
+
+  async function handleUpdateSwissRounds(totalRounds: number) {
+    if (!idOrSlug || !authSession.token || isSavingSwissRounds) {
+      return
+    }
+
+    setIsSavingSwissRounds(true)
+    setSaveSwissRoundsError(null)
+    setGenerateSwissRoundError(null)
+
+    try {
+      const response = await updateTournamentSwissRounds(idOrSlug, totalRounds, authSession.token)
+      setTournament((current) => {
+        if (!response) {
+          return current
+        }
+
+        return current ? { ...current, ...response } : response
+      })
+    } catch (error) {
+      setSaveSwissRoundsError(resolveApiErrorMessage(error))
+    } finally {
+      setIsSavingSwissRounds(false)
     }
   }
 
@@ -490,9 +579,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
   }
 
-  async function handleRegisterTournament() {
+  async function handleRegisterTournament(options?: { paymentProofFile?: File | null }) {
     if (!idOrSlug || !authSession.token || !canRegisterToTournament || isRegisteringTournament) {
-      return
+      return false
     }
 
     setIsRegisteringTournament(true)
@@ -500,7 +589,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setConfirmErrorMessage(null)
 
     try {
-      const response = await registerTournament(idOrSlug, authSession.token)
+      const response = options?.paymentProofFile instanceof File
+        ? await registerTournamentWithPaymentProof(idOrSlug, options.paymentProofFile)
+        : await registerTournament(idOrSlug, authSession.token)
       const nextStatus = response?.status?.trim().toLowerCase()
       const fallbackStatus =
         tournament?.registration?.require_check_in && tournament?.registration?.check_in_admin_only
@@ -535,8 +626,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       )
 
       setReloadKey((current) => current + 1)
+      return true
     } catch (error) {
       setRegisterErrorMessage(resolveApiErrorMessage(error))
+      return false
     } finally {
       setIsRegisteringTournament(false)
     }
@@ -608,7 +701,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       return
     }
 
-    if (shouldCheckIn && hasTournamentStarted) {
+    if (shouldCheckIn && isTournamentStarted) {
       setConfirmErrorMessage('Check-in is closed because the tournament has already started.')
       return
     }
@@ -688,7 +781,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       idOrSlug,
       title: tournament?.title || 'Tournament',
       playersCount,
-      typeLabel,
+      typeLabel: formatLabel,
       statusLabel,
       scheduleLabel,
       isOrganizerOwner,
@@ -706,20 +799,41 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
         !canRegisterToTournament &&
         !isOrganizerOwner &&
         !tournament?.viewer_player?.id,
+      requiresPayment: tournament?.registration?.require_payment === true,
       canSelfCheckIn,
       canSelfCheckInNow,
       hasCheckInWindowOpened,
       checkInOpensAtLabel,
-      hasTournamentStarted,
+      isTournamentStarted,
       isCheckingInTournament,
       onSelfCheckInTournament: handleSelfCheckInTournament,
       canRegisterToTournament,
       isRegisteringTournament,
+      registerErrorMessage,
       onRegisterTournament: handleRegisterTournament,
+    },
+    overview: {
+      title: tournament?.title || 'Tournament',
+      summary: tournament?.summary?.trim() || null,
+      description: tournament?.description?.trim() || null,
+      bannerUrl: tournament?.banner_url ?? null,
+      statusLabel,
+      formatLabel,
+      typeLabel: tournamentTypeLabel,
+      scheduleLabel,
+      playersCount,
+      categoryLabel,
+      cityLabel,
+      organizerLabel,
+      registrationTypeLabel,
+      feeTypeLabel,
+      requiresPayment: tournament?.registration?.require_payment === true,
+      requiresCheckIn,
+      checkInModeLabel,
     },
     bracket: {
       formatKey,
-      typeLabel,
+      typeLabel: formatLabel,
       rounds,
       matches,
       players,
@@ -733,10 +847,14 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       eliminationPodium,
       isOrganizerOwner,
       isTournamentOngoing,
+      swissSettings: tournament?.swiss_settings ?? null,
       reportingMatchId: matchReport.reportingMatchId,
       onOpenMatchReportModal: matchReport.openMatchReportModal,
       isGeneratingSwissRound,
       generateSwissRoundError,
+      isSavingSwissRounds,
+      saveSwissRoundsError,
+      onSaveSwissRounds: handleUpdateSwissRounds,
       onGenerateSwissNextRound: handleGenerateSwissNextRound,
       isGeneratingDoubleStageFinals,
       generateDoubleStageFinalsError,
@@ -781,7 +899,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       checkInAdminOnly,
       confirmingPlayerId,
       hasCheckInWindowOpened,
-      hasTournamentStarted,
+      isTournamentStarted,
       checkInOpensAtLabel,
       onConfirmPendingPlayer: handleConfirmPendingPlayer,
     },
@@ -803,5 +921,18 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       reportErrorMessage: matchReport.reportErrorMessage,
       onSubmit: matchReport.handleReportMatchResult,
     },
+  }
+}
+
+function resolveDetailTab(value: string | null): DetailTab {
+  switch (value) {
+    case 'bracket':
+    case 'standings':
+    case 'stations':
+    case 'players':
+    case 'confirmations':
+      return value
+    default:
+      return 'overview'
   }
 }

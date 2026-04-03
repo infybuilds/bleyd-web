@@ -1,3 +1,4 @@
+import { apiAxios } from '../../../services/http/axiosClient'
 import { apiRequest } from '../../../services/http/client'
 import type {
   DataEnvelope,
@@ -136,6 +137,25 @@ export async function generateSwissNextRound(idOrSlug: string, token?: string | 
   })
 }
 
+export async function updateTournamentSwissRounds(
+  idOrSlug: string,
+  totalRounds: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentResource>>(
+    `/tournaments/${idOrSlug}/bracket/swiss/settings`,
+    {
+      method: 'PATCH',
+      token,
+      body: {
+        total_rounds: totalRounds,
+      },
+    },
+  )
+
+  return response.data
+}
+
 export async function generateDoubleStageFinals(idOrSlug: string, token?: string | null) {
   await apiRequest(`/tournaments/${idOrSlug}/bracket/double-stage/generate-finals`, {
     method: 'POST',
@@ -180,6 +200,21 @@ export async function registerTournament(idOrSlug: string, token?: string | null
   )
 
   return response.data
+}
+
+export async function registerTournamentWithPaymentProof(
+  idOrSlug: string,
+  paymentProofFile: File,
+) {
+  const formData = new FormData()
+  formData.append('payment_proof_file', paymentProofFile)
+
+  const response = await apiAxios.post<DataEnvelope<TournamentJoinResponse>>(
+    `/tournaments/${idOrSlug}/players`,
+    formData,
+  )
+
+  return response.data.data
 }
 
 export async function checkInTournamentPlayer(

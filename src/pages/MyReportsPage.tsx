@@ -273,14 +273,31 @@ function AppealDialog({ open, onOpenChange, onConfirm }: AppealDialogProps) {
 
 // ─── Report row ───────────────────────────────────────────────────────────────
 
+type ReportRowMode = 'reported' | 'filed'
+
 type ReportRowProps = {
   report: ReportResource
+  mode: ReportRowMode
   token: string
   onAdmit: (id: number) => void
   onAppeal: (id: number) => void
 }
 
-function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
+function statusTone(status: ReportResource['status']): 'accent' | 'muted' | 'warning' {
+  if (status === 'under_review') return 'accent'
+  if (status === 'open') return 'warning'
+  return 'muted'
+}
+
+function statusLabel(status: ReportResource['status']) {
+  if (status === 'under_review') return 'Under Review'
+  if (status === 'open') return 'Open'
+  if (status === 'resolved') return 'Resolved'
+  if (status === 'rejected') return 'Rejected'
+  return 'Closed'
+}
+
+function ReportRow({ report, mode, token, onAdmit, onAppeal }: ReportRowProps) {
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [comments, setComments] = useState<ReportCommentResource[] | null>(null)
   const [commentsLoading, setCommentsLoading] = useState(false)
@@ -333,6 +350,7 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
       {/* Row header */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={statusTone(report.status)}>{statusLabel(report.status)}</Badge>
           {report.category && (
             <Badge tone="accent">{report.category}</Badge>
           )}
@@ -355,13 +373,13 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
 
       {/* Success message */}
       {successMessage && (
-        <p className="rounded-md border border-bleyd-accent/30 bg-bleyd-accent/10 px-3 py-2 text-sm text-bleyd-accent">
+        <p aria-live="polite" className="rounded-md border border-bleyd-accent/30 bg-bleyd-accent/10 px-3 py-2 text-sm text-bleyd-accent">
           {successMessage}
         </p>
       )}
 
       {/* Actions */}
-      {!successMessage && (
+      {!successMessage && mode === 'reported' && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Button
             variant="outline"
@@ -380,7 +398,7 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
           <button
             type="button"
             onClick={toggleComments}
-            className="inline-flex items-center gap-1 text-xs text-white/50 transition hover:text-white/80 sm:ml-auto"
+            className="inline-flex items-center gap-1 text-xs text-white/50 transition hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50 sm:ml-auto"
           >
             {toggleLabel}
             {commentsOpen ? (
@@ -389,6 +407,28 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
               <ChevronDown className="size-3.5" />
             )}
           </button>
+        </div>
+      )}
+
+      {!successMessage && mode === 'filed' && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <p className="text-sm text-white/55">
+            You filed this report. Moderator updates and replies stay visible in the message thread.
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="sm:ml-auto"
+            onClick={toggleComments}
+          >
+            {toggleLabel}
+            {commentsOpen ? (
+              <ChevronUp className="size-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="size-3.5" aria-hidden="true" />
+            )}
+          </Button>
         </div>
       )}
 
@@ -449,6 +489,60 @@ function ReportRow({ report, token, onAdmit, onAppeal }: ReportRowProps) {
   )
 }
 
+type ReportSectionProps = {
+  title: string
+  description: string
+  emptyMessage: string
+  reports: ReportResource[]
+  mode: ReportRowMode
+  token: string
+  onAdmit: (id: number) => void
+  onAppeal: (id: number) => void
+}
+
+function ReportSection({
+  title,
+  description,
+  emptyMessage,
+  reports,
+  mode,
+  token,
+  onAdmit,
+  onAppeal,
+}: ReportSectionProps) {
+  return (
+    <section className="space-y-3 rounded-xl border border-white/8 bg-black/15 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-1">
+          <h2 className="text-sm font-semibold text-white">{title}</h2>
+          <p className="text-sm text-white/55">{description}</p>
+        </div>
+        <Badge tone={reports.length > 0 ? 'accent' : 'muted'}>{reports.length}</Badge>
+      </div>
+
+      {reports.length === 0 ? (
+        <p className="rounded-md border border-white/8 bg-black/20 px-3 py-4 text-sm text-white/45">
+          {emptyMessage}
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {reports.map((report) => (
+            <li key={report.id}>
+              <ReportRow
+                report={report}
+                mode={mode}
+                token={token}
+                onAdmit={onAdmit}
+                onAppeal={onAppeal}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export function MyReportsPage() {
@@ -492,6 +586,18 @@ export function MyReportsPage() {
     setReports((prev) => prev.filter((r) => r.id !== id))
   }
 
+  const reportsAgainstYou = reports.filter(
+    (report) =>
+      report.reported_user_id === accountOwnerUserId &&
+      ACTIONABLE_STATUSES.includes(report.status),
+  )
+  const reportsYouFiled = reports.filter(
+    (report) =>
+      report.reporter_user_id === accountOwnerUserId &&
+      ACTIONABLE_STATUSES.includes(report.status),
+  )
+  const hasVisibleReports = reportsAgainstYou.length > 0 || reportsYouFiled.length > 0
+
   return (
     <MainLayout>
       <SiteNavbar sticky />
@@ -499,6 +605,9 @@ export function MyReportsPage() {
         <Card>
           <CardHeader>
             <CardTitle>My Reports</CardTitle>
+            <p className="text-sm text-white/55">
+              Track unresolved reports that need your response and reports you already filed that are still under moderator review.
+            </p>
           </CardHeader>
           <CardContent>
             {loading && (
@@ -514,25 +623,35 @@ export function MyReportsPage() {
               </p>
             )}
 
-            {!loading && !error && reports.length === 0 && (
+            {!loading && !error && !hasVisibleReports && (
               <p className="py-6 text-center text-sm text-white/40">
                 No active reports found.
               </p>
             )}
 
-            {!loading && !error && reports.length > 0 && (
-              <ul className="flex flex-col gap-3">
-                {reports.map((report) => (
-                  <li key={report.id}>
-                    <ReportRow
-                      report={report}
-                      token={token ?? ''}
-                      onAdmit={removeReport}
-                      onAppeal={removeReport}
-                    />
-                  </li>
-                ))}
-              </ul>
+            {!loading && !error && hasVisibleReports && (
+              <div className="grid gap-4 xl:grid-cols-2">
+                <ReportSection
+                  title="Unresolved Reports Against You"
+                  description="These reports still need your response or acknowledgement."
+                  emptyMessage="No unresolved reports are currently open against you."
+                  reports={reportsAgainstYou}
+                  mode="reported"
+                  token={token ?? ''}
+                  onAdmit={removeReport}
+                  onAppeal={removeReport}
+                />
+                <ReportSection
+                  title="Unresolved Reports You Filed"
+                  description="These are the reports you submitted that are still open or under review."
+                  emptyMessage="You do not have unresolved reports awaiting moderator follow-up."
+                  reports={reportsYouFiled}
+                  mode="filed"
+                  token={token ?? ''}
+                  onAdmit={removeReport}
+                  onAppeal={removeReport}
+                />
+              </div>
             )}
           </CardContent>
         </Card>

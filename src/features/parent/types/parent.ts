@@ -7,6 +7,14 @@ export type ManagedChildProfile = {
   last_name: string
   gender: ChildProfileGender
   birthday: string
+  address?: {
+    region_id?: number | null
+    province_id?: number | null
+    city_id?: number | null
+    region?: string | null
+    province?: string | null
+    city?: string | null
+  } | null
   created_at: string | null
   updated_at: string | null
 }
@@ -28,4 +36,7 @@ export type SaveChildProfilePayload = {
   last_name: string
   gender: ChildProfileGender
   birthday: string
+  region_id?: number
+  province_id?: number
+  city_id?: number
 }

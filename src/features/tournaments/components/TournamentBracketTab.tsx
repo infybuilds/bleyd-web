@@ -9,7 +9,9 @@ import type {
   TournamentMatchResource,
   TournamentPlayerResource,
   TournamentRoundResource,
+  TournamentSwissSettingsResource,
 } from '../types/tournamentDetail'
+import { TournamentSwissRoundControls } from './TournamentSwissRoundControls'
 import {
   canEditTournamentMatch,
   formatLabelFromKey,
@@ -33,10 +35,14 @@ type TournamentBracketTabProps = {
   eliminationPodium: EliminationPodiumEntry[]
   isOrganizerOwner: boolean
   isTournamentOngoing: boolean
+  swissSettings: TournamentSwissSettingsResource | null
   reportingMatchId: number | null
   onOpenMatchReportModal: (match: TournamentMatchResource) => void
   isGeneratingSwissRound: boolean
   generateSwissRoundError: string | null
+  isSavingSwissRounds: boolean
+  saveSwissRoundsError: string | null
+  onSaveSwissRounds: (totalRounds: number) => void
   onGenerateSwissNextRound: () => void
   isGeneratingDoubleStageFinals: boolean
   generateDoubleStageFinalsError: string | null
@@ -58,10 +64,14 @@ export function TournamentBracketTab({
   eliminationPodium,
   isOrganizerOwner,
   isTournamentOngoing,
+  swissSettings,
   reportingMatchId,
   onOpenMatchReportModal,
   isGeneratingSwissRound,
   generateSwissRoundError,
+  isSavingSwissRounds,
+  saveSwissRoundsError,
+  onSaveSwissRounds,
   onGenerateSwissNextRound,
   isGeneratingDoubleStageFinals,
   generateDoubleStageFinalsError,
@@ -406,8 +416,11 @@ export function TournamentBracketTab({
             {laneLabel}
           </p>
         ) : null}
-        <div className="overflow-x-auto pb-1">
-          <div className="inline-flex min-w-full items-start gap-12 pl-4">
+        <p className="mb-2 text-[11px] text-white/50 sm:hidden">
+          Swipe horizontally to view the full bracket.
+        </p>
+        <div className="overflow-x-auto pb-2 [touch-action:pan-x]">
+          <div className="inline-flex min-w-max snap-x snap-mandatory items-start gap-6 pl-5 pr-4 sm:gap-10 sm:pl-6 sm:pr-6">
             {roundItems.map((round, roundIndex) => {
               const roundMatches = roundMatchMap.get(round.id) ?? []
               const explicitRoundLabel = round.group_name?.trim()
@@ -463,7 +476,7 @@ export function TournamentBracketTab({
                   : null
 
               return (
-                <div key={round.id} className="w-[220px] shrink-0">
+                <div key={round.id} className="w-[188px] shrink-0 snap-start sm:w-[220px]">
                   <div className="mb-2 px-2 py-1 text-center">
                     <p className="text-xs font-semibold uppercase tracking-[0.12em] text-white/72">
                       {roundLabel}
@@ -549,7 +562,7 @@ export function TournamentBracketTab({
         <div className="grid gap-2 md:grid-cols-3">
           {eliminationPodium.map((entry) => {
             const label = entry.playerId
-              ? (playerNameById.get(entry.playerId) ?? `Player #${entry.playerId}`)
+              ? (playerNameById.get(entry.playerId) ?? `Blader #${entry.playerId}`)
               : 'TBD'
 
             return (
@@ -595,7 +608,9 @@ export function TournamentBracketTab({
     )
   }
 
-  if (matches.length === 0 && rounds.length === 0) {
+  const hasNoBracketData = matches.length === 0 && rounds.length === 0
+
+  if (hasNoBracketData && formatKey !== 'swiss') {
     return (
       <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
         Bracket data is not generated yet for this tournament.
@@ -614,12 +629,14 @@ export function TournamentBracketTab({
   const lastRoundAllDone =
     lastRoundMatches.length > 0 &&
     lastRoundMatches.every((match) => resolveMatchStatusKey(match) === 'completed')
+  const configuredSwissTotalRounds = swissSettings?.total_rounds ?? null
 
   const showGenerateSwissRoundButton =
     isOrganizerOwner &&
     formatKey === 'swiss' &&
     isTournamentOngoing &&
     rounds.length > 0 &&
+    (configuredSwissTotalRounds === null || rounds.length < configuredSwissTotalRounds) &&
     lastRoundAllDone
 
   const allMatchesDone =
@@ -646,6 +663,17 @@ export function TournamentBracketTab({
         </div>
       </CardInset>
 
+      {formatKey === 'swiss' ? (
+        <TournamentSwissRoundControls
+          swissSettings={swissSettings}
+          roundsGenerated={rounds.length}
+          isOrganizerOwner={isOrganizerOwner}
+          isSavingSwissRounds={isSavingSwissRounds}
+          saveSwissRoundsError={saveSwissRoundsError}
+          onSaveSwissRounds={onSaveSwissRounds}
+        />
+      ) : null}
+
       {showGenerateSwissRoundButton ? (
         <CardInset className="border-bleyd-accent/20">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -662,6 +690,16 @@ export function TournamentBracketTab({
           {generateSwissRoundError ? (
             <p className="mt-1 text-xs text-[#f2b36f]">{generateSwissRoundError}</p>
           ) : null}
+        </CardInset>
+      ) : formatKey === 'swiss' &&
+        isOrganizerOwner &&
+        configuredSwissTotalRounds !== null &&
+        rounds.length >= configuredSwissTotalRounds &&
+        lastRoundAllDone ? (
+        <CardInset className="border-bleyd-accent/20">
+          <p className="text-xs text-white/65">
+            Configured swiss round limit reached. Increase the round total to generate another round.
+          </p>
         </CardInset>
       ) : null}
 
@@ -686,34 +724,40 @@ export function TournamentBracketTab({
         </CardInset>
       ) : null}
 
-      <div className="space-y-3">
-        {orderedRounds.map((round) => {
-          const roundMatches = matchesGroupedByRound.get(round.id) ?? []
-          const bracketTypeLabel = formatLabelFromKey(round.bracket_type)
-          const bracketSideLabel = round.bracket ? formatLabelFromKey(round.bracket) : null
+      {hasNoBracketData ? (
+        <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+          Bracket data is not generated yet for this tournament.
+        </CardInset>
+      ) : (
+        <div className="space-y-3">
+          {orderedRounds.map((round) => {
+            const roundMatches = matchesGroupedByRound.get(round.id) ?? []
+            const bracketTypeLabel = formatLabelFromKey(round.bracket_type)
+            const bracketSideLabel = round.bracket ? formatLabelFromKey(round.bracket) : null
 
-          return (
-            <CardInset key={round.id} className="border-white/10">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                  Round {round.round_number}
-                </p>
-                <Badge>{bracketTypeLabel}</Badge>
-                {bracketSideLabel ? <Badge>{bracketSideLabel}</Badge> : null}
-                {round.group_number ? <Badge>Group {round.group_number}</Badge> : null}
-              </div>
-
-              {roundMatches.length === 0 ? (
-                <p className="text-sm text-white/60">No matches assigned in this round yet.</p>
-              ) : (
-                <div className="grid gap-2 md:grid-cols-2">
-                  {roundMatches.map((match) => renderMatchNode(match))}
+            return (
+              <CardInset key={round.id} className="border-white/10">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                    Round {round.round_number}
+                  </p>
+                  <Badge>{bracketTypeLabel}</Badge>
+                  {bracketSideLabel ? <Badge>{bracketSideLabel}</Badge> : null}
+                  {round.group_number ? <Badge>Group {round.group_number}</Badge> : null}
                 </div>
-              )}
-            </CardInset>
-          )
-        })}
-      </div>
+
+                {roundMatches.length === 0 ? (
+                  <p className="text-sm text-white/60">No matches assigned in this round yet.</p>
+                ) : (
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {roundMatches.map((match) => renderMatchNode(match))}
+                  </div>
+                )}
+              </CardInset>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

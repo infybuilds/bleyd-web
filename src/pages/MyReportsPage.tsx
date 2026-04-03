@@ -562,12 +562,13 @@ export function MyReportsPage() {
       setError(null)
       try {
         const all = await fetchMyReports(token, controller.signal)
-        const mine = all.filter(
+        const actionable = all.filter(
           (r) =>
-            r.reported_user_id === accountOwnerUserId &&
-            ACTIONABLE_STATUSES.includes(r.status),
+            ACTIONABLE_STATUSES.includes(r.status) &&
+            (r.reported_user_id === accountOwnerUserId ||
+              r.reporter_user_id === accountOwnerUserId),
         )
-        setReports(mine)
+        setReports(actionable)
       } catch (err) {
         if ((err as { name?: string }).name !== 'AbortError') {
           setError(err instanceof Error ? err.message : 'Failed to load reports.')

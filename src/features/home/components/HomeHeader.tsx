@@ -406,6 +406,14 @@ export function HomeHeader({
                         Profile
                       </Link>
                     </SheetClose>
+                    <SheetClose asChild>
+                      <Link
+                        to={routePaths.myReports}
+                        className="inline-flex h-10 w-full items-center rounded-sm border border-white/10 bg-white/5 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-white/85"
+                      >
+                        My Reports
+                      </Link>
+                    </SheetClose>
                     {showDuelHistoryLink ? (
                       <SheetClose asChild>
                         <Link
@@ -626,6 +634,14 @@ export function HomeHeader({
                     className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
                   >
                     Profile
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link
+                    to={routePaths.myReports}
+                    className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
+                  >
+                    My Reports
                   </Link>
                 </DropdownMenuItem>
                 {showDuelHistoryLink ? (

@@ -22,4 +22,5 @@ export const routePaths = {
   parentRequests: '/parent-requests',
   myReports: '/my-reports',
   notFound: '/404',
+  bracketGenerator: '/bracket-generator',
 } as const

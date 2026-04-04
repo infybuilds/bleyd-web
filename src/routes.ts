@@ -21,5 +21,6 @@ export default [
   route('parent-requests', './routes/parent-requests.route.tsx'),
   route('profile', './routes/profile.route.tsx'),
   route('my-reports', './routes/my-reports.route.tsx'),
+  route('bracket-generator', './routes/bracket-generator.route.tsx'),
   route('*', './routes/catch-all.route.tsx'),
 ] satisfies RouteConfig

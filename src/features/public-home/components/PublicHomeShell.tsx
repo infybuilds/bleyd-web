@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
@@ -171,6 +171,56 @@ const howItWorksTabContent = {
   ReadonlyArray<{ title: string; description: string }>
 >
 
+const bracketFormats = [
+  { label: 'Single Elimination', imagePath: '/bleyd-brackets/Single%20Elimination.png' },
+  { label: 'Double Elimination', imagePath: '/bleyd-brackets/Double%20Elimination.png' },
+  { label: 'Swiss', imagePath: '/bleyd-brackets/Swiss.png' },
+  { label: 'Round Robin', imagePath: '/bleyd-brackets/Round%20Robin.png' },
+] as const
+
+function BracketGeneratorTeaser() {
+  const [activeIndex, setActiveIndex] = useState(0)
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setActiveIndex((i) => (i + 1) % bracketFormats.length)
+    }, 1800)
+    return () => clearInterval(interval)
+  }, [])
+
+  const active = bracketFormats[activeIndex]
+
+  return (
+    <Link
+      to={routePaths.bracketGenerator}
+      className="group inline-flex items-center gap-2.5 rounded-lg border border-bleyd-accent/25 bg-black/35 px-3 py-1.5 transition hover:border-bleyd-accent/55 hover:bg-bleyd-accent/8"
+    >
+      <div className="relative h-8 w-12 shrink-0 overflow-hidden rounded-sm border border-bleyd-accent/20 bg-[#031214]">
+        {bracketFormats.map((fmt, i) => (
+          <img
+            key={fmt.label}
+            src={fmt.imagePath}
+            alt={fmt.label}
+            className={cn(
+              'absolute inset-0 h-full w-full object-contain object-center transition-opacity duration-500',
+              i === activeIndex ? 'opacity-100' : 'opacity-0',
+            )}
+          />
+        ))}
+      </div>
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-bleyd-accent">
+          Bracket Generator
+        </p>
+        <p className="truncate text-[10px] leading-4 text-white/60 transition group-hover:text-white/80">
+          {active.label}
+        </p>
+      </div>
+      <ArrowRight className="size-3.5 shrink-0 text-white/40 transition group-hover:translate-x-0.5 group-hover:text-bleyd-accent" aria-hidden="true" />
+    </Link>
+  )
+}
+
 export function PublicHomeShell() {
   const [activeHowItWorksTab, setActiveHowItWorksTab] = useState<(typeof howItWorksTabs)[number]>(
     howItWorksTabs[0],
@@ -217,6 +267,7 @@ export function PublicHomeShell() {
                     Browse Tournaments
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </Link>
+                  <BracketGeneratorTeaser />
                 </div>
               </div>
 

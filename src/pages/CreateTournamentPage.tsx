@@ -25,6 +25,34 @@ type BracketType = 'single_stage' | 'two_stage'
 type FeeType = 'free' | 'paid'
 type TournamentFormat = 'single_elimination' | 'double_elimination' | 'swiss' | 'round_robin'
 type GroupStageFormat = 'swiss' | 'round_robin'
+type SwissRankingRule =
+  | 'match_wins'
+  | 'standings_points'
+  | 'game_set_wins'
+  | 'game_set_win_percentage'
+  | 'game_set_difference'
+  | 'wins_vs_tied_participants'
+  | 'median_buchholz'
+type RoundRobinRankingRule = Exclude<SwissRankingRule, 'median_buchholz'>
+
+const SWISS_RANKING_OPTIONS: Array<{ value: SwissRankingRule; label: string }> = [
+  { value: 'standings_points', label: 'Standings points' },
+  { value: 'match_wins', label: 'Match wins' },
+  { value: 'game_set_wins', label: 'Game/Set wins' },
+  { value: 'game_set_win_percentage', label: 'Game/Set win %' },
+  { value: 'game_set_difference', label: 'Game/Set W/L difference' },
+  { value: 'wins_vs_tied_participants', label: 'Wins vs tied participants' },
+  { value: 'median_buchholz', label: 'Median-Buchholz system' },
+]
+
+const ROUND_ROBIN_RANKING_OPTIONS: Array<{ value: RoundRobinRankingRule; label: string }> = [
+  { value: 'match_wins', label: 'Match wins' },
+  { value: 'standings_points', label: 'Standings points' },
+  { value: 'game_set_wins', label: 'Game/Set wins' },
+  { value: 'game_set_win_percentage', label: 'Game/Set win %' },
+  { value: 'game_set_difference', label: 'Game/Set W/L difference' },
+  { value: 'wins_vs_tied_participants', label: 'Wins vs tied participants' },
+]
 
 function toSlug(raw: string) {
   const value = raw.trim()
@@ -99,8 +127,20 @@ export function CreateTournamentPage() {
   const [swissPointsGameWin, setSwissPointsGameWin] = useState('0')
   const [swissPointsGameTie, setSwissPointsGameTie] = useState('0')
   const [swissPointsBye, setSwissPointsBye] = useState('1')
+  const [swissRankingMode, setSwissRankingMode] = useState<SwissRankingRule>('standings_points')
+  const [swissTieBreak1, setSwissTieBreak1] = useState<SwissRankingRule>('game_set_wins')
+  const [swissTieBreak2, setSwissTieBreak2] = useState<SwissRankingRule>('game_set_difference')
+  const [swissTieBreak3, setSwissTieBreak3] = useState<SwissRankingRule>('median_buchholz')
   const [roundRobinRoundsPerOpponent, setRoundRobinRoundsPerOpponent] = useState<'1' | '2' | '3'>('1')
-  const [roundRobinRankBy, setRoundRobinRankBy] = useState<'match_wins' | 'points_scored' | 'game_wins'>('match_wins')
+  const [roundRobinPointsMatchWin, setRoundRobinPointsMatchWin] = useState('1')
+  const [roundRobinPointsMatchTie, setRoundRobinPointsMatchTie] = useState('0.5')
+  const [roundRobinPointsGameWin, setRoundRobinPointsGameWin] = useState('0')
+  const [roundRobinPointsGameTie, setRoundRobinPointsGameTie] = useState('0')
+  const [roundRobinPointsBye, setRoundRobinPointsBye] = useState('1')
+  const [roundRobinRankBy, setRoundRobinRankBy] = useState<RoundRobinRankingRule>('match_wins')
+  const [roundRobinTieBreak1, setRoundRobinTieBreak1] = useState<RoundRobinRankingRule>('wins_vs_tied_participants')
+  const [roundRobinTieBreak2, setRoundRobinTieBreak2] = useState<RoundRobinRankingRule>('game_set_wins')
+  const [roundRobinTieBreak3, setRoundRobinTieBreak3] = useState<RoundRobinRankingRule>('standings_points')
   const [doubleElimSplitParticipants, setDoubleElimSplitParticipants] = useState(false)
   const [doubleElimGrandFinalsMode, setDoubleElimGrandFinalsMode] = useState<'reset' | 'single'>('reset')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -273,8 +313,20 @@ export function CreateTournamentPage() {
         swiss_points_game_win?: number
         swiss_points_game_tie?: number
         swiss_points_bye?: number
+        swiss_ranking_mode?: SwissRankingRule
+        swiss_tie_break_1?: SwissRankingRule
+        swiss_tie_break_2?: SwissRankingRule
+        swiss_tie_break_3?: SwissRankingRule
         round_robin_rounds_per_opponent?: number
-        round_robin_ranking_mode?: 'match_wins' | 'points_scored' | 'game_wins'
+        round_robin_points_match_win?: number
+        round_robin_points_match_tie?: number
+        round_robin_points_game_win?: number
+        round_robin_points_game_tie?: number
+        round_robin_points_bye?: number
+        round_robin_ranking_mode?: RoundRobinRankingRule
+        round_robin_tie_break_1?: RoundRobinRankingRule
+        round_robin_tie_break_2?: RoundRobinRankingRule
+        round_robin_tie_break_3?: RoundRobinRankingRule
         double_elim_split_participants?: boolean
         double_elim_grand_finals_mode?: 'reset' | 'single'
         double_stage_group_size?: number
@@ -342,11 +394,43 @@ export function CreateTournamentPage() {
         payload.swiss_points_game_win = gameWin
         payload.swiss_points_game_tie = gameTie
         payload.swiss_points_bye = bye
+        payload.swiss_ranking_mode = swissRankingMode
+        payload.swiss_tie_break_1 = swissTieBreak1
+        payload.swiss_tie_break_2 = swissTieBreak2
+        payload.swiss_tie_break_3 = swissTieBreak3
       }
 
       if (activeRoundRobinSettings) {
-        payload.round_robin_rounds_per_opponent = Number.parseInt(roundRobinRoundsPerOpponent, 10)
+        const roundsPerOpponent = Number.parseInt(roundRobinRoundsPerOpponent, 10)
+        const matchWin = Number.parseFloat(roundRobinPointsMatchWin)
+        const matchTie = Number.parseFloat(roundRobinPointsMatchTie)
+        const gameWin = Number.parseFloat(roundRobinPointsGameWin)
+        const gameTie = Number.parseFloat(roundRobinPointsGameTie)
+        const bye = Number.parseFloat(roundRobinPointsBye)
+        const roundRobinPoints = [matchWin, matchTie, gameWin, gameTie, bye]
+
+        if (!Number.isFinite(roundsPerOpponent) || roundsPerOpponent < 1 || roundsPerOpponent > 3) {
+          setSubmitError('Round robin rounds per opponent must be between 1 and 3.')
+          setIsSubmitting(false)
+          return
+        }
+
+        if (roundRobinPoints.some((value) => !Number.isFinite(value) || value < 0)) {
+          setSubmitError('Round robin scoring values must be valid numbers greater than or equal to zero.')
+          setIsSubmitting(false)
+          return
+        }
+
+        payload.round_robin_rounds_per_opponent = roundsPerOpponent
+        payload.round_robin_points_match_win = matchWin
+        payload.round_robin_points_match_tie = matchTie
+        payload.round_robin_points_game_win = gameWin
+        payload.round_robin_points_game_tie = gameTie
+        payload.round_robin_points_bye = bye
         payload.round_robin_ranking_mode = roundRobinRankBy
+        payload.round_robin_tie_break_1 = roundRobinTieBreak1
+        payload.round_robin_tie_break_2 = roundRobinTieBreak2
+        payload.round_robin_tie_break_3 = roundRobinTieBreak3
       }
 
       if (payload.format_name === 'double_elimination') {
@@ -437,8 +521,20 @@ export function CreateTournamentPage() {
       appendFormField(formData, 'swiss_points_game_win', payload.swiss_points_game_win)
       appendFormField(formData, 'swiss_points_game_tie', payload.swiss_points_game_tie)
       appendFormField(formData, 'swiss_points_bye', payload.swiss_points_bye)
+      appendFormField(formData, 'swiss_ranking_mode', payload.swiss_ranking_mode)
+      appendFormField(formData, 'swiss_tie_break_1', payload.swiss_tie_break_1)
+      appendFormField(formData, 'swiss_tie_break_2', payload.swiss_tie_break_2)
+      appendFormField(formData, 'swiss_tie_break_3', payload.swiss_tie_break_3)
       appendFormField(formData, 'round_robin_rounds_per_opponent', payload.round_robin_rounds_per_opponent)
+      appendFormField(formData, 'round_robin_points_match_win', payload.round_robin_points_match_win)
+      appendFormField(formData, 'round_robin_points_match_tie', payload.round_robin_points_match_tie)
+      appendFormField(formData, 'round_robin_points_game_win', payload.round_robin_points_game_win)
+      appendFormField(formData, 'round_robin_points_game_tie', payload.round_robin_points_game_tie)
+      appendFormField(formData, 'round_robin_points_bye', payload.round_robin_points_bye)
       appendFormField(formData, 'round_robin_ranking_mode', payload.round_robin_ranking_mode)
+      appendFormField(formData, 'round_robin_tie_break_1', payload.round_robin_tie_break_1)
+      appendFormField(formData, 'round_robin_tie_break_2', payload.round_robin_tie_break_2)
+      appendFormField(formData, 'round_robin_tie_break_3', payload.round_robin_tie_break_3)
       appendFormField(formData, 'double_elim_split_participants', payload.double_elim_split_participants)
       appendFormField(formData, 'double_elim_grand_finals_mode', payload.double_elim_grand_finals_mode)
       appendFormField(formData, 'double_stage_group_size', payload.double_stage_group_size)
@@ -937,12 +1033,22 @@ export function CreateTournamentPage() {
                 ) : null}
 
                 {isSwissSettingsActive ? (
-                  <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
+                  <div className="space-y-3 rounded-sm border border-white/10 bg-black/25 p-2.5">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Swiss Scoring
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-white/55">
+                        These values determine standings points. Tie-break order below decides how equal rows are sorted.
+                      </p>
+                    </div>
                     <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
                       <span className="text-sm text-white/80">points per match win</span>
                       <input
+                        name="swiss_points_match_win"
                         type="number"
                         step="0.01"
+                        autoComplete="off"
                         value={swissPointsMatchWin}
                         onChange={(event) => setSwissPointsMatchWin(event.target.value)}
                         className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
@@ -951,8 +1057,10 @@ export function CreateTournamentPage() {
                     <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
                       <span className="text-sm text-white/80">points per match tie</span>
                       <input
+                        name="swiss_points_match_tie"
                         type="number"
                         step="0.01"
+                        autoComplete="off"
                         value={swissPointsMatchTie}
                         onChange={(event) => setSwissPointsMatchTie(event.target.value)}
                         className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
@@ -961,8 +1069,10 @@ export function CreateTournamentPage() {
                     <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
                       <span className="text-sm text-white/80">points per game/set win</span>
                       <input
+                        name="swiss_points_game_win"
                         type="number"
                         step="0.01"
+                        autoComplete="off"
                         value={swissPointsGameWin}
                         onChange={(event) => setSwissPointsGameWin(event.target.value)}
                         className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
@@ -971,8 +1081,10 @@ export function CreateTournamentPage() {
                     <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
                       <span className="text-sm text-white/80">points per game/set tie</span>
                       <input
+                        name="swiss_points_game_tie"
                         type="number"
                         step="0.01"
+                        autoComplete="off"
                         value={swissPointsGameTie}
                         onChange={(event) => setSwissPointsGameTie(event.target.value)}
                         className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
@@ -981,21 +1093,111 @@ export function CreateTournamentPage() {
                     <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
                       <span className="text-sm text-white/80">points per bye</span>
                       <input
+                        name="swiss_points_bye"
                         type="number"
                         step="0.01"
+                        autoComplete="off"
                         value={swissPointsBye}
                         onChange={(event) => setSwissPointsBye(event.target.value)}
                         className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
                       />
                     </label>
+
+                    <div className="space-y-2 rounded-sm border border-white/10 bg-black/30 p-2.5">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Advanced Tie Breaks
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-white/55">
+                          The saved order is used by the Swiss standings service after results are reported.
+                        </p>
+                      </div>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Rank by
+                        </span>
+                        <select
+                          name="swiss_ranking_mode"
+                          value={swissRankingMode}
+                          onChange={(event) => setSwissRankingMode(event.target.value as SwissRankingRule)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        >
+                          {SWISS_RANKING_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Tie Break #1
+                        </span>
+                        <select
+                          name="swiss_tie_break_1"
+                          value={swissTieBreak1}
+                          onChange={(event) => setSwissTieBreak1(event.target.value as SwissRankingRule)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        >
+                          {SWISS_RANKING_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Tie Break #2
+                        </span>
+                        <select
+                          name="swiss_tie_break_2"
+                          value={swissTieBreak2}
+                          onChange={(event) => setSwissTieBreak2(event.target.value as SwissRankingRule)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        >
+                          {SWISS_RANKING_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Tie Break #3
+                        </span>
+                        <select
+                          name="swiss_tie_break_3"
+                          value={swissTieBreak3}
+                          onChange={(event) => setSwissTieBreak3(event.target.value as SwissRankingRule)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        >
+                          {SWISS_RANKING_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
                   </div>
                 ) : null}
 
                 {isRoundRobinSettingsActive ? (
-                  <div className="space-y-2 rounded-sm border border-white/10 bg-black/25 p-2.5">
+                  <div className="space-y-3 rounded-sm border border-white/10 bg-black/25 p-2.5">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Round Robin Settings
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-white/55">
+                        Configure schedule, scoring, and the standings tie-break chain for round robin play.
+                      </p>
+                    </div>
                     <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
                       <span className="text-sm text-white/80">Participants play each other</span>
                       <select
+                        name="round_robin_rounds_per_opponent"
                         value={roundRobinRoundsPerOpponent}
                         onChange={(event) =>
                           setRoundRobinRoundsPerOpponent(event.target.value as '1' | '2' | '3')
@@ -1007,22 +1209,147 @@ export function CreateTournamentPage() {
                         <option value="3">three times</option>
                       </select>
                     </label>
-                    <label className="block">
-                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                        Rank by
-                      </span>
-                      <select
-                        value={roundRobinRankBy}
-                        onChange={(event) =>
-                          setRoundRobinRankBy(event.target.value as 'match_wins' | 'points_scored' | 'game_wins')
-                        }
-                        className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
-                      >
-                        <option value="match_wins">Match wins</option>
-                        <option value="points_scored">Points scored</option>
-                        <option value="game_wins">Game wins</option>
-                      </select>
-                    </label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                        <span className="text-sm text-white/80">points per match win</span>
+                        <input
+                          name="round_robin_points_match_win"
+                          type="number"
+                          step="0.01"
+                          autoComplete="off"
+                          value={roundRobinPointsMatchWin}
+                          onChange={(event) => setRoundRobinPointsMatchWin(event.target.value)}
+                          className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                      </label>
+                      <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                        <span className="text-sm text-white/80">points per match tie</span>
+                        <input
+                          name="round_robin_points_match_tie"
+                          type="number"
+                          step="0.01"
+                          autoComplete="off"
+                          value={roundRobinPointsMatchTie}
+                          onChange={(event) => setRoundRobinPointsMatchTie(event.target.value)}
+                          className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                      </label>
+                      <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                        <span className="text-sm text-white/80">points per game/set win</span>
+                        <input
+                          name="round_robin_points_game_win"
+                          type="number"
+                          step="0.01"
+                          autoComplete="off"
+                          value={roundRobinPointsGameWin}
+                          onChange={(event) => setRoundRobinPointsGameWin(event.target.value)}
+                          className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                      </label>
+                      <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center">
+                        <span className="text-sm text-white/80">points per game/set tie</span>
+                        <input
+                          name="round_robin_points_game_tie"
+                          type="number"
+                          step="0.01"
+                          autoComplete="off"
+                          value={roundRobinPointsGameTie}
+                          onChange={(event) => setRoundRobinPointsGameTie(event.target.value)}
+                          className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                      </label>
+                      <label className="grid gap-1 sm:grid-cols-[auto_110px] sm:items-center sm:col-span-2">
+                        <span className="text-sm text-white/80">points per bye</span>
+                        <input
+                          name="round_robin_points_bye"
+                          type="number"
+                          step="0.01"
+                          autoComplete="off"
+                          value={roundRobinPointsBye}
+                          onChange={(event) => setRoundRobinPointsBye(event.target.value)}
+                          className="h-8 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-2 rounded-sm border border-white/10 bg-black/30 p-2.5">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Advanced Tie Breaks
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-white/55">
+                          These selectors drive the actual round robin standings order after results are reported.
+                        </p>
+                      </div>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Rank by
+                        </span>
+                        <select
+                          name="round_robin_ranking_mode"
+                          value={roundRobinRankBy}
+                          onChange={(event) => setRoundRobinRankBy(event.target.value as RoundRobinRankingRule)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        >
+                          {ROUND_ROBIN_RANKING_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Tie Break #1
+                        </span>
+                        <select
+                          name="round_robin_tie_break_1"
+                          value={roundRobinTieBreak1}
+                          onChange={(event) => setRoundRobinTieBreak1(event.target.value as RoundRobinRankingRule)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        >
+                          {ROUND_ROBIN_RANKING_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Tie Break #2
+                        </span>
+                        <select
+                          name="round_robin_tie_break_2"
+                          value={roundRobinTieBreak2}
+                          onChange={(event) => setRoundRobinTieBreak2(event.target.value as RoundRobinRankingRule)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        >
+                          {ROUND_ROBIN_RANKING_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                          Tie Break #3
+                        </span>
+                        <select
+                          name="round_robin_tie_break_3"
+                          value={roundRobinTieBreak3}
+                          onChange={(event) => setRoundRobinTieBreak3(event.target.value as RoundRobinRankingRule)}
+                          className="h-8 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-2 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                        >
+                          {ROUND_ROBIN_RANKING_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
                   </div>
                 ) : null}
 
@@ -1066,7 +1393,7 @@ export function CreateTournamentPage() {
                 </label>
 
                 <p className="rounded-sm border border-white/10 bg-black/30 px-3 py-2 text-[11px] leading-5 text-white/55">
-                  Tournament creation now saves bracket type, format, start time, location, and placement rule. Bracket rounds and matches are generated when tournament start is triggered.
+                  Tournament creation now saves bracket type, format, start time, location, placement rules, and Swiss/Round Robin standings configuration. Bracket rounds and matches are generated when tournament start is triggered.
                 </p>
 
                 {submitError ? (

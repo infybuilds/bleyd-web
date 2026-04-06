@@ -88,6 +88,14 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [randomizeSeedsError, setRandomizeSeedsError] = useState<string | null>(null)
   const activeTab = resolveDetailTab(searchParams.get('tab'))
 
+  function resetTournamentBundleState() {
+    setTournament(null)
+    setRounds([])
+    setMatches([])
+    setStations([])
+    setPlayers([])
+  }
+
   function setActiveTab(nextTab: DetailTab) {
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
@@ -104,6 +112,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   useEffect(() => {
     if (!idOrSlug) {
+      resetTournamentBundleState()
+      setStandings(null)
+      setStandingsErrorMessage(null)
       setErrorMessage('Tournament ID is missing.')
       setIsLoading(false)
       return
@@ -114,6 +125,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     void (async () => {
       setIsLoading(true)
       setErrorMessage(null)
+      resetTournamentBundleState()
       setStandings(null)
       setStandingsErrorMessage(null)
       setRegisterErrorMessage(null)
@@ -434,9 +446,13 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   useEffect(() => {
     if (activeTab === 'confirmations' && !isOrganizerOwner) {
-      setActiveTab('overview')
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current)
+        next.delete('tab')
+        return next
+      }, { replace: true })
     }
-  }, [activeTab, isOrganizerOwner])
+  }, [activeTab, isOrganizerOwner, setSearchParams])
 
   const matchReport = useTournamentMatchReport({
     idOrSlug,
@@ -599,10 +615,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
         ? await registerTournamentWithPaymentProof(idOrSlug, options.paymentProofFile)
         : await registerTournament(idOrSlug, authSession.token)
       const nextStatus = response?.status?.trim().toLowerCase()
-      const fallbackStatus =
-        tournament?.registration?.require_check_in && tournament?.registration?.check_in_admin_only
-          ? 'pending'
-          : 'active'
+      const fallbackStatus = tournament?.registration?.require_check_in ? 'pending' : 'active'
 
       setTournament((current) =>
         current

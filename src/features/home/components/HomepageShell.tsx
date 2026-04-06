@@ -103,11 +103,8 @@ export function HomepageShell() {
     isIncomingDuelAcceptLoading,
     isIncomingDuelDeclineLoading,
     isStartDuelProgressMode,
-    isDuelProgressExitLoading,
     duelProgressPrimaryLabel,
     isDuelProgressPrimaryDisabled,
-    isDuelProgressCloseConfirmationRequired,
-    duelProgressCloseWarningMessage,
     isDuelResultModalOpen,
     isDuelResultSubmitLoading,
     isDuelResultExitLoading,
@@ -136,7 +133,6 @@ export function HomepageShell() {
     handleAcceptIncomingDuel,
     handleDeclineIncomingDuel,
     handleDuelProgressPrimaryAction,
-    handleConfirmDuelProgressClose,
     handleDuelResultModalOpenChange,
     handleConfirmDuelResultClose,
     handleDuelOutcomeModalOpenChange,
@@ -274,10 +270,6 @@ export function HomepageShell() {
               progressPrimaryLabel={duelProgressPrimaryLabel}
               progressPrimaryDisabled={isDuelProgressPrimaryDisabled}
               onProgressPrimaryAction={handleDuelProgressPrimaryAction}
-              isProgressCloseConfirmationRequired={isDuelProgressCloseConfirmationRequired}
-              progressCloseWarningMessage={duelProgressCloseWarningMessage}
-              isConfirmingProgressClose={isDuelProgressExitLoading}
-              onConfirmProgressClose={handleConfirmDuelProgressClose}
             />
             <IncomingDuelInviteModal
               open={isIncomingDuelPopupOpen}

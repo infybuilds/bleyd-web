@@ -1,6 +1,7 @@
 import { apiRequest } from '../../../services/http/client'
 import type { ReportResource, ReportCommentResource } from '../types/incidents'
 
+type DataEnvelope<T> = { data: T }
 type CollectionEnvelope<T> = { data: T[] }
 
 export async function fetchMyReports(
@@ -32,22 +33,26 @@ export async function admitReport(
   reportId: number,
   token: string,
   payload?: { message?: string },
-): Promise<void> {
-  await apiRequest(`/incidents/reports/${reportId}/admit`, {
+): Promise<ReportResource> {
+  const response = await apiRequest<DataEnvelope<ReportResource>>(`/incidents/reports/${reportId}/admit`, {
     method: 'POST',
     token,
     body: payload ?? {},
   })
+
+  return response.data
 }
 
 export async function appealReport(
   reportId: number,
   token: string,
   payload: { message: string },
-): Promise<void> {
-  await apiRequest(`/incidents/reports/${reportId}/appeal`, {
+): Promise<ReportResource> {
+  const response = await apiRequest<DataEnvelope<ReportResource>>(`/incidents/reports/${reportId}/appeal`, {
     method: 'POST',
     token,
     body: payload,
   })
+
+  return response.data
 }

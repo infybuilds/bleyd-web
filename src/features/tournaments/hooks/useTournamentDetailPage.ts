@@ -52,6 +52,7 @@ type UseTournamentDetailPageOptions = {
 
 export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOptions) {
   const authSession = useAppSelector((state) => state.auth)
+  const activeProfileId = authSession.userId
   const accountOwnerUserId = getAccountOwnerUserId(authSession, { requireAccountProfile: true })
   const [searchParams, setSearchParams] = useSearchParams()
   const [isLoading, setIsLoading] = useState(true)
@@ -146,7 +147,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     return () => {
       controller.abort()
     }
-  }, [accountOwnerUserId, authSession.isAuthenticated, authSession.token, idOrSlug, reloadKey])
+  }, [activeProfileId, authSession.isAuthenticated, authSession.token, idOrSlug, reloadKey])
 
   const formatKey = useMemo(
     () => getTournamentFormatKey(tournament, rounds, matches),
@@ -223,7 +224,6 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const canRegisterToTournament = Boolean(
     authSession.isAuthenticated &&
       authSession.capabilities.can_access_member_surface &&
-      !isOrganizerOwner &&
       !tournament?.viewer_player?.id &&
       tournamentStatusKey !== 'registration_closed' &&
       tournamentStatusKey !== 'ongoing' &&
@@ -231,7 +231,13 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   )
   const viewerAccessMessage = useMemo(() => {
     if (isOrganizerOwner) {
-      return null
+      if (!canRegisterToTournament) {
+        return null
+      }
+
+      return tournament?.registration?.require_payment
+        ? 'Organizer controls stay available. Upload payment proof if you also want to join as a participant.'
+        : 'Organizer controls stay available. Register yourself if you also want to participate.'
     }
 
     if (isWaitingForConfirmation) {

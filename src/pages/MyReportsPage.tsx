@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Loader2, MessageSquare } from 'lucide-react'
 
 import { MainLayout } from '../components/layouts/MainLayout'
 import { SiteNavbar } from '../components/layouts/SiteNavbar'
@@ -17,10 +17,10 @@ import {
   admitReport,
   appealReport,
   fetchMyReports,
-  fetchReportComments,
 } from '../features/incidents/services/incidentsService'
+import { ReportThreadDialog } from '../features/incidents/components/ReportThreadDialog'
 import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
-import type { ReportCommentResource, ReportResource } from '../features/incidents/types/incidents'
+import type { ReportResource } from '../features/incidents/types/incidents'
 import { useAppSelector } from '../store/hooks'
 import { cn } from '../utils/cn'
 
@@ -39,18 +39,6 @@ function formatDate(value: string | null) {
   }).format(d)
 }
 
-function formatTimeAgo(value: string | null) {
-  if (!value) return ''
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return ''
-  const diffMs = Date.now() - d.getTime()
-  const mins = Math.max(1, Math.round(diffMs / 60_000))
-  if (mins < 60) return `${mins}m ago`
-  const hrs = Math.round(mins / 60)
-  if (hrs < 24) return `${hrs}h ago`
-  return `${Math.round(hrs / 24)}d ago`
-}
-
 function truncate(text: string | null, max: number) {
   if (!text) return ''
   return text.length > max ? text.slice(0, max) + '…' : text
@@ -64,7 +52,13 @@ function severityTone(severity: string | null): 'accent' | 'muted' | 'warning' {
   return 'muted'
 }
 
-const SUCCESS_MESSAGE = 'Your message has been sent and will be reviewed by our admins.'
+const APPEAL_SUCCESS_MESSAGE = 'Appeal submitted. Follow moderator updates in the thread.'
+const ADMIT_SUCCESS_MESSAGE = 'Report admitted. Closing this report…'
+const DUEL_ADMIT_SUCCESS_MESSAGE = 'Report admitted. You conceded the duel. Closing this report…'
+
+function isDuelDisputeReport(report: Pick<ReportResource, 'source_type' | 'category'>) {
+  return report.source_type === 'battle' && report.category === 'duel_dispute'
+}
 
 // ─── Admit dialog ────────────────────────────────────────────────────────────
 
@@ -72,9 +66,10 @@ type AdmitDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: () => Promise<void>
+  isDuelDispute: boolean
 }
 
-function AdmitDialog({ open, onOpenChange, onConfirm }: AdmitDialogProps) {
+function AdmitDialog({ open, onOpenChange, onConfirm, isDuelDispute }: AdmitDialogProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -104,7 +99,9 @@ function AdmitDialog({ open, onOpenChange, onConfirm }: AdmitDialogProps) {
           <DialogTitle>Admit Report</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-white/70">
-          Are you sure you want to admit this report? This action cannot be undone.
+          {isDuelDispute
+            ? 'Are you sure you want to admit this report? This will concede the duel to the reporter and cannot be undone.'
+            : 'Are you sure you want to admit this report? This action cannot be undone.'}
         </p>
         {error && (
           <p className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
@@ -123,7 +120,7 @@ function AdmitDialog({ open, onOpenChange, onConfirm }: AdmitDialogProps) {
             disabled={loading}
           >
             {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-            Admit
+            {isDuelDispute ? 'Admit and Concede' : 'Admit'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -279,8 +276,9 @@ type ReportRowProps = {
   report: ReportResource
   mode: ReportRowMode
   token: string
+  currentUserId: number | null
   onAdmit: (id: number) => void
-  onAppeal: (id: number) => void
+  onAppeal: (report: ReportResource) => void
 }
 
 function statusTone(status: ReportResource['status']): 'accent' | 'muted' | 'warning' {
@@ -297,53 +295,24 @@ function statusLabel(status: ReportResource['status']) {
   return 'Closed'
 }
 
-function ReportRow({ report, mode, token, onAdmit, onAppeal }: ReportRowProps) {
-  const [commentsOpen, setCommentsOpen] = useState(false)
-  const [comments, setComments] = useState<ReportCommentResource[] | null>(null)
-  const [commentsLoading, setCommentsLoading] = useState(false)
-  const [commentsError, setCommentsError] = useState<string | null>(null)
-  const fetchedRef = useRef(false)
-
+function ReportRow({ report, mode, token, currentUserId, onAdmit, onAppeal }: ReportRowProps) {
   const [admitOpen, setAdmitOpen] = useState(false)
   const [appealOpen, setAppealOpen] = useState(false)
+  const [threadOpen, setThreadOpen] = useState(false)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
-
-  async function toggleComments() {
-    const next = !commentsOpen
-    setCommentsOpen(next)
-
-    if (next && !fetchedRef.current) {
-      fetchedRef.current = true
-      setCommentsLoading(true)
-      setCommentsError(null)
-      try {
-        const result = await fetchReportComments(report.id, token)
-        setComments(result)
-      } catch (err) {
-        setCommentsError(err instanceof Error ? err.message : 'Failed to load messages.')
-        fetchedRef.current = false
-      } finally {
-        setCommentsLoading(false)
-      }
-    }
-  }
+  const isDuelDispute = isDuelDisputeReport(report)
 
   async function handleAdmitConfirm() {
     await admitReport(report.id, token)
-    setSuccessMessage(SUCCESS_MESSAGE)
+    setSuccessMessage(isDuelDispute ? DUEL_ADMIT_SUCCESS_MESSAGE : ADMIT_SUCCESS_MESSAGE)
     setTimeout(() => onAdmit(report.id), 1800)
   }
 
   async function handleAppealConfirm(message: string) {
-    await appealReport(report.id, token, { message })
-    setSuccessMessage(SUCCESS_MESSAGE)
-    setTimeout(() => onAppeal(report.id), 1800)
+    const updatedReport = await appealReport(report.id, token, { message })
+    setSuccessMessage(APPEAL_SUCCESS_MESSAGE)
+    onAppeal(updatedReport)
   }
-
-  const commentCount = comments?.length ?? 0
-  const toggleLabel = commentsOpen
-    ? `Hide messages`
-    : `View messages${comments !== null ? ` (${commentCount})` : ''}`
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-white/8 bg-black/20 p-3 sm:p-4">
@@ -378,39 +347,53 @@ function ReportRow({ report, mode, token, onAdmit, onAppeal }: ReportRowProps) {
         </p>
       )}
 
-      {/* Actions */}
-      {!successMessage && mode === 'reported' && (
+      {mode === 'reported' && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {report.status === 'open' ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAdmitOpen(true)}
+              >
+                Admit
+              </Button>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => setAppealOpen(true)}
+              >
+                Appeal
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-white/55">
+                This report is already under review. Keep the thread open for moderator updates.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAdmitOpen(true)}
+              >
+                Admit
+              </Button>
+            </>
+          )}
           <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setAdmitOpen(true)}
-          >
-            Admit
-          </Button>
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => setAppealOpen(true)}
-          >
-            Appeal
-          </Button>
-          <button
             type="button"
-            onClick={toggleComments}
-            className="inline-flex items-center gap-1 text-xs text-white/50 transition hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50 sm:ml-auto"
+            variant="ghost"
+            size="sm"
+            className="sm:ml-auto"
+            onClick={() => setThreadOpen(true)}
           >
-            {toggleLabel}
-            {commentsOpen ? (
-              <ChevronUp className="size-3.5" />
-            ) : (
-              <ChevronDown className="size-3.5" />
-            )}
-          </button>
+            <MessageSquare className="size-3.5" aria-hidden="true" />
+            Open Thread
+          </Button>
         </div>
       )}
 
-      {!successMessage && mode === 'filed' && (
+      {mode === 'filed' && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <p className="text-sm text-white/55">
             You filed this report. Moderator updates and replies stay visible in the message thread.
@@ -420,58 +403,11 @@ function ReportRow({ report, mode, token, onAdmit, onAppeal }: ReportRowProps) {
             variant="ghost"
             size="sm"
             className="sm:ml-auto"
-            onClick={toggleComments}
+            onClick={() => setThreadOpen(true)}
           >
-            {toggleLabel}
-            {commentsOpen ? (
-              <ChevronUp className="size-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="size-3.5" aria-hidden="true" />
-            )}
+            <MessageSquare className="size-3.5" aria-hidden="true" />
+            Open Thread
           </Button>
-        </div>
-      )}
-
-      {/* Comments section */}
-      {commentsOpen && (
-        <div className="mt-1 flex flex-col gap-2 border-t border-white/8 pt-3">
-          {commentsLoading && (
-            <div className="flex items-center gap-2 text-sm text-white/40">
-              <Loader2 className="size-3.5 animate-spin" />
-              Loading messages…
-            </div>
-          )}
-          {commentsError && (
-            <p className="text-sm text-red-300">{commentsError}</p>
-          )}
-          {!commentsLoading && !commentsError && comments !== null && comments.length === 0 && (
-            <p className="text-sm text-white/40">No messages yet.</p>
-          )}
-          {!commentsLoading && comments && comments.length > 0 && (
-            <ul className="flex flex-col gap-2">
-              {comments.map((c) => {
-                const authorName =
-                  c.author_user?.blader_name ??
-                  'Admin'
-                return (
-                  <li
-                    key={c.id}
-                    className="rounded-md border border-white/8 bg-black/20 px-3 py-2"
-                  >
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-white/70">
-                        {authorName}
-                      </span>
-                      <span className="text-[10px] text-white/35">
-                        {formatTimeAgo(c.created_at)}
-                      </span>
-                    </div>
-                    <p className="text-sm text-white/60">{c.comment}</p>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
         </div>
       )}
 
@@ -479,11 +415,19 @@ function ReportRow({ report, mode, token, onAdmit, onAppeal }: ReportRowProps) {
         open={admitOpen}
         onOpenChange={setAdmitOpen}
         onConfirm={handleAdmitConfirm}
+        isDuelDispute={isDuelDispute}
       />
       <AppealDialog
         open={appealOpen}
         onOpenChange={setAppealOpen}
         onConfirm={handleAppealConfirm}
+      />
+      <ReportThreadDialog
+        open={threadOpen}
+        onOpenChange={setThreadOpen}
+        report={report}
+        token={token}
+        currentUserId={currentUserId}
       />
     </div>
   )
@@ -496,8 +440,9 @@ type ReportSectionProps = {
   reports: ReportResource[]
   mode: ReportRowMode
   token: string
+  currentUserId: number | null
   onAdmit: (id: number) => void
-  onAppeal: (id: number) => void
+  onAppeal: (report: ReportResource) => void
 }
 
 function ReportSection({
@@ -507,6 +452,7 @@ function ReportSection({
   reports,
   mode,
   token,
+  currentUserId,
   onAdmit,
   onAppeal,
 }: ReportSectionProps) {
@@ -532,6 +478,7 @@ function ReportSection({
                 report={report}
                 mode={mode}
                 token={token}
+                currentUserId={currentUserId}
                 onAdmit={onAdmit}
                 onAppeal={onAppeal}
               />
@@ -587,6 +534,12 @@ export function MyReportsPage() {
     setReports((prev) => prev.filter((r) => r.id !== id))
   }
 
+  function updateReport(updatedReport: ReportResource) {
+    setReports((prev) => prev.map((report) => (
+      report.id === updatedReport.id ? updatedReport : report
+    )))
+  }
+
   const reportsAgainstYou = reports.filter(
     (report) =>
       report.reported_user_id === accountOwnerUserId &&
@@ -639,8 +592,9 @@ export function MyReportsPage() {
                   reports={reportsAgainstYou}
                   mode="reported"
                   token={token ?? ''}
+                  currentUserId={accountOwnerUserId}
                   onAdmit={removeReport}
-                  onAppeal={removeReport}
+                  onAppeal={updateReport}
                 />
                 <ReportSection
                   title="Unresolved Reports You Filed"
@@ -649,8 +603,9 @@ export function MyReportsPage() {
                   reports={reportsYouFiled}
                   mode="filed"
                   token={token ?? ''}
+                  currentUserId={accountOwnerUserId}
                   onAdmit={removeReport}
-                  onAppeal={removeReport}
+                  onAppeal={updateReport}
                 />
               </div>
             )}

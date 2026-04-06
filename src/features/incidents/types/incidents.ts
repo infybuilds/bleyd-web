@@ -5,6 +5,8 @@ export type ReportResource = {
   status: ReportStatus
   details: string | null
   category: string | null
+  source_type: string | null
+  source_id: number | null
   severity: string | null
   reported_user_id: number | null
   reporter_user_id: number | null

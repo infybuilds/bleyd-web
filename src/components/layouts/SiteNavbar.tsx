@@ -14,17 +14,24 @@ import { HomeHeader } from '../../features/home/components/HomeHeader'
 import type { HomeRole } from '../../features/home/types/homepage'
 import { routePaths } from '../../routes/route-paths'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
-import { signOut } from '../../store/slices/authSlice'
+import { signOut, type AuthState } from '../../store/slices/authSlice'
 import { cn } from '../../utils/cn'
 
 type SiteNavbarProps = {
   sticky?: boolean
+  authSessionOverride?: AuthState | null
+  allowProfileSwitching?: boolean
 }
 
-export function SiteNavbar({ sticky = false }: SiteNavbarProps) {
+export function SiteNavbar({
+  sticky = false,
+  authSessionOverride = null,
+  allowProfileSwitching = true,
+}: SiteNavbarProps) {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
-  const authSession = useAppSelector((state) => state.auth)
+  const storedAuthSession = useAppSelector((state) => state.auth)
+  const authSession = authSessionOverride ?? storedAuthSession
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
   const {
     isProfileSwitching,
@@ -85,7 +92,11 @@ export function SiteNavbar({ sticky = false }: SiteNavbarProps) {
         duelFeedbackTone="muted"
         showStartDuel={canAccessMemberSurface(authSession)}
         onStartDuel={handleStartDuel}
-        onSelectProfile={authSession.isAuthenticated ? handleSelectProfile : undefined}
+        onSelectProfile={
+          authSession.isAuthenticated && allowProfileSwitching
+            ? handleSelectProfile
+            : undefined
+        }
         onLogout={authSession.isAuthenticated ? handleLogout : undefined}
         isLogoutLoading={isLogoutLoading}
         onNotificationsOpenChange={() => {}}

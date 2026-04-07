@@ -3,11 +3,10 @@ import { useLocation } from 'react-router-dom'
 import { ChevronDown, Search, Trophy } from 'lucide-react'
 
 import logoOnly from '../assets/branding/logo-only.png'
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { FeatureInProgressBadge } from '../components/ui/feature-in-progress-badge'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import {
   DropdownMenu,
@@ -40,14 +39,13 @@ type RankingRow = {
   rankPosition: number | null
 }
 
-type RankingSortMode = 'official_rank' | 'city' | 'province' | 'name'
+type RankingSortMode = 'official_rank' | 'city' | 'province'
 
 const MAX_RANKING_PLAYERS = 100
 const rankingSortLabels: Record<RankingSortMode, string> = {
   official_rank: 'Official rank',
   city: 'City A-Z',
   province: 'Province A-Z',
-  name: 'Blader name',
 }
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 
@@ -279,7 +277,7 @@ export function RankingsPage() {
         )
       }
 
-      return collator.compare(left.name, right.name) || left.rank - right.rank
+      return left.rank - right.rank
     })
   }, [rows, searchQuery, sortMode])
 
@@ -290,11 +288,8 @@ export function RankingsPage() {
 
   return (
     <MainLayout>
-      <div className="flex min-h-screen flex-col">
-        <div className="bleyd-page-shell flex-1">
-          <SiteNavbar />
-
-          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
+      <AuthenticatedPageShell>
+        <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
             <Card className="overflow-hidden">
               <CardHeader className="border-b border-white/8">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -309,7 +304,6 @@ export function RankingsPage() {
                     </p>
                   </div>
                   <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
-                    <FeatureInProgressBadge label="In Progress" />
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button
@@ -336,9 +330,6 @@ export function RankingsPage() {
                           <DropdownMenuRadioItem value="province">
                             Province A-Z
                           </DropdownMenuRadioItem>
-                          <DropdownMenuRadioItem value="name">
-                            Blader name
-                          </DropdownMenuRadioItem>
                         </DropdownMenuRadioGroup>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -346,6 +337,8 @@ export function RankingsPage() {
                       <Search className="size-4 text-bleyd-accent/80" aria-hidden="true" />
                       <input
                         type="search"
+                        name="rankings-search"
+                        autoComplete="off"
                         aria-label="Search rankings by blader or location"
                         placeholder="Search blader or location…"
                         value={searchQuery}
@@ -419,9 +412,8 @@ export function RankingsPage() {
                 ) : null}
               </CardContent>
             </Card>
-          </section>
-        </div>
-      </div>
+        </section>
+      </AuthenticatedPageShell>
 
       <BladerProfileModal
         open={isModalOpen}

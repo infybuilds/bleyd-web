@@ -8,6 +8,7 @@ import {
   assignMatchToStation,
   checkInTournamentPlayer,
   confirmTournamentPlayer,
+  createTournamentStation,
   deleteTournamentPlayer,
   fetchTournamentDetailBundle,
   fetchTournamentStandings,
@@ -84,6 +85,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [generateDoubleStageFinalsError, setGenerateDoubleStageFinalsError] = useState<string | null>(null)
   const [assigningMatchToStation, setAssigningMatchToStation] = useState<number | null>(null)
   const [stationAssignErrors, setStationAssignErrors] = useState<Record<number, string>>({})
+  const [isStationDialogOpen, setIsStationDialogOpen] = useState(false)
+  const [isCreatingStation, setIsCreatingStation] = useState(false)
+  const [createStationErrorMessage, setCreateStationErrorMessage] = useState<string | null>(null)
   const [isRandomizingSeeds, setIsRandomizingSeeds] = useState(false)
   const [randomizeSeedsError, setRandomizeSeedsError] = useState<string | null>(null)
   const activeTab = resolveDetailTab(searchParams.get('tab'))
@@ -373,9 +377,14 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   const playersCount = tournament?.players_count ?? players.length
   const formatLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
+  const tournamentTypeKey = normalizeFormatKey(tournament?.type?.name)
   const tournamentTypeLabel = tournament?.type?.name
     ? formatLabelFromKey(tournament.type.name)
     : null
+  const groupStageLabel =
+    tournamentTypeKey === 'double_stage' && tournament?.double_stage_settings?.group_stage_format?.name
+      ? formatLabelFromKey(tournament.double_stage_settings.group_stage_format.name)
+      : null
   const categoryLabel = tournament?.category?.name
     ? formatLabelFromKey(tournament.category.name)
     : null
@@ -580,6 +589,42 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       }))
     } finally {
       setAssigningMatchToStation(null)
+    }
+  }
+
+  function handleStationDialogOpenChange(nextOpen: boolean) {
+    if (isCreatingStation) {
+      return
+    }
+
+    setIsStationDialogOpen(nextOpen)
+
+    if (!nextOpen) {
+      setCreateStationErrorMessage(null)
+    }
+  }
+
+  async function handleCreateStation(input: { name: string; is_active?: boolean }) {
+    if (!idOrSlug || !authSession.token || !isOrganizerOwner || isCreatingStation) {
+      return false
+    }
+
+    setIsCreatingStation(true)
+    setCreateStationErrorMessage(null)
+
+    try {
+      const createdStation = await createTournamentStation(idOrSlug, input, authSession.token)
+
+      setStations((current) =>
+        [...current, createdStation].sort((left, right) => left.id - right.id),
+      )
+      setIsStationDialogOpen(false)
+      return true
+    } catch (error) {
+      setCreateStationErrorMessage(resolveApiErrorMessage(error))
+      return false
+    } finally {
+      setIsCreatingStation(false)
     }
   }
 
@@ -842,6 +887,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       scheduleLabel,
       playersCount,
       categoryLabel,
+      groupStageLabel,
       cityLabel,
       organizerLabel,
       registrationTypeLabel,
@@ -894,8 +940,13 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       playerNameById,
       isOrganizerOwner,
       isTournamentOngoing,
+      isStationDialogOpen,
+      isCreatingStation,
+      createStationErrorMessage,
       assigningMatchToStation,
       stationAssignErrors,
+      onStationDialogOpenChange: handleStationDialogOpenChange,
+      onCreateStation: handleCreateStation,
       onAssignMatchToStation: handleAssignMatchToStation,
     },
     playersTab: {

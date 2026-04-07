@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CalendarPlus2, Lock } from 'lucide-react'
 
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import {
   fetchCities,
   fetchProvinces,
@@ -27,6 +27,7 @@ type TournamentResource = {
   ends_at?: string | null
   organizer_user_id?: number | null
   has_placement_matches?: boolean | null
+  auto_assign_stations?: boolean | null
   format?: { name?: string | null } | null
   type?: { name?: string | null } | null
   registration?: {
@@ -123,6 +124,7 @@ export function EditTournamentPage() {
   const [checkInDuration, setCheckInDuration] = useState('')
   const [checkInAdminOnly, setCheckInAdminOnly] = useState(true)
   const [hasPlacementMatches, setHasPlacementMatches] = useState(false)
+  const [autoAssignStations, setAutoAssignStations] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -195,6 +197,7 @@ export function EditTournamentPage() {
         setCheckInAdminOnly(data.registration?.check_in_admin_only !== false)
         setIsTentative(data.registration?.is_tentative === true)
         setHasPlacementMatches(data.has_placement_matches === true)
+        setAutoAssignStations(data.auto_assign_stations === true)
 
         const duration = data.registration?.check_in_duration
         if (duration && duration > 0) {
@@ -354,6 +357,7 @@ export function EditTournamentPage() {
       const payload: Record<string, unknown> = {
         title: trimmedTitle,
         has_placement_matches: hasPlacementMatches,
+        auto_assign_stations: autoAssignStations,
       }
 
       const trimmedDescription = description.trim()
@@ -479,14 +483,11 @@ export function EditTournamentPage() {
   if (isLoadingTournament) {
     return (
       <MainLayout>
-        <div className="flex min-h-screen flex-col">
-          <div className="bleyd-page-shell flex-1">
-            <SiteNavbar />
-            <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
-              <p className="text-sm text-white/65">Loading Tournament…</p>
-            </section>
-          </div>
-        </div>
+        <AuthenticatedPageShell>
+          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+            <p className="text-sm text-white/65">Loading Tournament…</p>
+          </section>
+        </AuthenticatedPageShell>
       </MainLayout>
     )
   }
@@ -494,34 +495,28 @@ export function EditTournamentPage() {
   if (loadError) {
     return (
       <MainLayout>
-        <div className="flex min-h-screen flex-col">
-          <div className="bleyd-page-shell flex-1">
-            <SiteNavbar />
-            <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
-              <p className="text-sm text-[#f2b36f]">{loadError}</p>
-              {idOrSlug ? (
-                <Link
-                  to={routePaths.tournamentDetail(idOrSlug)}
-                  className="mt-3 inline-flex items-center gap-1 text-xs text-white/70 transition hover:text-white"
-                >
-                  <ArrowLeft className="size-3.5" aria-hidden="true" />
-                  Back to Tournament
-                </Link>
-              ) : null}
-            </section>
-          </div>
-        </div>
+        <AuthenticatedPageShell>
+          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+            <p className="text-sm text-[#f2b36f]">{loadError}</p>
+            {idOrSlug ? (
+              <Link
+                to={routePaths.tournamentDetail(idOrSlug)}
+                className="mt-3 inline-flex items-center gap-1 text-xs text-white/70 transition hover:text-white"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                Back to Tournament
+              </Link>
+            ) : null}
+          </section>
+        </AuthenticatedPageShell>
       </MainLayout>
     )
   }
 
   return (
     <MainLayout>
-      <div className="flex min-h-screen flex-col">
-        <div className="bleyd-page-shell flex-1">
-          <SiteNavbar />
-
-          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+      <AuthenticatedPageShell>
+        <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex items-center gap-2 text-bleyd-accent/90">
                 <CalendarPlus2 className="size-4" aria-hidden="true" />
@@ -874,6 +869,21 @@ export function EditTournamentPage() {
                       />
                       Include placement matches (3rd place, etc.)
                     </label>
+                    <div className="space-y-1 rounded-sm border border-white/10 bg-black/25 px-3 py-2.5">
+                      <label className="flex items-center gap-2 text-sm text-white/78">
+                        <input
+                          name="auto_assign_stations"
+                          type="checkbox"
+                          checked={autoAssignStations}
+                          onChange={(event) => setAutoAssignStations(event.target.checked)}
+                          className="rounded border-white/20 bg-black/30 accent-bleyd-accent"
+                        />
+                        Enable automatic station assignment
+                      </label>
+                      <p className="text-[11px] leading-5 text-white/50">
+                        Saves the station assignment preference for tournament flows that support automatic placement.
+                      </p>
+                    </div>
                   </div>
 
                   {submitError ? (
@@ -892,9 +902,8 @@ export function EditTournamentPage() {
                 </div>
               </fieldset>
             </form>
-          </section>
-        </div>
-      </div>
+        </section>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

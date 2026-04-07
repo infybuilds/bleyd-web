@@ -140,6 +140,8 @@ export type AuthSessionResponse = {
   user: AuthUser | null
 }
 
+export type AuthSummaryResponse = AuthSessionResponse
+
 export type AuthenticatedAuthSessionResponse = AuthSessionResponse & {
   authenticated: true
   account: AuthAccount
@@ -464,6 +466,20 @@ async function requestAuthSession(signal?: AbortSignal, retryWithoutStoredProfil
   }
 }
 
+async function requestAuthSummary(signal?: AbortSignal, retryWithoutStoredProfile = true) {
+  try {
+    const response = await apiAxios.get<AuthSummaryResponse>('/auth/summary', { signal })
+    return normalizeAuthSessionResponse(response.data)
+  } catch (error) {
+    if (retryWithoutStoredProfile && shouldRetryWithoutStoredProfile(error)) {
+      clearStoredActiveProfileId()
+      return requestAuthSummary(signal, false)
+    }
+
+    throw toAuthApiError(error, 'Unable to load your session summary.')
+  }
+}
+
 function getAuthProfileQueryKey() {
   return authQueryKeys.profile(currentProfileTokenKey())
 }
@@ -584,6 +600,10 @@ export async function loginUser(payload: LoginPayload): Promise<LoginResponse> {
 
 export async function fetchAuthSession(signal?: AbortSignal) {
   return requestAuthSession(signal)
+}
+
+export async function fetchAuthSummary(signal?: AbortSignal) {
+  return requestAuthSummary(signal)
 }
 
 export function fetchAuthProfile(signal?: AbortSignal) {

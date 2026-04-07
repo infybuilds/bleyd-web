@@ -1,9 +1,6 @@
 import { apiAxios } from '../../../services/http/axiosClient'
 import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
-import {
-  fetchRankingBoards,
-  fetchRankingBoardScores,
-} from '../../rankings/services/rankingReadService'
+import { fetchRankingBoards } from '../../rankings/services/rankingReadService'
 
 export type AdminOverview = {
   users_total: number
@@ -104,6 +101,24 @@ export type RankingBoardItem = {
   season_key?: string | null
 }
 
+export const adminRestrictionDurationOptions = [
+  { value: '1_day', label: '1 day', description: 'Ends automatically after 24 hours.' },
+  { value: '1_week', label: '1 week', description: 'Ends automatically after 7 days.' },
+  { value: '1_month', label: '1 month', description: 'Ends automatically after 1 calendar month.' },
+  { value: '3_months', label: '3 months', description: 'Ends automatically after 3 calendar months.' },
+  { value: 'permanent', label: 'Permanent', description: 'Remains active until an admin lifts it.' },
+] as const
+
+export type AdminRestrictionDuration = (typeof adminRestrictionDurationOptions)[number]['value']
+
+export type AdminUserRestriction = {
+  id: number
+  is_suspended: boolean
+  suspended_at: string | null
+  suspension_ends_at: string | null
+  suspension_reason: string | null
+}
+
 export type PlayerItem = {
   id: number
   user_id: number
@@ -115,7 +130,10 @@ export type PlayerItem = {
   user?: {
     id?: number | null
     blader_name?: string | null
+    is_suspended?: boolean
     suspended_at?: string | null
+    suspension_ends_at?: string | null
+    suspension_reason?: string | null
   } | null
 }
 
@@ -303,19 +321,30 @@ export async function updateAdminPlayer(scoreId: number, points: number) {
   }
 }
 
-export async function suspendAdminPlayer(userId: number, reason?: string) {
+export async function restrictAdminPlayer(
+  userId: number,
+  duration: AdminRestrictionDuration,
+  reason?: string,
+) {
   try {
-    await apiAxios.post(`/admin/users/${userId}/suspend`, { reason: reason ?? null })
+    const response = await apiAxios.post<DataEnvelope<AdminUserRestriction>>(
+      `/admin/users/${userId}/suspend`,
+      { duration, reason: reason ?? null },
+    )
+    return response.data.data
   } catch (error) {
-    throw new Error(resolveApiErrorMessage(error, 'Unable to suspend player.'))
+    throw new Error(resolveApiErrorMessage(error, 'Unable to restrict player.'))
   }
 }
 
-export async function unsuspendAdminPlayer(userId: number) {
+export async function liftAdminPlayerRestriction(userId: number) {
   try {
-    await apiAxios.post(`/admin/users/${userId}/unsuspend`)
+    const response = await apiAxios.post<DataEnvelope<AdminUserRestriction>>(
+      `/admin/users/${userId}/unsuspend`,
+    )
+    return response.data.data
   } catch (error) {
-    throw new Error(resolveApiErrorMessage(error, 'Unable to lift suspension.'))
+    throw new Error(resolveApiErrorMessage(error, 'Unable to lift restriction.'))
   }
 }
 
@@ -335,21 +364,21 @@ export async function fetchAdminRankingBoards() {
 
 export async function fetchAdminPlayers(boardId: number) {
   try {
-    const players = await fetchRankingBoardScores({
-      boardId,
-      sortBy: 'rank_position',
-      sortDir: 'asc',
-      perPage: 100,
-    })
+    const response = await apiAxios.get<DataEnvelope<PlayerItem[]>>(
+      `/admin/rankings/boards/${boardId}/scores`,
+      {
+        params: {
+          sort_by: 'rank_position',
+          sort_dir: 'asc',
+          per_page: 100,
+        },
+      },
+    )
+    const players = response.data.data ?? []
 
     return players.map((player) => ({
       id: Number(player.id),
-      user_id:
-        typeof player.user_id === 'number'
-          ? player.user_id
-          : typeof player.user?.id === 'number'
-            ? player.user.id
-            : 0,
+      user_id: typeof player.user_id === 'number' ? player.user_id : 0,
       rank_position: player.rank_position ?? null,
       points: player.points ?? null,
       wins: player.wins ?? null,
@@ -357,9 +386,12 @@ export async function fetchAdminPlayers(boardId: number) {
       matches_played: player.matches_played ?? null,
       user: player.user
         ? {
-            id: typeof player.user.id === 'number' ? player.user.id : 0,
+            id: typeof player.user.id === 'number' ? player.user.id : null,
             blader_name: player.user.blader_name ?? null,
+            is_suspended: player.user.is_suspended === true,
             suspended_at: player.user.suspended_at ?? null,
+            suspension_ends_at: player.user.suspension_ends_at ?? null,
+            suspension_reason: player.user.suspension_reason ?? null,
           }
         : null,
     }))

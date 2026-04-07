@@ -1,152 +1,61 @@
-/**
- * publicHomeService.ts
- *
- * Unauthenticated (guest/public) data fetch functions for the public home page.
- * These functions do NOT require an auth token. All endpoints called here are
- * outside the auth:sanctum middleware group on the backend.
- *
- * Endpoints used:
- *   GET /api/v1/tournaments                        — public, no auth required
- *   GET /api/v1/rankings/boards                    — public, no auth required
- *   GET /api/v1/rankings/boards/{id}/scores        — public, no auth required
- */
-
 import type {
   PublicHomeRankingTeaser,
   PublicHomeTournamentTeaser,
 } from '../data/mockPublicHomeData'
 import { apiRequest } from '../../../services/http/client'
-import {
-  fetchRankingBoardScores,
-  resolveRankingBoard,
-  type RankingScoreResource,
-} from '../../rankings/services/rankingReadService'
 
-// ---------------------------------------------------------------------------
-// Private resource shapes (matches TournamentResource / RankingScoreResource
-// fields actually returned by the API — see api/app/Http/Resources/Api/V1/)
-// ---------------------------------------------------------------------------
-
-type DataEnvelope<T> = { data: T }
-
-type TournamentResource = {
-  id: number | string
-  slug?: string | null
-  title?: string | null
-  starts_at?: string | null
-  city?: { name?: string | null } | null
+type PublicHomeFeedResponse = {
+  tournaments?: Array<{
+    id: string
+    title: string
+    city: string
+    date_label: string
+  }>
+  top_bladers?: Array<{
+    id: string
+    rank: number
+    name: string
+    city: string
+    points_label: string
+  }>
 }
 
-// ---------------------------------------------------------------------------
-// Normalizer helpers
-// ---------------------------------------------------------------------------
-
-function formatDateLabel(value?: string | null): string {
-  if (!value) {
-    return 'TBA'
-  }
-
-  const date = new Date(value)
-
-  if (Number.isNaN(date.getTime())) {
-    return 'TBA'
-  }
-
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(date)
+export type PublicHomeFeed = {
+  tournaments: PublicHomeTournamentTeaser[]
+  topBladers: PublicHomeRankingTeaser[]
 }
 
-function toPublicTournamentTeaser(
-  resource: TournamentResource,
-): PublicHomeTournamentTeaser {
-  return {
-    id: String(resource.slug ?? resource.id),
-    title: resource.title ?? 'Untitled Tournament',
-    city: resource.city?.name ?? 'TBA',
-    dateLabel: formatDateLabel(resource.starts_at),
-  }
-}
-
-function toPublicRankingTeaser(
-  item: RankingScoreResource,
-  index: number,
-): PublicHomeRankingTeaser {
-  const points =
-    typeof item.points === 'number'
-      ? item.points.toString()
-      : (item.points ?? '0')
-
-  return {
-    id: String(item.id),
-    rank:
-      item.rank_position != null && item.rank_position > 0
-        ? item.rank_position
-        : index + 1,
-    name: item.user?.blader_name ?? 'Unknown Blader',
-    city: item.user?.city ?? 'Unknown City',
-    pointsLabel: `${points} PTS`,
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Public fetch functions — no auth token, errors return empty array
-// ---------------------------------------------------------------------------
-
-/**
- * Fetches up to 5 upcoming tournaments sorted by start date ascending.
- * No status filter is applied because the backend only accepts a single
- * status value and there is no "upcoming" virtual filter. BE-01 (P2 backlog)
- * tracks adding multi-status filtering to the API.
- */
-export async function fetchPublicHomeUpcomingTournaments(
+export async function fetchPublicHomeFeed(
   signal?: AbortSignal,
-): Promise<PublicHomeTournamentTeaser[]> {
+): Promise<PublicHomeFeed> {
   try {
-    const response = await apiRequest<DataEnvelope<TournamentResource[]>>(
-      '/tournaments?sort_by=starts_at&sort_dir=asc&per_page=5',
-      { signal },
-    )
-
-    return (response.data ?? []).map(toPublicTournamentTeaser)
-  } catch {
-    return []
-  }
-}
-
-/**
- * Fetches the top 5 bladers by points from the first active ranking board.
- * Uses the shared ranking read layer so public/home/member surfaces reuse the
- * same board discovery and caching strategy.
- * Returns an empty array if no active board is found or either request fails.
- */
-export async function fetchPublicHomeTopBladers(
-  signal?: AbortSignal,
-): Promise<PublicHomeRankingTeaser[]> {
-  try {
-    const selectedBoard = await resolveRankingBoard({
-      activeOnly: true,
+    const response = await apiRequest<PublicHomeFeedResponse>('/public-home', {
       signal,
     })
 
-    if (!selectedBoard) {
-      return []
+    return {
+      tournaments: Array.isArray(response.tournaments)
+        ? response.tournaments.map((item) => ({
+            id: item.id,
+            title: item.title,
+            city: item.city,
+            dateLabel: item.date_label,
+          }))
+        : [],
+      topBladers: Array.isArray(response.top_bladers)
+        ? response.top_bladers.map((item) => ({
+            id: item.id,
+            rank: item.rank,
+            name: item.name,
+            city: item.city,
+            pointsLabel: item.points_label,
+          }))
+        : [],
     }
-
-    const scores = await fetchRankingBoardScores({
-      boardId: selectedBoard.id,
-      perPage: 5,
-      sortBy: 'points',
-      sortDir: 'desc',
-      signal,
-    })
-
-    return scores.map((item, index) =>
-      toPublicRankingTeaser(item, index),
-    )
   } catch {
-    return []
+    return {
+      tournaments: [],
+      topBladers: [],
+    }
   }
 }

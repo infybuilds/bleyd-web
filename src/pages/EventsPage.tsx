@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, MapPin, Search } from 'lucide-react'
 
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import {
@@ -587,11 +587,8 @@ export function EventsPage() {
 
   return (
     <MainLayout>
-      <div className="flex min-h-screen flex-col">
-        <div className="bleyd-page-shell flex-1">
-          <SiteNavbar />
-
-          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
+      <AuthenticatedPageShell>
+        <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
             <div className="space-y-3">
               <Card className="overflow-hidden">
                 <CardHeader className="border-b border-white/8">
@@ -922,10 +919,8 @@ export function EventsPage() {
                 </CardContent>
               </Card>
             </div>
-          </section>
-        </div>
-
-      </div>
+        </section>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

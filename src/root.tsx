@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import { useEffect, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { Provider } from 'react-redux'
@@ -9,6 +10,7 @@ import {
   Scripts,
   ScrollRestoration,
   useRouteError,
+  useLocation,
 } from 'react-router'
 
 import {
@@ -18,6 +20,7 @@ import {
 import { clearLegacyStoredAuthSession } from './features/auth/utils/authSessionStorage'
 import { Toaster } from './components/ui/toast'
 import { queryClient } from './lib/query-client'
+import { routePaths } from './routes/route-paths'
 import { store } from './store'
 import {
   bootstrapGuest,
@@ -99,7 +102,13 @@ export default function App() {
 }
 
 function AuthSessionBootstrap() {
+  const location = useLocation()
+
   useEffect(() => {
+    if (location.pathname === routePaths.home) {
+      return
+    }
+
     if (store.getState().auth.isBootstrapped) {
       return
     }
@@ -143,7 +152,7 @@ function AuthSessionBootstrap() {
     return () => {
       isActive = false
     }
-  }, [])
+  }, [location.pathname])
 
   return null
 }

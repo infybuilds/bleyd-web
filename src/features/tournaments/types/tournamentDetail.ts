@@ -17,6 +17,13 @@ export type TournamentSwissSettingsResource = {
   maximum_total_rounds?: number | null
 }
 
+export type TournamentDoubleStageSettingsResource = {
+  group_stage_format?: {
+    id?: number | null
+    name?: string | null
+  } | null
+}
+
 export type TournamentResource = {
   id: number | string
   organizer_user_id?: number | null
@@ -64,6 +71,7 @@ export type TournamentResource = {
     is_tentative?: boolean
   } | null
   swiss_settings?: TournamentSwissSettingsResource | null
+  double_stage_settings?: TournamentDoubleStageSettingsResource | null
   viewer_player?: {
     id?: number | null
     status?: string | null

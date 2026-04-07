@@ -181,6 +181,26 @@ export async function assignMatchToStation(
   return response.data
 }
 
+export async function createTournamentStation(
+  idOrSlug: string,
+  body: {
+    name: string
+    is_active?: boolean
+  },
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentStationResource>>(
+    `/tournaments/${idOrSlug}/stations`,
+    {
+      method: 'POST',
+      token,
+      body,
+    },
+  )
+
+  return response.data
+}
+
 export async function randomizeTournamentSeeds(idOrSlug: string, token?: string | null) {
   await apiRequest(`/tournaments/${idOrSlug}/players/reassign-seeds`, {
     method: 'POST',

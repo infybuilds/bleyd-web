@@ -25,6 +25,7 @@ import {
 } from '../../../components/ui/card'
 import { routePaths } from '../../../routes/route-paths'
 import { cn } from '../../../utils/cn'
+import { usePublicAuthSummary } from '../hooks/usePublicAuthSummary'
 import { usePublicHomeData } from '../hooks/usePublicHomeData'
 
 function LinkButton({
@@ -175,12 +176,17 @@ export function PublicHomeShell() {
   const [activeHowItWorksTab, setActiveHowItWorksTab] = useState<(typeof howItWorksTabs)[number]>(
     howItWorksTabs[0],
   )
+  const { authSession, allowProfileSwitching } = usePublicAuthSummary()
   const { tournaments, tournamentsLoading, topBladers, topBladersLoading } = usePublicHomeData()
 
   return (
     <div className="min-h-screen">
       <div className="bleyd-page-shell bleyd-page-shell--landing flex flex-col">
-        <SiteNavbar sticky />
+        <SiteNavbar
+          sticky
+          authSessionOverride={authSession}
+          allowProfileSwitching={allowProfileSwitching}
+        />
 
         <section className="mt-3 overflow-hidden rounded-md border border-bleyd-accent/30 bg-[#02090b]">
           <div className="relative px-4 py-6 sm:px-6 sm:py-8">

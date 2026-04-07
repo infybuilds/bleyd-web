@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 
 import { Check, Loader2, ShieldCheck, X } from 'lucide-react'
 
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
@@ -101,9 +101,7 @@ export function ParentRequestsPage() {
 
   return (
     <MainLayout>
-      <div className="bleyd-page-shell bleyd-page-shell--narrow min-h-screen">
-        <SiteNavbar />
-
+      <AuthenticatedPageShell variant="narrow">
         <section className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
           <Card className="overflow-hidden">
             <CardHeader className="border-b border-white/8">
@@ -253,7 +251,7 @@ export function ParentRequestsPage() {
             </CardContent>
           </Card>
         </section>
-      </div>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

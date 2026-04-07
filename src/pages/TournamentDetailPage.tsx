@@ -1,7 +1,7 @@
 import { useParams } from 'react-router-dom'
 
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { TournamentBracketTab } from '../features/tournaments/components/TournamentBracketTab'
 import { TournamentConfirmationsTab } from '../features/tournaments/components/TournamentConfirmationsTab'
@@ -23,9 +23,7 @@ export function TournamentDetailPage() {
 
   return (
     <MainLayout>
-      <div className="bleyd-page-shell">
-        <SiteNavbar />
-
+      <AuthenticatedPageShell>
         <main className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
           <TournamentDetailHeader {...detailPage.header} />
 
@@ -116,7 +114,7 @@ export function TournamentDetailPage() {
             onSubmit={detailPage.matchModal.onSubmit}
           />
         </main>
-      </div>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

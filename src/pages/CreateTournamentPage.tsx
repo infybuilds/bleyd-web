@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, CalendarPlus2 } from 'lucide-react'
 
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import {
   fetchCities,
   fetchProvinces,
@@ -116,6 +116,7 @@ export function CreateTournamentPage() {
   const [requireCheckIn, setRequireCheckIn] = useState(false)
   const [checkInDuration, setCheckInDuration] = useState('')
   const [checkInAdminOnly, setCheckInAdminOnly] = useState(true)
+  const [autoAssignStations, setAutoAssignStations] = useState(false)
   const [bracketType, setBracketType] = useState<BracketType>('single_stage')
   const [finalStage, setFinalStage] = useState<TournamentFormat>('single_elimination')
   const [groupStageFormat, setGroupStageFormat] = useState<GroupStageFormat>('round_robin')
@@ -302,6 +303,7 @@ export function CreateTournamentPage() {
         type_name: 'single_stage' | 'double_stage'
         format_name: TournamentFormat
         has_placement_matches: boolean
+        auto_assign_stations: boolean
         max_players?: number
         starts_at?: string
         ends_at?: string
@@ -337,6 +339,7 @@ export function CreateTournamentPage() {
         type_name: bracketType === 'two_stage' ? 'double_stage' : 'single_stage',
         format_name: finalStage,
         has_placement_matches: hasPlacementMatches,
+        auto_assign_stations: autoAssignStations,
       }
 
       const trimmedDescription = description.trim()
@@ -508,6 +511,7 @@ export function CreateTournamentPage() {
       appendFormField(formData, 'type_name', payload.type_name)
       appendFormField(formData, 'format_name', payload.format_name)
       appendFormField(formData, 'has_placement_matches', payload.has_placement_matches)
+      appendFormField(formData, 'auto_assign_stations', payload.auto_assign_stations)
       appendFormField(formData, 'slug', payload.slug)
       appendFormField(formData, 'description', payload.description)
       appendFormField(formData, 'max_players', payload.max_players)
@@ -592,11 +596,8 @@ export function CreateTournamentPage() {
 
   return (
     <MainLayout>
-      <div className="flex min-h-screen flex-col">
-        <div className="bleyd-page-shell flex-1">
-          <SiteNavbar />
-
-          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+      <AuthenticatedPageShell>
+        <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex items-center gap-2 text-bleyd-accent/90">
                 <CalendarPlus2 className="size-4" aria-hidden="true" />
@@ -1392,6 +1393,21 @@ export function CreateTournamentPage() {
                   Break ties with placement matches
                 </label>
 
+                <div className="space-y-1 rounded-sm border border-white/10 bg-black/25 px-3 py-2.5">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-white/85">
+                    <input
+                      type="checkbox"
+                      checked={autoAssignStations}
+                      onChange={(event) => setAutoAssignStations(event.target.checked)}
+                      className="size-3.5 accent-bleyd-accent"
+                    />
+                    Enable automatic station assignment
+                  </label>
+                  <p className="text-[11px] leading-5 text-white/50">
+                    Saves the station assignment preference for tournament flows that support automatic placement.
+                  </p>
+                </div>
+
                 <p className="rounded-sm border border-white/10 bg-black/30 px-3 py-2 text-[11px] leading-5 text-white/55">
                   Tournament creation now saves bracket type, format, start time, location, placement rules, and Swiss/Round Robin standings configuration. Bracket rounds and matches are generated when tournament start is triggered.
                 </p>
@@ -1419,9 +1435,8 @@ export function CreateTournamentPage() {
                 </div>
               </div>
             </form>
-          </section>
-        </div>
-      </div>
+        </section>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

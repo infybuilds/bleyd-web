@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 
 import { Badge } from '../components/ui/badge'
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { DuelHistorySection } from '../features/home/components/DuelHistorySection'
 import {
   fetchDuelHistory,
@@ -57,9 +57,7 @@ export function DuelHistoryPage() {
 
   return (
     <MainLayout>
-      <div className="bleyd-page-shell bleyd-page-shell--narrow min-h-screen">
-        <SiteNavbar />
-
+      <AuthenticatedPageShell variant="narrow">
         <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/8 pb-3">
             <div className="max-w-2xl space-y-1">
@@ -90,7 +88,7 @@ export function DuelHistoryPage() {
             />
           </div>
         </section>
-      </div>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

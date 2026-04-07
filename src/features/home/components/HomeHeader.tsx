@@ -38,6 +38,30 @@ import {
   resolveHomeHrefByRole,
 } from '../policies/homeRolePolicy'
 
+type HeaderNavItem = {
+  label: string
+  href: string
+  matches: readonly string[]
+}
+
+function normalizeRoutePath(pathname: string) {
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    return pathname.slice(0, -1)
+  }
+
+  return pathname
+}
+
+function matchesHeaderRoute(pathname: string, routePath: string) {
+  const normalizedPathname = normalizeRoutePath(pathname)
+  const normalizedRoutePath = normalizeRoutePath(routePath)
+
+  return (
+    normalizedPathname === normalizedRoutePath ||
+    normalizedPathname.startsWith(`${normalizedRoutePath}/`)
+  )
+}
+
 function NavPill({
   label,
   active,
@@ -225,7 +249,7 @@ export function HomeHeader({
   const shouldShowNotifications = canShowNotificationsForRole(role)
   const ctaDisabled = Boolean(startDuelDisabledReason) || isStartDuelLoading
   const homeHref = resolveHomeHrefByRole(role)
-  const navItems = isGuestRole(role)
+  const baseNavItems: readonly HeaderNavItem[] = isGuestRole(role)
     ? []
     : canBrowsePublicSiteAsSpectator(role)
       ? ([
@@ -262,9 +286,26 @@ export function HomeHeader({
             matches: [routePaths.tournaments, routePaths.events],
           },
         ] as const)
-  const normalizedNavItems = navItems.map((item) => ({
+  const managementNavItems: HeaderNavItem[] = []
+
+  if (showParentRequestReviewLink) {
+    managementNavItems.push({
+      label: 'Parent Requests',
+      href: routePaths.parentRequests,
+      matches: [routePaths.parentRequests],
+    })
+  }
+
+  if (showAdminDashboardLink) {
+    managementNavItems.push({
+      label: 'Admin',
+      href: routePaths.admin,
+      matches: [routePaths.admin],
+    })
+  }
+  const normalizedNavItems = [...baseNavItems, ...managementNavItems].map((item) => ({
     ...item,
-    active: item.matches.some((match) => location.pathname.startsWith(match)),
+    active: item.matches.some((match) => matchesHeaderRoute(location.pathname, match)),
     disabled: false,
   }))
 
@@ -283,14 +324,14 @@ export function HomeHeader({
 
         {normalizedNavItems.length > 0 ? (
           <nav aria-label="Primary" className="hidden min-w-0 md:block md:flex-1">
-            <ul className="flex items-center justify-center gap-1.5">
+            <ul className="flex flex-wrap items-center justify-center gap-1.5">
               {normalizedNavItems.map((item) => (
                 <li key={item.label}>
                   <NavPill
                     label={item.label}
                     active={item.active}
                     disabled={item.disabled}
-                    href={'href' in item ? item.href : undefined}
+                    href={item.href}
                   />
                 </li>
               ))}
@@ -334,7 +375,7 @@ export function HomeHeader({
                   <div className="space-y-2">
                     {normalizedNavItems.map((item) => (
                       <div key={`mobile-${item.label}`}>
-                        {'href' in item && item.href && !item.disabled ? (
+                        {!item.disabled ? (
                           <SheetClose asChild>
                             <div>
                               <NavPill
@@ -434,26 +475,6 @@ export function HomeHeader({
                         </Link>
                       </SheetClose>
                     ) : null}
-                    {showParentRequestReviewLink ? (
-                      <SheetClose asChild>
-                        <Link
-                          to={routePaths.parentRequests}
-                          className="inline-flex h-10 w-full items-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-bleyd-accent"
-                        >
-                          Parent Requests
-                        </Link>
-                      </SheetClose>
-                    ) : null}
-                    {showAdminDashboardLink ? (
-                      <SheetClose asChild>
-                        <Link
-                          to={routePaths.admin}
-                          className="inline-flex h-10 w-full items-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-bleyd-accent"
-                        >
-                          Admin Dashboard
-                        </Link>
-                      </SheetClose>
-                    ) : null}
                     {shouldShowNotifications ? (
                       <div className="space-y-2 rounded-sm border border-white/10 bg-white/[0.03] p-2.5">
                         <div className="flex items-center justify-between">
@@ -493,25 +514,7 @@ export function HomeHeader({
               </SheetContent>
             </Sheet>
 
-          {showAdminDashboardLink ? (
-            <Link
-              to={routePaths.admin}
-              discover="none"
-              prefetch="none"
-              className="hidden h-8 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-4 font-display text-[10px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 md:inline-flex"
-            >
-              Admin Dashboard
-            </Link>
-          ) : showParentRequestReviewLink ? (
-            <Link
-              to={routePaths.parentRequests}
-              discover="none"
-              prefetch="none"
-              className="hidden h-8 items-center justify-center rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/8 px-4 font-display text-[10px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent transition hover:bg-bleyd-accent/14 md:inline-flex"
-            >
-              Parent Requests
-            </Link>
-          ) : showStartDuel && isStartDuelRoleEligible ? (
+          {showStartDuel && isStartDuelRoleEligible ? (
             <Button
               size="sm"
               onClick={onStartDuel}
@@ -661,26 +664,6 @@ export function HomeHeader({
                       className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
                     >
                       Parent Dashboard
-                    </Link>
-                  </DropdownMenuItem>
-                ) : null}
-                {showParentRequestReviewLink ? (
-                  <DropdownMenuItem asChild>
-                    <Link
-                      to={routePaths.parentRequests}
-                      className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
-                    >
-                      Parent Requests
-                    </Link>
-                  </DropdownMenuItem>
-                ) : null}
-                {showAdminDashboardLink ? (
-                  <DropdownMenuItem asChild>
-                    <Link
-                      to={routePaths.admin}
-                      className="cursor-pointer font-display text-[11px] uppercase tracking-[0.1em] text-white/80 focus:text-white"
-                    >
-                      Admin Dashboard
                     </Link>
                   </DropdownMenuItem>
                 ) : null}

@@ -3,8 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Lock, Loader2 } from 'lucide-react'
 
 import logoOnly from '../assets/branding/logo-only.png'
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Badge } from '../components/ui/badge'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../components/ui/tooltip'
 import { Button } from '../components/ui/button'
@@ -664,9 +664,7 @@ export function ProfileSettingsPage() {
 
   return (
     <MainLayout>
-      <div className="bleyd-page-shell bleyd-page-shell--narrow min-h-screen">
-        <SiteNavbar />
-
+      <AuthenticatedPageShell variant="narrow">
         <section className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
           <Card className="overflow-hidden">
             <CardHeader className="border-b border-white/8">
@@ -1213,7 +1211,7 @@ export function ProfileSettingsPage() {
             </form>
           </DialogContent>
         </Dialog>
-      </div>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

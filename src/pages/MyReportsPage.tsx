@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Loader2, MessageSquare } from 'lucide-react'
 
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
@@ -554,9 +554,8 @@ export function MyReportsPage() {
 
   return (
     <MainLayout>
-      <SiteNavbar sticky />
-      <div className="bleyd-page-shell bleyd-page-shell--loose">
-        <Card>
+      <AuthenticatedPageShell variant="loose" navbarSticky>
+        <Card className="mt-3">
           <CardHeader>
             <CardTitle>My Reports</CardTitle>
             <p className="text-sm text-white/55">
@@ -611,7 +610,7 @@ export function MyReportsPage() {
             )}
           </CardContent>
         </Card>
-      </div>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

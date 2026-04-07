@@ -2,11 +2,12 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Ban, CalendarClock, Check, MessageSquare, Pencil, Shield, ShieldCheck, Swords, UserCog, Users, X } from 'lucide-react'
 
+import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
-import { SiteNavbar } from '../components/layouts/SiteNavbar'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { AdminPlayerRestrictionDialog } from '../features/admin/components/AdminPlayerRestrictionDialog'
 import {
   fetchBattleIncidentReports,
   fetchAdminOverview,
@@ -15,12 +16,13 @@ import {
   fetchOrganizerGrantAccounts,
   fetchPendingOrganizerRequests,
   fetchReportComments,
+  liftAdminPlayerRestriction,
   resolveIncidentReport,
+  restrictAdminPlayer,
   reviewOrganizerRequest,
   updateAdminPlayer,
-  suspendAdminPlayer,
-  unsuspendAdminPlayer,
   type AdminOverview,
+  type AdminRestrictionDuration,
   type IncidentReportComment,
   type IncidentReportItem,
   type OrganizerGrantItem,
@@ -28,6 +30,7 @@ import {
   type PlayerItem,
   type RankingBoardItem,
 } from '../features/admin/services/adminService'
+import { applyRestrictionToPlayer, isPlayerRestricted } from '../features/admin/utils/playerRestriction'
 import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import { AppealChatModal } from '../features/home/components/AppealChatModal'
 import { useAppSelector } from '../store/hooks'
@@ -109,10 +112,11 @@ export function AdminPage() {
   const [editPoints, setEditPoints] = useState('')
   const [isEditingPlayer, setIsEditingPlayer] = useState(false)
   const [editErrorMessage, setEditErrorMessage] = useState<string | null>(null)
-  const [suspendTargetPlayer, setSuspendTargetPlayer] = useState<PlayerItem | null>(null)
-  const [suspendReason, setSuspendReason] = useState('')
-  const [isSuspendingPlayer, setIsSuspendingPlayer] = useState(false)
-  const [suspendErrorMessage, setSuspendErrorMessage] = useState<string | null>(null)
+  const [restrictionTargetPlayer, setRestrictionTargetPlayer] = useState<PlayerItem | null>(null)
+  const [restrictionDuration, setRestrictionDuration] = useState<AdminRestrictionDuration>('1_day')
+  const [restrictionReason, setRestrictionReason] = useState('')
+  const [isApplyingRestriction, setIsApplyingRestriction] = useState(false)
+  const [restrictionErrorMessage, setRestrictionErrorMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isBoardLoading, setIsBoardLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -354,41 +358,51 @@ export function AdminPage() {
     }
   }
 
-  async function handleSuspendPlayer() {
-    if (!suspendTargetPlayer?.user_id || isSuspendingPlayer) return
+  function resetRestrictionDialog() {
+    setRestrictionTargetPlayer(null)
+    setRestrictionDuration('1_day')
+    setRestrictionReason('')
+    setRestrictionErrorMessage(null)
+  }
 
-    setIsSuspendingPlayer(true)
-    setSuspendErrorMessage(null)
+  async function handleRestrictPlayer() {
+    if (!restrictionTargetPlayer?.user_id || isApplyingRestriction) return
+
+    setIsApplyingRestriction(true)
+    setRestrictionErrorMessage(null)
 
     try {
-      await suspendAdminPlayer(suspendTargetPlayer.user_id, suspendReason || undefined)
+      const restriction = await restrictAdminPlayer(
+        restrictionTargetPlayer.user_id,
+        restrictionDuration,
+        restrictionReason || undefined,
+      )
       setPlayers((current) =>
         current.map((p) =>
-          p.id === suspendTargetPlayer.id
-            ? { ...p, user: { ...p.user, suspended_at: new Date().toISOString() } }
+          p.id === restrictionTargetPlayer.id
+            ? applyRestrictionToPlayer(p, restriction)
             : p,
         ),
       )
-      setSuspendTargetPlayer(null)
-      setSuspendReason('')
+      resetRestrictionDialog()
     } catch (error) {
-      setSuspendErrorMessage(error instanceof Error ? error.message : 'Unable to suspend player.')
+      setRestrictionErrorMessage(error instanceof Error ? error.message : 'Unable to restrict player.')
     } finally {
-      setIsSuspendingPlayer(false)
+      setIsApplyingRestriction(false)
     }
   }
 
-  async function handleUnsuspendPlayer(player: PlayerItem) {
+  async function handleLiftPlayerRestriction(player: PlayerItem) {
     if (!player.user_id) return
     try {
-      await unsuspendAdminPlayer(player.user_id)
+      const restriction = await liftAdminPlayerRestriction(player.user_id)
       setPlayers((current) =>
         current.map((p) =>
-          p.id === player.id ? { ...p, user: { ...p.user, suspended_at: null } } : p,
+          p.id === player.id ? applyRestrictionToPlayer(p, restriction) : p,
         ),
       )
     } catch (error) {
-      setFeedbackMessage(error instanceof Error ? error.message : 'Unable to lift suspension.')
+      setFeedbackMessage(error instanceof Error ? error.message : 'Unable to lift restriction.')
     }
   }
 
@@ -448,11 +462,8 @@ export function AdminPage() {
 
   return (
     <MainLayout>
-      <div className="flex min-h-screen flex-col">
-        <div className="bleyd-page-shell flex-1">
-          <SiteNavbar />
-
-          <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
+      <AuthenticatedPageShell>
+        <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
             <Card className="overflow-hidden">
               <CardHeader className="border-b border-white/8">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1096,13 +1107,25 @@ export function AdminPage() {
                                       #{player.rank_position && player.rank_position > 0 ? player.rank_position : index + 1}
                                     </td>
                                     <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
-                                      <div className="flex items-center gap-2">
-                                        <Users className="size-4 shrink-0 text-white/55" aria-hidden="true" />
-                                        <span>{player.user?.blader_name || `Player #${player.user_id}`}</span>
-                                        {player.user?.suspended_at ? (
-                                          <span className="inline-flex rounded-sm border border-red-500/40 bg-red-500/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-red-400">
-                                            Suspended
-                                          </span>
+                                      <div className="space-y-1">
+                                        <div className="flex items-center gap-2">
+                                          <Users className="size-4 shrink-0 text-white/55" aria-hidden="true" />
+                                          <span>{player.user?.blader_name || `Player #${player.user_id}`}</span>
+                                          {isPlayerRestricted(player) ? (
+                                            <span className="inline-flex rounded-sm border border-red-500/40 bg-red-500/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-red-400">
+                                              Restricted
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                        {isPlayerRestricted(player) ? (
+                                          <div className="flex items-center gap-1 text-[11px] text-white/45">
+                                            <CalendarClock className="size-3.5 shrink-0 text-red-300/80" aria-hidden="true" />
+                                            <span>
+                                              {player.user?.suspension_ends_at
+                                                ? `Until ${formatDateTime(player.user.suspension_ends_at)}`
+                                                : 'Permanent restriction'}
+                                            </span>
+                                          </div>
                                         ) : null}
                                       </div>
                                     </td>
@@ -1129,13 +1152,13 @@ export function AdminPage() {
                                         >
                                           <Pencil className="size-3.5" aria-hidden="true" />
                                         </button>
-                                        {player.user?.suspended_at ? (
+                                        {isPlayerRestricted(player) ? (
                                           <button
                                             type="button"
-                                            onClick={() => void handleUnsuspendPlayer(player)}
+                                            onClick={() => void handleLiftPlayerRestriction(player)}
                                             className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-bleyd-accent/30 bg-bleyd-accent/10 text-bleyd-accent transition hover:border-bleyd-accent/60 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50"
-                                            aria-label="Lift suspension"
-                                            title="Lift suspension"
+                                            aria-label="Lift restriction"
+                                            title="Lift restriction"
                                           >
                                             <ShieldCheck className="size-3.5" aria-hidden="true" />
                                           </button>
@@ -1143,13 +1166,14 @@ export function AdminPage() {
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              setSuspendErrorMessage(null)
-                                              setSuspendReason('')
-                                              setSuspendTargetPlayer(player)
+                                              setRestrictionErrorMessage(null)
+                                              setRestrictionReason('')
+                                              setRestrictionDuration('1_day')
+                                              setRestrictionTargetPlayer(player)
                                             }}
                                             className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-                                            aria-label="Suspend player"
-                                            title="Suspend account"
+                                            aria-label="Restrict player"
+                                            title="Restrict account"
                                           >
                                             <Ban className="size-3.5" aria-hidden="true" />
                                           </button>
@@ -1230,73 +1254,22 @@ export function AdminPage() {
                             </DialogContent>
                           </Dialog>
 
-                          {/* Suspend Dialog */}
-                          <Dialog
-                            open={suspendTargetPlayer !== null}
+                          <AdminPlayerRestrictionDialog
+                            open={restrictionTargetPlayer !== null}
+                            player={restrictionTargetPlayer}
+                            duration={restrictionDuration}
+                            reason={restrictionReason}
+                            errorMessage={restrictionErrorMessage}
+                            isSubmitting={isApplyingRestriction}
                             onOpenChange={(open) => {
-                              if (!open && !isSuspendingPlayer) {
-                                setSuspendTargetPlayer(null)
-                                setSuspendReason('')
-                                setSuspendErrorMessage(null)
+                              if (!open && !isApplyingRestriction) {
+                                resetRestrictionDialog()
                               }
                             }}
-                          >
-                            <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-md" aria-describedby={undefined}>
-                              <DialogHeader>
-                                <div className="flex items-center gap-2">
-                                  <AlertTriangle className="size-5 text-amber-400" aria-hidden="true" />
-                                  <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                                    Suspend Account
-                                  </DialogTitle>
-                                </div>
-                              </DialogHeader>
-
-                              <p className="text-sm text-white/75">
-                                You are about to suspend{' '}
-                                <span className="font-semibold text-white">
-                                  {suspendTargetPlayer?.user?.blader_name ?? `Player #${suspendTargetPlayer?.id}`}
-                                </span>
-                                . They will be immediately logged out and will not be able to log in, join tournaments, or duel.
-                              </p>
-
-                              <div className="space-y-1.5">
-                                <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/50">
-                                  Reason (optional)
-                                </label>
-                                <input
-                                  type="text"
-                                  value={suspendReason}
-                                  onChange={(e) => setSuspendReason(e.target.value)}
-                                  placeholder="e.g. Violation of community rules"
-                                  className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-amber-400/50 focus:outline-none focus:ring-1 focus:ring-amber-400/50"
-                                />
-                              </div>
-
-                              {suspendErrorMessage ? (
-                                <p className="text-xs text-[#f2b36f]">{suspendErrorMessage}</p>
-                              ) : null}
-
-                              <DialogFooter>
-                                <button
-                                  type="button"
-                                  onClick={() => { setSuspendTargetPlayer(null); setSuspendReason(''); setSuspendErrorMessage(null) }}
-                                  disabled={isSuspendingPlayer}
-                                  className="inline-flex h-9 items-center justify-center rounded-sm border border-white/20 bg-black/20 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  Cancel
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleSuspendPlayer()}
-                                  disabled={isSuspendingPlayer}
-                                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-red-500/60 bg-red-500/80 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  <Ban className="size-3.5" aria-hidden="true" />
-                                  {isSuspendingPlayer ? 'Suspending…' : 'Suspend'}
-                                </button>
-                              </DialogFooter>
-                            </DialogContent>
-                          </Dialog>
+                            onReasonChange={setRestrictionReason}
+                            onDurationChange={setRestrictionDuration}
+                            onSubmit={() => void handleRestrictPlayer()}
+                          />
                           </>
                         )}
                       </CardInset>
@@ -1382,9 +1355,8 @@ export function AdminPage() {
                 ) : null}
               </CardContent>
             </Card>
-          </section>
-        </div>
-      </div>
+        </section>
+      </AuthenticatedPageShell>
     </MainLayout>
   )
 }

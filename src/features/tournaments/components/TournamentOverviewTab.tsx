@@ -24,6 +24,7 @@ type TournamentOverviewTabProps = {
   scheduleLabel: string
   playersCount: number
   categoryLabel: string | null
+  groupStageLabel: string | null
   cityLabel: string | null
   organizerLabel: string | null
   registrationTypeLabel: string | null
@@ -50,6 +51,7 @@ export function TournamentOverviewTab({
   scheduleLabel,
   playersCount,
   categoryLabel,
+  groupStageLabel,
   cityLabel,
   organizerLabel,
   registrationTypeLabel,
@@ -69,6 +71,10 @@ export function TournamentOverviewTab({
 
   if (typeLabel) {
     facts.push({ label: 'Type', value: typeLabel, icon: LayoutGrid })
+  }
+
+  if (groupStageLabel) {
+    facts.push({ label: 'Group Stage', value: groupStageLabel, icon: LayoutGrid })
   }
 
   if (categoryLabel) {

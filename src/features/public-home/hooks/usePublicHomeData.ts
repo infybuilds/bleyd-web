@@ -4,10 +4,7 @@ import type {
   PublicHomeRankingTeaser,
   PublicHomeTournamentTeaser,
 } from '../data/mockPublicHomeData'
-import {
-  fetchPublicHomeTopBladers,
-  fetchPublicHomeUpcomingTournaments,
-} from '../services/publicHomeService'
+import { fetchPublicHomeFeed } from '../services/publicHomeService'
 
 type PublicHomeData = {
   tournaments: PublicHomeTournamentTeaser[]
@@ -26,16 +23,12 @@ export function usePublicHomeData(): PublicHomeData {
     const controller = new AbortController()
     const { signal } = controller
 
-    void Promise.all([
-      fetchPublicHomeUpcomingTournaments(signal).then((data) => {
-        setTournaments(data)
-        setTournamentsLoading(false)
-      }),
-      fetchPublicHomeTopBladers(signal).then((data) => {
-        setTopBladers(data)
-        setTopBladersLoading(false)
-      }),
-    ])
+    void fetchPublicHomeFeed(signal).then((data) => {
+      setTournaments(data.tournaments)
+      setTopBladers(data.topBladers)
+      setTournamentsLoading(false)
+      setTopBladersLoading(false)
+    })
 
     return () => {
       controller.abort()

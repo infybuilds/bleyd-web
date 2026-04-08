@@ -1,4 +1,4 @@
-import { type RouteConfig, route } from '@react-router/dev/routes'
+import { type RouteConfig, index, layout, route } from '@react-router/dev/routes'
 
 export default [
   route('/', './routes/home.route.tsx'),
@@ -7,7 +7,17 @@ export default [
   route('forgot-password', './routes/forgot-password.route.tsx'),
   route('reset-password', './routes/reset-password.route.tsx'),
   route('child-account-upgrade', './routes/child-account-upgrade.route.tsx'),
-  route('admin', './routes/admin.route.tsx'),
+  route('admin', './routes/admin.layout.tsx', [
+    index('./routes/admin/admin-index.route.tsx'),
+    route('requests', './routes/admin/admin-requests.route.tsx'),
+    route('parent-requests', './routes/admin/admin-parent-requests.route.tsx'),
+    route('reports', './routes/admin/admin-reports.route.tsx'),
+    route('organizers', './routes/admin/admin-organizers.route.tsx'),
+    route('players', './routes/admin/admin-players.route.tsx'),
+    route('news', './routes/admin/admin-news.route.tsx'),
+    route('announcements', './routes/admin/admin-announcements.route.tsx'),
+    route('sponsors', './routes/admin/admin-sponsors.route.tsx'),
+  ]),
   route('tournaments', './routes/tournaments.route.tsx'),
   route('events', './routes/events.route.tsx'),
   route('tournaments/create', './routes/tournament-create.route.tsx'),
@@ -18,7 +28,6 @@ export default [
   route('dashboard', './routes/dashboard.route.tsx'),
   route('duel-history', './routes/duel-history.route.tsx'),
   route('parent', './routes/parent-dashboard.route.tsx'),
-  route('parent-requests', './routes/parent-requests.route.tsx'),
   route('profile', './routes/profile.route.tsx'),
   route('my-reports', './routes/my-reports.route.tsx'),
   route('*', './routes/catch-all.route.tsx'),

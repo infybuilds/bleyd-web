@@ -82,7 +82,7 @@ export function SiteNavbar({
         showAdminDashboardLink={canAccessAdminPanel(authSession)}
         showDuelHistoryLink={canAccessDuelHistory(authSession)}
         showParentDashboardLink={canAccessParentDashboard(authSession)}
-        showParentRequestReviewLink={canReviewParentRequests(authSession)}
+        showParentRequestReviewLink={false}
         notifications={[]}
         notificationsLoading={false}
         notificationsErrorMessage={undefined}

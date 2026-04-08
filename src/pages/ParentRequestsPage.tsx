@@ -37,7 +37,11 @@ function formatDateTime(value?: string | null) {
   }).format(parsed)
 }
 
-export function ParentRequestsPage() {
+type ParentRequestsPageProps = {
+  standalone?: boolean
+}
+
+export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProps) {
   const [requests, setRequests] = useState<ParentRequestItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -99,10 +103,8 @@ export function ParentRequestsPage() {
     }
   }
 
-  return (
-    <MainLayout>
-      <AuthenticatedPageShell variant="narrow">
-        <section className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
+  const content = (
+    <section className="space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
           <Card className="overflow-hidden">
             <CardHeader className="border-b border-white/8">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,7 +252,17 @@ export function ParentRequestsPage() {
               )}
             </CardContent>
           </Card>
-        </section>
+    </section>
+  )
+
+  if (!standalone) {
+    return content
+  }
+
+  return (
+    <MainLayout>
+      <AuthenticatedPageShell variant="narrow">
+        {content}
       </AuthenticatedPageShell>
     </MainLayout>
   )

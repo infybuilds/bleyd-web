@@ -1,9 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Ban, CalendarClock, Check, MessageSquare, Pencil, Shield, ShieldCheck, Swords, UserCog, Users, X } from 'lucide-react'
 
-import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
-import { MainLayout } from '../components/layouts/MainLayout'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
@@ -80,27 +77,15 @@ function formatDateOnly(value?: string | null) {
   }).format(parsed)
 }
 
-export function AdminPage() {
-  const [searchParams, setSearchParams] = useSearchParams()
+export type AdminSection = 'requests' | 'reports' | 'organizers' | 'players'
+
+type AdminPanelContentProps = {
+  section: AdminSection
+}
+
+export function AdminPanelContent({ section: activeSection }: AdminPanelContentProps) {
   const authSession = useAppSelector((state) => state.auth)
   const accountOwnerUserId = getAccountOwnerUserId(authSession)
-
-  const requestedSection = searchParams.get('section')
-  const activeSection =
-    requestedSection === 'reports' ||
-    requestedSection === 'organizers' ||
-    requestedSection === 'players'
-      ? requestedSection
-      : 'requests'
-
-  // FE-01: Redirect legacy ?section=appeals to reports
-  useEffect(() => {
-    if (requestedSection === 'appeals') {
-      const nextParams = new URLSearchParams(searchParams)
-      nextParams.set('section', 'reports')
-      setSearchParams(nextParams, { replace: true })
-    }
-  }, [requestedSection, searchParams, setSearchParams])
   const [overview, setOverview] = useState<AdminOverview>(defaultOverview)
   const [requests, setRequests] = useState<OrganizerRequestItem[]>([])
   const [reports, setReports] = useState<IncidentReportItem[]>([])
@@ -406,12 +391,6 @@ export function AdminPage() {
     }
   }
 
-  function selectSection(section: 'requests' | 'reports' | 'organizers' | 'players') {
-    const nextParams = new URLSearchParams(searchParams)
-    nextParams.set('section', section)
-    setSearchParams(nextParams, { replace: true })
-  }
-
   const statCards = useMemo(
     () => [
       {
@@ -461,106 +440,48 @@ export function AdminPage() {
   }, [reports, reportStatusFilter])
 
   return (
-    <MainLayout>
-      <AuthenticatedPageShell>
-        <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
-            <Card className="overflow-hidden">
-              <CardHeader className="border-b border-white/8">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <Shield className="size-4 text-bleyd-accent" aria-hidden="true" />
-                      <CardTitle className="text-sm sm:text-base">Admin Management</CardTitle>
-                      <Badge tone="accent">Admin Only</Badge>
-                    </div>
-                    <p className="text-xs text-white/58">
-                      Manage organizer requests and duel incident reports from one workspace.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void loadAdminData()
-                    }}
-                    disabled={isLoading}
-                    className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/40 bg-black/25 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/80 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                  >
-                    Refresh
-                  </button>
-                </div>
-              </CardHeader>
+    <section className="rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
+      <Card className="overflow-hidden">
+        <CardHeader className="border-b border-white/8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Shield className="size-4 text-bleyd-accent" aria-hidden="true" />
+                <CardTitle className="text-sm sm:text-base">Admin Management</CardTitle>
+                <Badge tone="accent">Admin Only</Badge>
+              </div>
+              <p className="text-xs text-white/58">
+                Manage organizer requests and duel incident reports from one workspace.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void loadAdminData()
+              }}
+              disabled={isLoading}
+              className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/40 bg-black/25 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/80 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            >
+              Refresh
+            </button>
+          </div>
+        </CardHeader>
 
-              <CardContent className="space-y-3 pt-3">
-                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-                  {statCards.map((card) => (
-                    <CardInset key={card.label} className="border-bleyd-accent/18 bg-black/30">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/62">
-                        {card.label}
-                      </p>
-                      <p className="mt-2 text-2xl font-semibold text-white">
-                        {card.value.toLocaleString('en-US')}
-                      </p>
-                    </CardInset>
-                  ))}
-                </div>
+        <CardContent className="space-y-3 pt-3">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            {statCards.map((card) => (
+              <CardInset key={card.label} className="border-bleyd-accent/18 bg-black/30">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/62">
+                  {card.label}
+                </p>
+                <p className="mt-2 text-2xl font-semibold text-white">
+                  {card.value.toLocaleString('en-US')}
+                </p>
+              </CardInset>
+            ))}
+          </div>
 
-                <div className="grid gap-3 xl:grid-cols-[14rem_minmax(0,1fr)]">
-                  <div>
-                    <CardInset className="border-white/10 bg-black/25 p-2">
-                      <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-1">
-                        <button
-                          type="button"
-                          onClick={() => selectSection('requests')}
-                          className={cn(
-                            'inline-flex h-9 w-full items-center justify-start rounded-sm border px-3 text-xs font-semibold uppercase tracking-[0.12em] transition',
-                            activeSection === 'requests'
-                              ? 'border-bleyd-accent/40 bg-bleyd-accent/12 text-bleyd-accent'
-                              : 'border-transparent bg-black/20 text-white/75 hover:border-white/12 hover:bg-white/7',
-                          )}
-                        >
-                          Requests
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectSection('reports')}
-                          className={cn(
-                            'inline-flex h-9 w-full items-center justify-start rounded-sm border px-3 text-xs font-semibold uppercase tracking-[0.12em] transition',
-                            activeSection === 'reports'
-                              ? 'border-bleyd-accent/40 bg-bleyd-accent/12 text-bleyd-accent'
-                              : 'border-transparent bg-black/20 text-white/75 hover:border-white/12 hover:bg-white/7',
-                          )}
-                        >
-                          Reports
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectSection('organizers')}
-                          className={cn(
-                            'inline-flex h-9 w-full items-center justify-start rounded-sm border px-3 text-xs font-semibold uppercase tracking-[0.12em] transition',
-                            activeSection === 'organizers'
-                              ? 'border-bleyd-accent/40 bg-bleyd-accent/12 text-bleyd-accent'
-                              : 'border-transparent bg-black/20 text-white/75 hover:border-white/12 hover:bg-white/7',
-                          )}
-                        >
-                          Organizers
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => selectSection('players')}
-                          className={cn(
-                            'inline-flex h-9 w-full items-center justify-start rounded-sm border px-3 text-xs font-semibold uppercase tracking-[0.12em] transition',
-                            activeSection === 'players'
-                              ? 'border-bleyd-accent/40 bg-bleyd-accent/12 text-bleyd-accent'
-                              : 'border-transparent bg-black/20 text-white/75 hover:border-white/12 hover:bg-white/7',
-                          )}
-                        >
-                          Players
-                        </button>
-                      </div>
-                    </CardInset>
-                  </div>
-
-                  <div>
+          <div>
                     {activeSection === 'requests' ? (
                       <CardInset className="border-white/10 bg-black/25 p-0">
                         <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">
@@ -1338,27 +1259,22 @@ export function AdminPage() {
                     <p className="mt-2 text-xs text-white/55">
                       Need deeper audit data? Use the related admin API endpoints.
                     </p>
-                  </div>
-                </div>
+          </div>
 
-                {feedbackMessage ? (
-                  <p
-                    className={cn(
-                      'text-xs',
-                      feedbackMessage.toLowerCase().includes('unable')
-                        ? 'text-[#f2b36f]'
-                        : 'text-bleyd-accent',
-                    )}
-                  >
-                    {feedbackMessage}
-                  </p>
-                ) : null}
-              </CardContent>
-            </Card>
-        </section>
-      </AuthenticatedPageShell>
-    </MainLayout>
+          {feedbackMessage ? (
+            <p
+              className={cn(
+                'text-xs',
+                feedbackMessage.toLowerCase().includes('unable')
+                  ? 'text-[#f2b36f]'
+                  : 'text-bleyd-accent',
+              )}
+            >
+              {feedbackMessage}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+    </section>
   )
 }
-
-export default AdminPage

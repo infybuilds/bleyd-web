@@ -24,7 +24,7 @@ export function TournamentDetailPage() {
   return (
     <MainLayout>
       <AuthenticatedPageShell>
-        <main className="mt-3 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
+        <main className="mt-3 min-w-0 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
           <TournamentDetailHeader {...detailPage.header} />
 
           {detailPage.alerts.startErrorMessage ? (
@@ -59,18 +59,18 @@ export function TournamentDetailPage() {
             <>
               <TournamentViewerAccessCard {...detailPage.viewerAccess} />
 
-              <section className="grid gap-3 xl:grid-cols-[180px_1fr]">
+              <section className="grid min-w-0 gap-3 xl:grid-cols-[180px_minmax(0,1fr)]">
                 <TournamentDetailTabNav
                   tabs={detailPage.tabs}
                   activeTab={detailPage.activeTab}
                   onSelectTab={detailPage.setActiveTab}
                 />
 
-                <Card className="border-white/10 bg-black/30">
+                <Card className="min-w-0 border-white/10 bg-black/30">
                   <CardHeader className="pb-2">
                     <CardTitle>{activeTabLabel}</CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-3">
+                  <CardContent className="min-w-0 space-y-3 overflow-x-hidden">
                     {detailPage.activeTab === 'overview' ? (
                       <TournamentOverviewTab {...detailPage.overview} />
                     ) : null}

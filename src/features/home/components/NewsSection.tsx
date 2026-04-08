@@ -1,8 +1,16 @@
+import { useState } from 'react'
+
 import type { NewsItem } from '../types/homepage'
 
 import { Badge } from '../../../components/ui/badge'
 import { Button } from '../../../components/ui/button'
 import { CardInset } from '../../../components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../../../components/ui/dialog'
 import { SectionShell } from './SectionShell'
 
 type NewsSectionProps = {
@@ -21,8 +29,7 @@ export function NewsSection({
   onRetry,
 }: NewsSectionProps) {
   const isLoading = status === 'loading'
-  const featured = items[0] ?? null
-  const additionalItems = items.slice(1, 3)
+  const [selected, setSelected] = useState<NewsItem | null>(null)
 
   return (
     <SectionShell
@@ -31,12 +38,15 @@ export function NewsSection({
       action={source === 'api' ? <Badge tone="accent">Live</Badge> : null}
       contentClassName="pt-1"
     >
-      <CardInset className="space-y-2 p-2">
+      <CardInset className="p-2">
         {isLoading ? (
-          <div className="space-y-2" aria-label="Loading news">
-            <div className="h-36 animate-pulse rounded-sm border border-white/8 bg-white/5" />
-            <div className="h-16 animate-pulse rounded-sm border border-white/8 bg-white/5" />
-            <div className="h-16 animate-pulse rounded-sm border border-white/8 bg-white/5" />
+          <div className="flex gap-3 overflow-hidden" aria-label="Loading news">
+            {Array.from({ length: 3 }, (_, i) => (
+              <div
+                key={i}
+                className="h-[160px] w-[220px] shrink-0 animate-pulse rounded-sm border border-white/8 bg-white/5"
+              />
+            ))}
           </div>
         ) : null}
 
@@ -51,59 +61,72 @@ export function NewsSection({
           </div>
         ) : null}
 
-        {!isLoading && !errorMessage && !featured ? (
+        {!isLoading && !errorMessage && items.length === 0 ? (
           <div className="rounded-sm border border-white/10 bg-white/5 px-3 py-4 text-center text-sm text-white/65">
             No news published yet.
           </div>
         ) : null}
 
-        {!isLoading && !errorMessage && featured ? (
-          <>
-            <div className="relative overflow-hidden rounded-sm border border-white/10 bg-black/20">
-              {featured.imageUrl ? (
-                <div className="h-28 overflow-hidden border-b border-white/8 bg-black/30">
-                  <img src={featured.imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-                </div>
-              ) : null}
-              <div className="space-y-2 p-3">
-                <Badge tone="accent" className="px-2 py-0 text-[9px]">
-                  Featured
-                </Badge>
-                <h3 className="font-display text-base uppercase tracking-[0.06em] text-white">
-                  {featured.title}
-                </h3>
-                <p className="text-sm leading-5 text-white/72">{featured.subtitle}</p>
-                <p className="text-[11px] uppercase tracking-[0.12em] text-bleyd-accent/90">
-                  {featured.dateLabel}
-                </p>
-              </div>
-            </div>
-
-            {additionalItems.length > 0 ? (
-              <div className="space-y-2">
-                {additionalItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-sm border border-white/8 bg-black/15 px-3 py-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold uppercase tracking-[0.08em] text-white">
-                          {item.title}
-                        </p>
-                        <p className="mt-1 text-sm leading-5 text-white/62">{item.subtitle}</p>
-                      </div>
-                      <span className="shrink-0 text-[10px] uppercase tracking-[0.12em] text-white/42">
-                        {item.dateLabel}
-                      </span>
-                    </div>
+        {!isLoading && !errorMessage && items.length > 0 ? (
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [touch-action:pan-x]">
+            {items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelected(item)}
+                className="w-[220px] shrink-0 snap-start overflow-hidden rounded-sm border border-white/10 bg-black/20 text-left transition hover:border-white/22 hover:bg-black/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
+              >
+                {item.imageUrl ? (
+                  <div className="h-24 overflow-hidden border-b border-white/8 bg-black/30">
+                    <img
+                      src={item.imageUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
                   </div>
-                ))}
-              </div>
-            ) : null}
-          </>
+                ) : null}
+                <div className="space-y-1.5 p-3">
+                  <p className="line-clamp-2 text-xs font-semibold uppercase tracking-[0.08em] text-white">
+                    {item.title}
+                  </p>
+                  <p className="line-clamp-2 text-xs leading-5 text-white/62">{item.subtitle}</p>
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-bleyd-accent/80">
+                    {item.dateLabel}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
         ) : null}
       </CardInset>
+
+      <Dialog open={!!selected} onOpenChange={() => setSelected(null)}>
+        <DialogContent
+          className="border-white/12 bg-[#0e1117] text-white sm:max-w-lg"
+          aria-describedby={undefined}
+        >
+          <DialogHeader>
+            <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+              {selected?.title}
+            </DialogTitle>
+          </DialogHeader>
+          {selected?.imageUrl ? (
+            <div className="-mx-6 -mt-2 overflow-hidden border-y border-white/10">
+              <img
+                src={selected.imageUrl}
+                alt=""
+                className="max-h-48 w-full object-cover"
+                loading="lazy"
+              />
+            </div>
+          ) : null}
+          <p className="text-sm leading-6 text-white/80">{selected?.subtitle}</p>
+          <p className="text-[10px] uppercase tracking-[0.12em] text-bleyd-accent/80">
+            {selected?.dateLabel}
+          </p>
+        </DialogContent>
+      </Dialog>
     </SectionShell>
   )
 }

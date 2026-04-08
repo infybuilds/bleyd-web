@@ -70,7 +70,7 @@ export function TournamentDetailPage() {
                   <CardHeader className="pb-2">
                     <CardTitle>{activeTabLabel}</CardTitle>
                   </CardHeader>
-                  <CardContent className="min-w-0 space-y-3 overflow-x-hidden">
+                  <CardContent className="min-w-0 space-y-3">
                     {detailPage.activeTab === 'overview' ? (
                       <TournamentOverviewTab {...detailPage.overview} />
                     ) : null}

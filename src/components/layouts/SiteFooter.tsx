@@ -136,13 +136,13 @@ export function SiteFooter({ className }: SiteFooterProps) {
                 className="relative mt-1.5 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]"
               >
                 <div
-                  className="flex items-center gap-2 [animation:marquee_var(--marquee-duration,20s)_linear_infinite] hover:[animation-play-state:paused]"
+                  className="flex w-max items-center [animation:marquee_var(--marquee-duration,20s)_linear_infinite] hover:[animation-play-state:paused]"
                   style={{ '--marquee-duration': `${Math.max(10, sponsors.length * 5)}s` } as React.CSSProperties}
                 >
                   {[...sponsors, ...sponsors].map((item, index) => (
                     <div
                       key={index}
-                      className="flex w-36 shrink-0 items-center gap-2 rounded-[4px] border border-white/12 bg-white/[0.03] px-2 py-1.5"
+                      className="mr-2 flex w-36 shrink-0 items-center gap-2 rounded-[4px] border border-white/12 bg-white/[0.03] px-2 py-1.5"
                       title={item.description || item.name}
                     >
                       {item.pictureUrl ? (

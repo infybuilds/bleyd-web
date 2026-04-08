@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import {
   CircleUserRound,
   Facebook,
@@ -7,6 +8,8 @@ import {
 } from 'lucide-react'
 
 import bleydTextDarkMode from '../../assets/branding/bleyd-text-dark-mode.png'
+import { fetchHomepagePublicContent } from '../../features/home/services/homepageService'
+import type { SponsorItem } from '../../features/home/types/homepage'
 import { cn } from '../../utils/cn'
 
 type SiteFooterProps = {
@@ -15,6 +18,8 @@ type SiteFooterProps = {
 
 export function SiteFooter({ className }: SiteFooterProps) {
   const currentYear = new Date().getFullYear()
+  const [sponsors, setSponsors] = useState<SponsorItem[]>([])
+  const [isSponsorsLoading, setIsSponsorsLoading] = useState(true)
   const gameLinks = [
     'Underage Registration Policy',
     'Terms and Conditions',
@@ -22,7 +27,27 @@ export function SiteFooter({ className }: SiteFooterProps) {
     'Player Rules Agreement',
   ] as const
   const teamLinks = ['About Us', 'Contact Us', 'Sponsors and Partners'] as const
-  const sponsors = ['Panzer', 'Blue Wave', 'Prime Lab', 'Metro', 'Steam', 'Pocari Sweat'] as const
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    void fetchHomepagePublicContent(controller.signal)
+      .then((result) => {
+        setSponsors(result.data.sponsors)
+      })
+      .catch(() => {
+        setSponsors([])
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsSponsorsLoading(false)
+        }
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [])
 
   return (
     <footer
@@ -95,16 +120,57 @@ export function SiteFooter({ className }: SiteFooterProps) {
 
           <div className="sm:col-span-2">
             <p className="text-[10px] font-semibold tracking-[0.02em] text-white/90">Sponsors</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {sponsors.map((item) => (
-                <span
-                  key={item}
-                  className="inline-flex h-5 items-center rounded-[2px] border border-white/12 bg-white/[0.03] px-2 text-[8px] font-semibold uppercase tracking-[0.08em] text-white/78"
-                >
-                  {item}
-                </span>
-              ))}
-            </div>
+            {isSponsorsLoading ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label="Loading sponsors">
+                {Array.from({ length: 4 }, (_, index) => (
+                  <span
+                    key={index}
+                    className="inline-flex h-8 w-28 animate-pulse rounded-[4px] border border-white/10 bg-white/[0.04]"
+                  />
+                ))}
+              </div>
+            ) : null}
+
+            {!isSponsorsLoading && sponsors.length > 0 ? (
+              <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
+                {sponsors.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex min-w-0 items-center gap-2 rounded-[4px] border border-white/12 bg-white/[0.03] px-2 py-1.5"
+                    title={item.description || item.name}
+                  >
+                    {item.pictureUrl ? (
+                      <img
+                        src={item.pictureUrl}
+                        alt=""
+                        className="size-7 shrink-0 rounded-[3px] border border-white/10 object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[3px] border border-white/10 bg-black/25 text-[8px] font-semibold uppercase tracking-[0.08em] text-white/55">
+                        SP
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-[9px] font-semibold uppercase tracking-[0.08em] text-white/78">
+                        {item.name}
+                      </p>
+                      {item.description ? (
+                        <p className="line-clamp-1 text-[8px] leading-3.5 text-white/42">
+                          {item.description}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {!isSponsorsLoading && sponsors.length === 0 ? (
+              <p className="mt-1.5 text-[9px] leading-[1.1] text-white/42">
+                Sponsor highlights will appear here once published from admin.
+              </p>
+            ) : null}
           </div>
         </div>
       </div>

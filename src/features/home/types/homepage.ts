@@ -3,7 +3,27 @@ export type NewsItem = {
   title: string
   subtitle: string
   dateLabel: string
-  imageUrl?: string
+  imageUrl?: string | null
+}
+
+export type AnnouncementItem = {
+  id: string
+  title: string
+  content: string
+  dateLabel: string
+}
+
+export type SponsorItem = {
+  id: string
+  name: string
+  description: string
+  pictureUrl?: string | null
+}
+
+export type HomePublicContent = {
+  news: NewsItem[]
+  announcements: AnnouncementItem[]
+  sponsors: SponsorItem[]
 }
 
 export type TournamentListItem = {

@@ -8,7 +8,11 @@ import {
   type RankingScoreResource,
 } from '../../rankings/services/rankingReadService'
 import type {
+  AnnouncementItem,
   HomeNotificationItem,
+  HomePublicContent,
+  NewsItem,
+  SponsorItem,
   TopBlader,
   TournamentListItem,
 } from '../types/homepage'
@@ -29,6 +33,34 @@ type TournamentResource = {
   organizer_user?: { blader_name?: string | null } | null
   city?: { name?: string | null } | string | null
   location?: { city?: string | null; name?: string | null } | null
+}
+
+type PublicNewsResource = {
+  id: number | string
+  title?: string | null
+  summary?: string | null
+  picture_url?: string | null
+  date_label?: string | null
+}
+
+type PublicAnnouncementResource = {
+  id: number | string
+  title?: string | null
+  content?: string | null
+  date_label?: string | null
+}
+
+type PublicSponsorResource = {
+  id: number | string
+  name?: string | null
+  description?: string | null
+  picture_url?: string | null
+}
+
+type PublicContentFeedResponse = {
+  news?: PublicNewsResource[]
+  announcements?: PublicAnnouncementResource[]
+  sponsors?: PublicSponsorResource[]
 }
 
 type UserNotificationResource = {
@@ -138,6 +170,10 @@ export type DuelStreamStatePayload = {
 
 const homepageInFlightRequests = new Map<string, Promise<unknown>>()
 const DEFAULT_DUEL_CURRENT_TIMEOUT_MS = 30000
+const PUBLIC_CONTENT_CACHE_TTL_MS = 60_000
+
+let cachedPublicContent: HomePublicContent | null = null
+let cachedPublicContentAt = 0
 
 function resolveDuelCurrentTimeoutMs() {
   const envTimeout = Number.parseInt(import.meta.env.VITE_DUEL_CURRENT_TIMEOUT_MS ?? '', 10)
@@ -255,6 +291,34 @@ function toTournamentListItem(resource: TournamentResource): TournamentListItem 
   }
 }
 
+function toNewsItem(resource: PublicNewsResource): NewsItem {
+  return {
+    id: String(resource.id),
+    title: resource.title?.trim() || 'Untitled News',
+    subtitle: resource.summary?.trim() || 'No summary available yet.',
+    dateLabel: resource.date_label?.trim() || 'Recently',
+    imageUrl: resolveApiAssetUrl(resource.picture_url ?? null),
+  }
+}
+
+function toAnnouncementItem(resource: PublicAnnouncementResource): AnnouncementItem {
+  return {
+    id: String(resource.id),
+    title: resource.title?.trim() || 'Announcement',
+    content: resource.content?.trim() || 'No additional details available.',
+    dateLabel: resource.date_label?.trim() || 'Recently',
+  }
+}
+
+function toSponsorItem(resource: PublicSponsorResource): SponsorItem {
+  return {
+    id: String(resource.id),
+    name: resource.name?.trim() || 'Sponsor',
+    description: resource.description?.trim() || '',
+    pictureUrl: resolveApiAssetUrl(resource.picture_url ?? null),
+  }
+}
+
 function toTopBlader(item: RankingScoreResource, index: number): TopBlader {
   const user = item.user
   const pointsValue =
@@ -290,13 +354,52 @@ function toNotificationItem(item: UserNotificationResource): HomeNotificationIte
 export async function fetchHomepageTournaments(
   signal?: AbortSignal,
 ): Promise<HomepageFetchResult<TournamentListItem[]>> {
-  return withInFlightRequest('homepage:tournaments:per_page=5', async () => {
-    const response = await apiRequest<DataEnvelope<TournamentResource[]>>('/tournaments?per_page=5', {
+  return withInFlightRequest('homepage:tournaments:per_page=3', async () => {
+    const response = await apiRequest<DataEnvelope<TournamentResource[]>>('/tournaments?per_page=3', {
       signal,
     })
 
     return {
       data: (response.data ?? []).map(toTournamentListItem),
+      source: 'api',
+    }
+  })
+}
+
+export async function fetchHomepagePublicContent(
+  signal?: AbortSignal,
+  options?: { bypassCache?: boolean },
+): Promise<HomepageFetchResult<HomePublicContent>> {
+  const shouldUseCache =
+    !options?.bypassCache &&
+    cachedPublicContent !== null &&
+    Date.now() - cachedPublicContentAt < PUBLIC_CONTENT_CACHE_TTL_MS
+
+  if (shouldUseCache) {
+    return {
+      data: cachedPublicContent,
+      source: 'api',
+    }
+  }
+
+  return withInFlightRequest('homepage:public-content', async () => {
+    const response = await apiRequest<PublicContentFeedResponse>('/public-home', {
+      signal,
+    })
+
+    const nextContent: HomePublicContent = {
+      news: Array.isArray(response.news) ? response.news.map(toNewsItem) : [],
+      announcements: Array.isArray(response.announcements)
+        ? response.announcements.map(toAnnouncementItem)
+        : [],
+      sponsors: Array.isArray(response.sponsors) ? response.sponsors.map(toSponsorItem) : [],
+    }
+
+    cachedPublicContent = nextContent
+    cachedPublicContentAt = Date.now()
+
+    return {
+      data: nextContent,
       source: 'api',
     }
   })

@@ -8,6 +8,7 @@ import {
   declineHomepageDuel,
   endHomepageDuel,
   fetchHomepageCurrentDuel,
+  fetchHomepagePublicContent,
   openHomepageDuelStream,
   fetchHomepageTopBladers,
   fetchHomepageTournaments,
@@ -22,6 +23,7 @@ import {
   isGuestRole,
 } from '../policies/homeRolePolicy'
 import type {
+  HomePublicContent,
   HomeNotificationItem,
   HomeRole,
   HomeViewer,
@@ -237,6 +239,13 @@ export function useHomepageModules({
   const [tournamentState, setTournamentState] = useState<ModuleState<TournamentListItem[]>>(
     createModuleState([]),
   )
+  const [publicContentState, setPublicContentState] = useState<ModuleState<HomePublicContent>>(
+    createModuleState({
+      news: [],
+      announcements: [],
+      sponsors: [],
+    }),
+  )
   const [topBladersState, setTopBladersState] = useState<ModuleState<TopBlader[]>>(
     createModuleState([]),
   )
@@ -437,6 +446,52 @@ export function useHomepageModules({
             source: 'api',
             errorMessage:
               error instanceof Error ? error.message : 'Unable to load tournaments.',
+          })
+        })
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    startTransition(() => {
+      setPublicContentState((prev) => ({ ...prev, status: 'loading', errorMessage: undefined }))
+    })
+
+    void fetchHomepagePublicContent()
+      .then((result) => {
+        if (cancelled) {
+          return
+        }
+
+        startTransition(() => {
+          setPublicContentState({
+            status: 'success',
+            data: result.data,
+            source: result.source,
+          })
+        })
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return
+        }
+
+        startTransition(() => {
+          setPublicContentState({
+            status: 'error',
+            data: {
+              news: [],
+              announcements: [],
+              sponsors: [],
+            },
+            source: 'api',
+            errorMessage:
+              error instanceof Error ? error.message : 'Unable to load homepage content.',
           })
         })
       })
@@ -1496,9 +1551,31 @@ export function useHomepageModules({
       })
   }
 
+  function retryPublicContent() {
+    setPublicContentState((prev) => ({ ...prev, status: 'loading', errorMessage: undefined }))
+    const controller = new AbortController()
+    void fetchHomepagePublicContent(controller.signal, { bypassCache: true })
+      .then((result) => {
+        setPublicContentState({ status: 'success', data: result.data, source: result.source })
+      })
+      .catch((error: unknown) => {
+        setPublicContentState({
+          status: 'error',
+          data: {
+            news: [],
+            announcements: [],
+            sponsors: [],
+          },
+          source: 'api',
+          errorMessage: error instanceof Error ? error.message : 'Unable to load homepage content.',
+        })
+      })
+  }
+
   return {
     viewer,
     tournamentState,
+    publicContentState,
     topBladersState,
     notificationsState,
     notificationUnreadCount,
@@ -1564,6 +1641,7 @@ export function useHomepageModules({
     handleNotificationsMenuOpenChange,
     handleMarkNotificationRead,
     handleMarkAllNotificationsRead,
+    retryPublicContent,
     retryTournaments,
     retryTopBladers,
   }

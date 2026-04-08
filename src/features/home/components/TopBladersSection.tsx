@@ -38,6 +38,7 @@ export function TopBladersSection({
     <SectionShell
       title="Top Bladers"
       description="Featured leaderboard snapshot"
+      className="self-start"
       action={
         source === 'api' ? (
           <Badge tone="accent">Live</Badge>
@@ -47,7 +48,7 @@ export function TopBladersSection({
       }
       contentClassName="pt-1"
     >
-      <CardInset className="space-y-2 p-2">
+      <CardInset className="space-y-2 p-2.5">
         {errorMessage ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-amber-400/20 bg-amber-300/5 px-3 py-2">
             <p className="text-xs text-amber-100/90">
@@ -86,7 +87,7 @@ export function TopBladersSection({
 
         {!isLoading && items.length > 0 ? (
           <div className="overflow-hidden rounded-sm border border-white/8 bg-black/15">
-            <div className="grid grid-cols-[3rem_minmax(0,1fr)_4.25rem] items-center gap-2 border-b border-white/8 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-bleyd-accent/80">
+            <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_5rem] items-center gap-2.5 border-b border-white/8 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-bleyd-accent/80">
               <span className="text-center">Rank</span>
               <span>Blader</span>
               <span className="text-right">Pts</span>
@@ -94,9 +95,13 @@ export function TopBladersSection({
             {items.map((item, index) => {
               const pointsToneClass = index < 3 ? 'text-bleyd-accent' : 'text-white/85'
               const rowClasses = [
-                'grid grid-cols-[3rem_minmax(0,1fr)_4.25rem] items-center gap-2 px-3 py-2.5',
+                'grid grid-cols-[3.5rem_minmax(0,1fr)_5rem] items-center gap-2.5 px-3 py-3',
                 '[&:not(:last-child)]:border-b [&:not(:last-child)]:border-white/8',
               ]
+
+              if (index < 3) {
+                rowClasses.push('bg-bleyd-accent/[0.03]')
+              }
 
               if (canSelectBlader) {
                 rowClasses.push(
@@ -108,22 +113,24 @@ export function TopBladersSection({
               const rowContent = (
                 <>
                   <div className="text-center">
-                    <div className="font-display text-xs uppercase tracking-[0.05em] text-bleyd-accent">
+                    <div className="font-display text-sm uppercase tracking-[0.04em] text-bleyd-accent">
                       {formatRankLabel(item.rank)}
                     </div>
                   </div>
 
                   <div className="min-w-0">
-                    <div className="truncate font-display text-sm uppercase tracking-[0.04em] text-white">
+                    <div className="truncate font-display text-sm uppercase tracking-[0.06em] text-white">
                       {item.name}
                     </div>
-                    <div className="truncate text-xs uppercase tracking-[0.06em] text-white/50">
+                    <div className="truncate text-[11px] uppercase tracking-[0.08em] text-white/50">
                       {item.city}
                     </div>
                   </div>
 
                   <div className="text-right">
-                    <div className={`whitespace-nowrap text-sm font-semibold uppercase tracking-[0.04em] ${pointsToneClass}`}>
+                    <div
+                      className={`whitespace-nowrap text-sm font-semibold uppercase tracking-[0.06em] ${pointsToneClass}`}
+                    >
                       {item.points}
                     </div>
                   </div>

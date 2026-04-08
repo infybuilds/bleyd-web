@@ -19,7 +19,6 @@ import {
   canReviewParentRequests,
 } from '../../auth/policies/authPolicy'
 import { useActiveProfileSwitcher } from '../../auth/hooks/useActiveProfileSwitcher'
-import { newsItems } from '../data/mockHomepageData'
 import { useHomepageModules } from '../hooks/useHomepageModules'
 import type { TopBlader } from '../types/homepage'
 import { logoutUser } from '../../auth/services/authService'
@@ -85,6 +84,7 @@ export function HomepageShell() {
   const {
     viewer,
     tournamentState,
+    publicContentState,
     topBladersState,
     notificationsState,
     notificationUnreadCount,
@@ -143,6 +143,7 @@ export function HomepageShell() {
     handleMarkNotificationRead,
     handleMarkAllNotificationsRead,
     handleNotificationsMenuOpenChange,
+    retryPublicContent,
     retryTournaments,
     retryTopBladers,
   } = useHomepageModules({
@@ -320,10 +321,22 @@ export function HomepageShell() {
         />
 
         <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
-          <div className="grid gap-3 xl:grid-cols-[22rem_minmax(0,1fr)] 2xl:grid-cols-[22rem_minmax(0,1fr)_23rem]">
+          <div className="grid items-start gap-3 xl:grid-cols-[22rem_minmax(0,1fr)] 2xl:grid-cols-[22rem_minmax(0,1fr)_23rem]">
             <div className="space-y-3">
-              <NewsSection items={newsItems} />
-              <AnnouncementsSection />
+              <NewsSection
+                items={publicContentState.data.news}
+                status={publicContentState.status}
+                source={publicContentState.source}
+                errorMessage={publicContentState.errorMessage}
+                onRetry={retryPublicContent}
+              />
+              <AnnouncementsSection
+                items={publicContentState.data.announcements}
+                status={publicContentState.status}
+                source={publicContentState.source}
+                errorMessage={publicContentState.errorMessage}
+                onRetry={retryPublicContent}
+              />
             </div>
 
             <TournamentSection
@@ -334,7 +347,7 @@ export function HomepageShell() {
               onRetry={retryTournaments}
             />
 
-            <div ref={topBladersSectionRef} className="space-y-3 xl:col-span-2 2xl:col-span-1">
+            <div ref={topBladersSectionRef} className="space-y-3 xl:col-span-2 2xl:col-span-1 2xl:self-center">
               <TopBladersSection
                 items={topBladersState.data}
                 status={topBladersState.status}

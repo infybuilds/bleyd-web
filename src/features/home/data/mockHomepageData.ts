@@ -1,31 +1,9 @@
 import type {
   HomeNotificationItem,
-  NewsItem,
   ShopItem,
   TopBlader,
   TournamentListItem,
 } from '../types/homepage'
-
-export const newsItems: NewsItem[] = [
-  {
-    id: 'pbbl-2025',
-    title: 'Successful PBBL Event',
-    subtitle: 'City of Biñan, Laguna',
-    dateLabel: 'Mar 20, 2025',
-  },
-  {
-    id: 'ranking-update',
-    title: 'New Duel Ranking Season',
-    subtitle: 'National leaderboard refresh',
-    dateLabel: 'Mar 25, 2025',
-  },
-  {
-    id: 'organizer-call',
-    title: 'Organizer Applications Open',
-    subtitle: 'Tournament organizer onboarding',
-    dateLabel: 'Apr 1, 2025',
-  },
-]
 
 export const tournaments: TournamentListItem[] = [
   {

@@ -30,6 +30,7 @@ export function TournamentSection({
     <SectionShell
       title="Tournaments"
       description="Upcoming and active public tournaments"
+      className="self-start"
       action={
         source === 'api' ? (
           <Badge tone="accent">Live</Badge>
@@ -49,7 +50,7 @@ export function TournamentSection({
         </div>
         {isLoading ? (
           <div className="space-y-2" aria-label="Loading tournaments">
-            {Array.from({ length: 4 }, (_, index) => (
+            {Array.from({ length: 3 }, (_, index) => (
               <div
                 key={index}
                 className="h-14 animate-pulse rounded-sm border border-white/8 bg-white/5"
@@ -79,7 +80,7 @@ export function TournamentSection({
 
         {!isLoading && items.length > 0 ? (
           <div className="space-y-2">
-            {items.map((item) => (
+            {items.slice(0, 3).map((item) => (
               <div
                 key={item.id}
                 className="grid gap-2.5 rounded-sm border border-white/8 bg-black/15 px-3 py-2.5 md:grid-cols-[1.8fr_1fr_1fr_0.9fr_auto] md:items-center"

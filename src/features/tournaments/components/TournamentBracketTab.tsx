@@ -410,7 +410,7 @@ export function TournamentBracketTab({
     })
 
     return (
-      <div className="-mx-3 sm:-mx-4">
+      <div className="-mx-3 sm:-mx-4 overflow-x-auto overflow-y-hidden pb-2 [touch-action:pan-x]">
         <CardInset className="w-max min-w-full border-white/10">
           {laneLabel ? (
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/78">

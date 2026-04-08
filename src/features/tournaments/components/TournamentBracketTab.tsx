@@ -410,16 +410,16 @@ export function TournamentBracketTab({
     })
 
     return (
-      <CardInset className="border-white/10">
-        {laneLabel ? (
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/78">
-            {laneLabel}
+      <div className="-mx-3 overflow-x-auto overflow-y-hidden px-3 pb-2 [touch-action:pan-x] sm:mx-0 sm:px-0">
+        <CardInset className="w-max min-w-full border-white/10">
+          {laneLabel ? (
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-white/78">
+              {laneLabel}
+            </p>
+          ) : null}
+          <p className="mb-2 text-[11px] text-white/50 sm:hidden">
+            Swipe horizontally to view the full bracket.
           </p>
-        ) : null}
-        <p className="mb-2 text-[11px] text-white/50 sm:hidden">
-          Swipe horizontally to view the full bracket.
-        </p>
-        <div className="overflow-x-auto pb-2 [touch-action:pan-x]">
           <div className="inline-flex min-w-max snap-x snap-mandatory items-start gap-6 pl-5 pr-4 sm:gap-10 sm:pl-6 sm:pr-6">
             {roundItems.map((round, roundIndex) => {
               const roundMatches = roundMatchMap.get(round.id) ?? []
@@ -538,8 +538,8 @@ export function TournamentBracketTab({
               )
             })}
           </div>
-        </div>
-      </CardInset>
+        </CardInset>
+      </div>
     )
   }
 

@@ -121,48 +121,55 @@ export function SiteFooter({ className }: SiteFooterProps) {
           <div className="sm:col-span-2">
             <p className="text-[10px] font-semibold tracking-[0.02em] text-white/90">Sponsors</p>
             {isSponsorsLoading ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label="Loading sponsors">
+              <div className="mt-1.5 flex items-center gap-1.5 overflow-hidden" aria-label="Loading sponsors">
                 {Array.from({ length: 4 }, (_, index) => (
                   <span
                     key={index}
-                    className="inline-flex h-8 w-28 animate-pulse rounded-[4px] border border-white/10 bg-white/[0.04]"
+                    className="inline-flex h-8 w-28 shrink-0 animate-pulse rounded-[4px] border border-white/10 bg-white/[0.04]"
                   />
                 ))}
               </div>
             ) : null}
 
             {!isSponsorsLoading && sponsors.length > 0 ? (
-              <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
-                {sponsors.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex min-w-0 items-center gap-2 rounded-[4px] border border-white/12 bg-white/[0.03] px-2 py-1.5"
-                    title={item.description || item.name}
-                  >
-                    {item.pictureUrl ? (
-                      <img
-                        src={item.pictureUrl}
-                        alt=""
-                        className="size-7 shrink-0 rounded-[3px] border border-white/10 object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[3px] border border-white/10 bg-black/25 text-[8px] font-semibold uppercase tracking-[0.08em] text-white/55">
-                        SP
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-[9px] font-semibold uppercase tracking-[0.08em] text-white/78">
-                        {item.name}
-                      </p>
-                      {item.description ? (
-                        <p className="line-clamp-1 text-[8px] leading-3.5 text-white/42">
-                          {item.description}
+              <div
+                className="relative mt-1.5 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]"
+              >
+                <div
+                  className="flex items-center gap-2 [animation:marquee_var(--marquee-duration,20s)_linear_infinite] hover:[animation-play-state:paused]"
+                  style={{ '--marquee-duration': `${Math.max(10, sponsors.length * 5)}s` } as React.CSSProperties}
+                >
+                  {[...sponsors, ...sponsors].map((item, index) => (
+                    <div
+                      key={index}
+                      className="flex w-36 shrink-0 items-center gap-2 rounded-[4px] border border-white/12 bg-white/[0.03] px-2 py-1.5"
+                      title={item.description || item.name}
+                    >
+                      {item.pictureUrl ? (
+                        <img
+                          src={item.pictureUrl}
+                          alt=""
+                          className="size-7 shrink-0 rounded-[3px] border border-white/10 object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[3px] border border-white/10 bg-black/25 text-[8px] font-semibold uppercase tracking-[0.08em] text-white/55">
+                          SP
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-[9px] font-semibold uppercase tracking-[0.08em] text-white/78">
+                          {item.name}
                         </p>
-                      ) : null}
+                        {item.description ? (
+                          <p className="line-clamp-1 text-[8px] leading-3.5 text-white/42">
+                            {item.description}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             ) : null}
 

@@ -142,8 +142,13 @@ export type EliminationPodiumEntry = {
 
 export type TournamentStationResource = {
   id: number
+  tournament_id?: number | null
   name?: string | null
+  live_stream_url?: string | null
+  description?: string | null
   is_active?: boolean
+  created_at?: string | null
+  updated_at?: string | null
 }
 
 export type TournamentPlayerResource = {

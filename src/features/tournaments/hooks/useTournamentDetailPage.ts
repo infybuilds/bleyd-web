@@ -9,6 +9,7 @@ import {
   checkInTournamentPlayer,
   confirmTournamentPlayer,
   createTournamentStation,
+  deleteTournamentStation,
   deleteTournamentPlayer,
   fetchTournamentDetailBundle,
   fetchTournamentStandings,
@@ -18,6 +19,7 @@ import {
   registerTournament,
   registerTournamentWithPaymentProof,
   startTournament,
+  updateTournamentStation,
   updateTournamentSwissRounds,
 } from '../services/tournamentDetailService'
 import type {
@@ -49,6 +51,13 @@ import { useTournamentMatchReport } from './useTournamentMatchReport'
 
 type UseTournamentDetailPageOptions = {
   idOrSlug: string | null
+}
+
+type TournamentStationDialogInput = {
+  name: string
+  live_stream_url?: string | null
+  description?: string | null
+  is_active?: boolean
 }
 
 export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOptions) {
@@ -86,8 +95,11 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [assigningMatchToStation, setAssigningMatchToStation] = useState<number | null>(null)
   const [stationAssignErrors, setStationAssignErrors] = useState<Record<number, string>>({})
   const [isStationDialogOpen, setIsStationDialogOpen] = useState(false)
-  const [isCreatingStation, setIsCreatingStation] = useState(false)
-  const [createStationErrorMessage, setCreateStationErrorMessage] = useState<string | null>(null)
+  const [stationDialogMode, setStationDialogMode] = useState<'create' | 'edit'>('create')
+  const [editingStation, setEditingStation] = useState<TournamentStationResource | null>(null)
+  const [isSavingStation, setIsSavingStation] = useState(false)
+  const [isDeletingStation, setIsDeletingStation] = useState(false)
+  const [stationDialogErrorMessage, setStationDialogErrorMessage] = useState<string | null>(null)
   const [isRandomizingSeeds, setIsRandomizingSeeds] = useState(false)
   const [randomizeSeedsError, setRandomizeSeedsError] = useState<string | null>(null)
   const activeTab = resolveDetailTab(searchParams.get('tab'))
@@ -357,9 +369,11 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const playerNameById = useMemo(() => buildPlayerNameById(players), [players])
   const matchesGroupedByRound = useMemo(() => buildMatchesGroupedByRound(matches), [matches])
   const orderedRounds = useMemo(() => getOrderedRounds(rounds), [rounds])
+  const tournamentTypeKey = normalizeFormatKey(tournament?.type?.name)
+  const bracketFormatKey = tournamentTypeKey === 'double_stage' ? 'double_stage' : formatKey
 
-  const isSingleElimination = formatKey === 'single_elimination'
-  const isDoubleElimination = formatKey === 'double_elimination'
+  const isSingleElimination = bracketFormatKey === 'single_elimination'
+  const isDoubleElimination = bracketFormatKey === 'double_elimination'
   const isEliminationFormat = isSingleElimination || isDoubleElimination
 
   const doubleEliminationLanes = useMemo(
@@ -377,10 +391,13 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   const playersCount = tournament?.players_count ?? players.length
   const formatLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
-  const tournamentTypeKey = normalizeFormatKey(tournament?.type?.name)
   const tournamentTypeLabel = tournament?.type?.name
     ? formatLabelFromKey(tournament.type.name)
     : null
+  const bracketTypeLabel =
+    tournamentTypeKey === 'double_stage'
+      ? tournamentTypeLabel ?? formatLabel
+      : formatLabel
   const groupStageLabel =
     tournamentTypeKey === 'double_stage' && tournament?.double_stage_settings?.group_stage_format?.name
       ? formatLabelFromKey(tournament.double_stage_settings.group_stage_format.name)
@@ -593,38 +610,134 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }
 
   function handleStationDialogOpenChange(nextOpen: boolean) {
-    if (isCreatingStation) {
+    if (isSavingStation || isDeletingStation) {
       return
     }
 
     setIsStationDialogOpen(nextOpen)
 
     if (!nextOpen) {
-      setCreateStationErrorMessage(null)
+      setStationDialogErrorMessage(null)
+      setEditingStation(null)
+      setStationDialogMode('create')
     }
   }
 
-  async function handleCreateStation(input: { name: string; is_active?: boolean }) {
-    if (!idOrSlug || !authSession.token || !isOrganizerOwner || isCreatingStation) {
+  function openCreateStationDialog() {
+    if (!isOrganizerOwner) {
+      return
+    }
+
+    setStationDialogMode('create')
+    setEditingStation(null)
+    setStationDialogErrorMessage(null)
+    setIsStationDialogOpen(true)
+  }
+
+  function openEditStationDialog(station: TournamentStationResource) {
+    if (!isOrganizerOwner) {
+      return
+    }
+
+    setStationDialogMode('edit')
+    setEditingStation(station)
+    setStationDialogErrorMessage(null)
+    setIsStationDialogOpen(true)
+  }
+
+  async function handleSubmitStationDialog(input: TournamentStationDialogInput) {
+    if (!idOrSlug || !authSession.token || !isOrganizerOwner || isSavingStation) {
       return false
     }
 
-    setIsCreatingStation(true)
-    setCreateStationErrorMessage(null)
+    const currentMode = stationDialogMode
+    const currentEditingStation = editingStation
+
+    setIsSavingStation(true)
+    setStationDialogErrorMessage(null)
 
     try {
-      const createdStation = await createTournamentStation(idOrSlug, input, authSession.token)
+      const savedStation =
+        currentMode === 'edit' && currentEditingStation
+          ? await updateTournamentStation(idOrSlug, currentEditingStation.id, input, authSession.token)
+          : await createTournamentStation(idOrSlug, input, authSession.token)
 
-      setStations((current) =>
-        [...current, createdStation].sort((left, right) => left.id - right.id),
+      setStations((current) => {
+        if (currentMode === 'edit') {
+          return current
+            .map((station) => (station.id === savedStation.id ? { ...station, ...savedStation } : station))
+            .sort((left, right) => left.id - right.id)
+        }
+
+        return [...current, savedStation].sort((left, right) => left.id - right.id)
+      })
+      setMatches((current) =>
+        current.map((match) =>
+          match.station_id === savedStation.id
+            ? {
+                ...match,
+                station: {
+                  id: savedStation.id,
+                  name: savedStation.name ?? null,
+                  is_active: savedStation.is_active ?? true,
+                },
+              }
+            : match,
+        ),
       )
       setIsStationDialogOpen(false)
+      setEditingStation(null)
+      setStationDialogMode('create')
       return true
     } catch (error) {
-      setCreateStationErrorMessage(resolveApiErrorMessage(error))
+      setStationDialogErrorMessage(resolveApiErrorMessage(error))
       return false
     } finally {
-      setIsCreatingStation(false)
+      setIsSavingStation(false)
+    }
+  }
+
+  async function handleDeleteStation() {
+    if (
+      !idOrSlug ||
+      !authSession.token ||
+      !isOrganizerOwner ||
+      !editingStation ||
+      isDeletingStation
+    ) {
+      return false
+    }
+
+    const stationToDelete = editingStation
+
+    setIsDeletingStation(true)
+    setStationDialogErrorMessage(null)
+
+    try {
+      await deleteTournamentStation(idOrSlug, stationToDelete.id, authSession.token)
+
+      setStations((current) => current.filter((station) => station.id !== stationToDelete.id))
+      setMatches((current) =>
+        current.map((match) =>
+          match.station_id === stationToDelete.id
+            ? { ...match, station_id: null, station: null }
+            : match,
+        ),
+      )
+      setStationAssignErrors((current) => {
+        const next = { ...current }
+        delete next[stationToDelete.id]
+        return next
+      })
+      setIsStationDialogOpen(false)
+      setEditingStation(null)
+      setStationDialogMode('create')
+      return true
+    } catch (error) {
+      setStationDialogErrorMessage(resolveApiErrorMessage(error))
+      return false
+    } finally {
+      setIsDeletingStation(false)
     }
   }
 
@@ -897,8 +1010,8 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       checkInModeLabel,
     },
     bracket: {
-      formatKey,
-      typeLabel: formatLabel,
+      formatKey: bracketFormatKey,
+      typeLabel: bracketTypeLabel,
       rounds,
       matches,
       players,
@@ -941,12 +1054,18 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       isOrganizerOwner,
       isTournamentOngoing,
       isStationDialogOpen,
-      isCreatingStation,
-      createStationErrorMessage,
+      stationDialogMode,
+      editingStation,
+      isSavingStation,
+      isDeletingStation,
+      stationDialogErrorMessage,
       assigningMatchToStation,
       stationAssignErrors,
+      onOpenCreateStationDialog: openCreateStationDialog,
+      onOpenEditStationDialog: openEditStationDialog,
       onStationDialogOpenChange: handleStationDialogOpenChange,
-      onCreateStation: handleCreateStation,
+      onSubmitStationDialog: handleSubmitStationDialog,
+      onDeleteStation: handleDeleteStation,
       onAssignMatchToStation: handleAssignMatchToStation,
     },
     playersTab: {

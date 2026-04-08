@@ -185,6 +185,8 @@ export async function createTournamentStation(
   idOrSlug: string,
   body: {
     name: string
+    live_stream_url?: string | null
+    description?: string | null
     is_active?: boolean
   },
   token?: string | null,
@@ -199,6 +201,40 @@ export async function createTournamentStation(
   )
 
   return response.data
+}
+
+export async function updateTournamentStation(
+  idOrSlug: string,
+  stationId: number,
+  body: {
+    name: string
+    live_stream_url?: string | null
+    description?: string | null
+    is_active?: boolean
+  },
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentStationResource>>(
+    `/tournaments/${idOrSlug}/stations/${stationId}`,
+    {
+      method: 'PATCH',
+      token,
+      body,
+    },
+  )
+
+  return response.data
+}
+
+export async function deleteTournamentStation(
+  idOrSlug: string,
+  stationId: number,
+  token?: string | null,
+) {
+  await apiRequest(`/tournaments/${idOrSlug}/stations/${stationId}`, {
+    method: 'DELETE',
+    token,
+  })
 }
 
 export async function randomizeTournamentSeeds(idOrSlug: string, token?: string | null) {

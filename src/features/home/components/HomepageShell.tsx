@@ -320,9 +320,9 @@ export function HomepageShell() {
           profile={selectedBladerProfile}
         />
 
-        <section className="mt-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
+        <section className="mt-3 overflow-x-hidden rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
           <div className="grid items-start gap-3 xl:grid-cols-[22rem_minmax(0,1fr)] 2xl:grid-cols-[22rem_minmax(0,1fr)_23rem]">
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3">
               <NewsSection
                 items={publicContentState.data.news}
                 status={publicContentState.status}

@@ -142,7 +142,13 @@ export function TournamentOverviewTab({
         </div>
       </CardInset>
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)]">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {facts.map((fact) => (
+          <OverviewFactCard key={fact.label} {...fact} />
+        ))}
+      </div>
+
+      {descriptionCopy ? (
         <CardInset className="border-white/10">
           <div className="mb-3 flex items-center gap-2">
             <ScrollText className="size-4 text-bleyd-accent/80" aria-hidden="true" />
@@ -150,21 +156,9 @@ export function TournamentOverviewTab({
               Description
             </p>
           </div>
-          {descriptionCopy ? (
-            <p className="whitespace-pre-line text-sm leading-6 text-white/74">{descriptionCopy}</p>
-          ) : (
-            <p className="text-sm leading-6 text-white/58">
-              No long-form description has been added for this tournament yet.
-            </p>
-          )}
+          <p className="whitespace-pre-line text-sm leading-6 text-white/74">{descriptionCopy}</p>
         </CardInset>
-
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-          {facts.map((fact) => (
-            <OverviewFactCard key={fact.label} {...fact} />
-          ))}
-        </div>
-      </div>
+      ) : null}
     </div>
   )
 }

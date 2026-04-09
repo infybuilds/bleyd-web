@@ -7,7 +7,7 @@ type AdminLayoutProps = PropsWithChildren
 
 export function AdminLayout({ children }: AdminLayoutProps) {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col overflow-x-hidden">
       <div className="bleyd-page-shell">
         <SiteNavbar sticky allowProfileSwitching />
       </div>

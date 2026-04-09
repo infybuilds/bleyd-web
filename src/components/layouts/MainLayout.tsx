@@ -6,7 +6,7 @@ type MainLayoutProps = PropsWithChildren
 
 export function MainLayout({ children }: MainLayoutProps) {
   return (
-    <div>
+    <div className="overflow-x-hidden">
       {children}
       <div className="bleyd-page-shell bleyd-page-shell--footer">
         <SiteFooter />

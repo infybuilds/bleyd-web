@@ -382,7 +382,7 @@ export function PublicHomeShell() {
                 </div>
               </div>
 
-              <div className="min-w-0">
+              <div className="min-w-0 overflow-x-hidden">
                 <div className="mb-2.5 flex items-center gap-3 text-white/72">
                   <button
                     type="button"

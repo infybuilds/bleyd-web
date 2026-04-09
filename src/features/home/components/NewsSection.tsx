@@ -38,7 +38,7 @@ export function NewsSection({
       action={source === 'api' ? <Badge tone="accent">Live</Badge> : null}
       contentClassName="pt-1"
     >
-      <CardInset className="p-2">
+      <CardInset className="overflow-x-hidden p-2">
         {isLoading ? (
           <div className="flex gap-3 overflow-hidden" aria-label="Loading news">
             {Array.from({ length: 3 }, (_, i) => (

@@ -78,7 +78,7 @@
   }
 
   body {
-    @apply m-0 min-w-80 bg-bleyd-ink text-white antialiased;
+    @apply m-0 min-w-80 overflow-x-hidden bg-bleyd-ink text-white antialiased;
     background-image:
       radial-gradient(circle at 10% 10%, rgb(100 198 194 / 0.14), transparent 42%),
       radial-gradient(circle at 90% 12%, rgb(100 198 194 / 0.08), transparent 36%),

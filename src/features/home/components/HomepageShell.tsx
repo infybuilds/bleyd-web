@@ -202,7 +202,7 @@ export function HomepageShell() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col">
+    <main className="flex min-h-screen flex-col overflow-x-hidden">
       <div className="bleyd-page-shell flex-1">
         <HomeHeader
           role={viewer.role}

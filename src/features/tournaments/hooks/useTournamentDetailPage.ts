@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { getAccountOwnerUserId } from '../../auth/policies/authPolicy'
+import { routePaths } from '../../../routes/route-paths'
 import { useAppSelector } from '../../../store/hooks'
 import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
 import {
@@ -9,6 +10,7 @@ import {
   checkInTournamentPlayer,
   confirmTournamentPlayer,
   createTournamentStation,
+  deleteTournament,
   deleteTournamentStation,
   deleteTournamentPlayer,
   fetchTournamentDetailBundle,
@@ -62,6 +64,7 @@ type TournamentStationDialogInput = {
 
 export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOptions) {
   const authSession = useAppSelector((state) => state.auth)
+  const navigate = useNavigate()
   const activeProfileId = authSession.userId
   const accountOwnerUserId = getAccountOwnerUserId(authSession, { requireAccountProfile: true })
   const [searchParams, setSearchParams] = useSearchParams()
@@ -74,6 +77,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [deleteTargetPlayer, setDeleteTargetPlayer] = useState<TournamentPlayerResource | null>(null)
   const [isDeletingPlayer, setIsDeletingPlayer] = useState(false)
   const [deleteErrorMessage, setDeleteErrorMessage] = useState<string | null>(null)
+  const [isTournamentDeleteDialogOpen, setIsTournamentDeleteDialogOpen] = useState(false)
+  const [isDeletingTournament, setIsDeletingTournament] = useState(false)
+  const [deleteTournamentErrorMessage, setDeleteTournamentErrorMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [standingsErrorMessage, setStandingsErrorMessage] = useState<string | null>(null)
@@ -452,6 +458,11 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       idOrSlug &&
       (normalizeFormatKey(tournament?.status) === 'draft' ||
         normalizeFormatKey(tournament?.status) === 'registration_open'),
+  )
+  const canDeleteTournament = Boolean(
+    idOrSlug &&
+      authSession.token &&
+      tournament?.viewer_can_delete === true,
   )
 
   const tabs: TournamentDetailTabOption[] = useMemo(() => {
@@ -941,6 +952,45 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
   }
 
+  function openDeleteTournamentDialog() {
+    if (!canDeleteTournament || isDeletingTournament) {
+      return
+    }
+
+    setDeleteTournamentErrorMessage(null)
+    setIsTournamentDeleteDialogOpen(true)
+  }
+
+  function handleTournamentDeleteDialogOpenChange(nextOpen: boolean) {
+    if (isDeletingTournament) {
+      return
+    }
+
+    setIsTournamentDeleteDialogOpen(nextOpen)
+
+    if (!nextOpen) {
+      setDeleteTournamentErrorMessage(null)
+    }
+  }
+
+  async function handleDeleteTournament() {
+    if (!idOrSlug || !authSession.token || !canDeleteTournament || isDeletingTournament) {
+      return
+    }
+
+    setIsDeletingTournament(true)
+    setDeleteTournamentErrorMessage(null)
+
+    try {
+      await deleteTournament(idOrSlug, authSession.token)
+      navigate(routePaths.tournaments, { replace: true })
+    } catch (error) {
+      setDeleteTournamentErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setIsDeletingTournament(false)
+    }
+  }
+
   return {
     activeTab,
     tabs,
@@ -962,11 +1012,22 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       statusLabel,
       scheduleLabel,
       isOrganizerOwner,
+      canDeleteTournament,
+      isDeletingTournament,
       showEditButton,
       isStartingTournament,
       isTournamentOngoing,
       canStartTournament,
+      onOpenDeleteDialog: openDeleteTournamentDialog,
       onStartTournament: handleStartTournament,
+    },
+    deleteDialog: {
+      open: isTournamentDeleteDialogOpen,
+      title: tournament?.title || 'Tournament',
+      deleteErrorMessage: deleteTournamentErrorMessage,
+      isDeletingTournament,
+      onOpenChange: handleTournamentDeleteDialogOpenChange,
+      onDeleteTournament: handleDeleteTournament,
     },
     viewerAccess: {
       show: showViewerAccessCard,

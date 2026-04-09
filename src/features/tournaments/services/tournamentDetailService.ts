@@ -130,6 +130,13 @@ export async function startTournament(idOrSlug: string, token?: string | null) {
   return response.data
 }
 
+export async function deleteTournament(idOrSlug: string, token?: string | null) {
+  await apiRequest(`/tournaments/${idOrSlug}`, {
+    method: 'DELETE',
+    token,
+  })
+}
+
 export async function generateSwissNextRound(idOrSlug: string, token?: string | null) {
   await apiRequest(`/tournaments/${idOrSlug}/bracket/swiss/generate-next-round`, {
     method: 'POST',

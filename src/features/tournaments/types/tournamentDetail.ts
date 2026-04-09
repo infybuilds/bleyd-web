@@ -78,6 +78,7 @@ export type TournamentResource = {
     checked_in_at?: string | null
   } | null
   viewer_can_open?: boolean | null
+  viewer_can_delete?: boolean | null
   viewer_requires_check_in?: boolean | null
   viewer_waiting_for_admin_check_in?: boolean | null
 }

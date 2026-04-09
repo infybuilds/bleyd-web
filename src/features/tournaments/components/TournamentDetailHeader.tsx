@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Play, SquarePen, Trophy, UserRound } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Play, SquarePen, Trash2, Trophy, UserRound } from 'lucide-react'
 
 import { Badge } from '../../../components/ui/badge'
 import { routePaths } from '../../../routes/route-paths'
@@ -12,10 +12,13 @@ type TournamentDetailHeaderProps = {
   statusLabel: string
   scheduleLabel: string
   isOrganizerOwner: boolean
+  canDeleteTournament: boolean
+  isDeletingTournament: boolean
   showEditButton: boolean
   isStartingTournament: boolean
   isTournamentOngoing: boolean
   canStartTournament: boolean
+  onOpenDeleteDialog: () => void
   onStartTournament: () => void
 }
 
@@ -27,10 +30,13 @@ export function TournamentDetailHeader({
   statusLabel,
   scheduleLabel,
   isOrganizerOwner,
+  canDeleteTournament,
+  isDeletingTournament,
   showEditButton,
   isStartingTournament,
   isTournamentOngoing,
   canStartTournament,
+  onOpenDeleteDialog,
   onStartTournament,
 }: TournamentDetailHeaderProps) {
   return (
@@ -73,6 +79,17 @@ export function TournamentDetailHeader({
             <SquarePen className="size-3.5" aria-hidden="true" />
             Edit
           </Link>
+        ) : null}
+        {canDeleteTournament ? (
+          <button
+            type="button"
+            onClick={onOpenDeleteDialog}
+            disabled={isDeletingTournament}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-red-500/45 bg-red-500/10 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-red-200 transition hover:border-red-500/75 hover:bg-red-500/18 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Trash2 className="size-3.5" aria-hidden="true" />
+            {isDeletingTournament ? 'Deleting…' : 'Delete'}
+          </button>
         ) : null}
         {isOrganizerOwner ? (
           <button

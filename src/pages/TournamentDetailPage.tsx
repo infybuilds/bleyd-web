@@ -5,6 +5,7 @@ import { MainLayout } from '../components/layouts/MainLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { TournamentBracketTab } from '../features/tournaments/components/TournamentBracketTab'
 import { TournamentConfirmationsTab } from '../features/tournaments/components/TournamentConfirmationsTab'
+import { TournamentDeleteDialog } from '../features/tournaments/components/TournamentDeleteDialog'
 import { TournamentDetailHeader } from '../features/tournaments/components/TournamentDetailHeader'
 import { TournamentDetailTabNav } from '../features/tournaments/components/TournamentDetailTabNav'
 import { TournamentMatchReportModal } from '../features/tournaments/components/TournamentMatchReportModal'
@@ -113,6 +114,7 @@ export function TournamentDetailPage() {
             reportErrorMessage={detailPage.matchModal.reportErrorMessage}
             onSubmit={detailPage.matchModal.onSubmit}
           />
+          <TournamentDeleteDialog {...detailPage.deleteDialog} />
         </main>
       </AuthenticatedPageShell>
     </MainLayout>

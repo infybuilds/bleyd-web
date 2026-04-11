@@ -7,6 +7,7 @@ import {
   resolveRankingBoard,
   type RankingScoreResource,
 } from '../../rankings/services/rankingReadService'
+import { stripRichTextToPlainText } from '../../editorial/utils/richText'
 import type {
   AnnouncementItem,
   HomeNotificationItem,
@@ -39,6 +40,7 @@ type PublicNewsResource = {
   id: number | string
   title?: string | null
   summary?: string | null
+  description?: string | null
   picture_url?: string | null
   date_label?: string | null
 }
@@ -292,20 +294,28 @@ function toTournamentListItem(resource: TournamentResource): TournamentListItem 
 }
 
 function toNewsItem(resource: PublicNewsResource): NewsItem {
+  const summary = resource.summary?.trim() || 'No summary available yet.'
+  const bodyHtml = resource.description?.trim() || ''
+
   return {
     id: String(resource.id),
     title: resource.title?.trim() || 'Untitled News',
-    subtitle: resource.summary?.trim() || 'No summary available yet.',
+    summary,
+    bodyHtml,
     dateLabel: resource.date_label?.trim() || 'Recently',
     imageUrl: resolveApiAssetUrl(resource.picture_url ?? null),
   }
 }
 
 function toAnnouncementItem(resource: PublicAnnouncementResource): AnnouncementItem {
+  const contentHtml = resource.content?.trim() || ''
+  const contentPreview = stripRichTextToPlainText(contentHtml) || 'No additional details available.'
+
   return {
     id: String(resource.id),
     title: resource.title?.trim() || 'Announcement',
-    content: resource.content?.trim() || 'No additional details available.',
+    contentHtml,
+    contentPreview,
     dateLabel: resource.date_label?.trim() || 'Recently',
   }
 }

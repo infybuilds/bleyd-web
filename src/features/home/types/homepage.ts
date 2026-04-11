@@ -1,7 +1,8 @@
 export type NewsItem = {
   id: string
   title: string
-  subtitle: string
+  summary: string
+  bodyHtml: string
   dateLabel: string
   imageUrl?: string | null
 }
@@ -9,7 +10,8 @@ export type NewsItem = {
 export type AnnouncementItem = {
   id: string
   title: string
-  content: string
+  contentHtml: string
+  contentPreview: string
   dateLabel: string
 }
 

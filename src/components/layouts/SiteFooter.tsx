@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 
 import bleydTextDarkMode from '../../assets/branding/bleyd-text-dark-mode.png'
+import logoOnly from '../../assets/branding/logo-only.png'
 import { fetchHomepagePublicContent } from '../../features/home/services/homepageService'
 import type { SponsorItem } from '../../features/home/types/homepage'
 import { cn } from '../../utils/cn'
@@ -52,23 +53,30 @@ export function SiteFooter({ className }: SiteFooterProps) {
   return (
     <footer
       className={cn(
-        'mt-4 rounded-md border border-bleyd-accent/22 bg-[#01090b] px-3 py-3.5 sm:px-4 sm:py-4',
+        'mt-4 rounded-md border border-bleyd-accent/22 bg-[#01090b] px-3 py-3 sm:px-4 sm:py-4',
         className,
       )}
     >
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <div className="flex self-stretch flex-col items-center justify-center gap-2 text-center">
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+        <div className="flex self-stretch flex-col items-center justify-center gap-1.5 text-center sm:gap-2">
           <div className="flex items-center justify-center">
+            <img
+              src={logoOnly}
+              alt="Bleyd"
+              width={48}
+              height={48}
+              className="size-12 object-contain sm:hidden"
+            />
             <img
               src={bleydTextDarkMode}
               alt="Bleyd"
               width={240}
               height={54}
-              className="h-10 w-[178px] object-cover object-center sm:w-[194px]"
+              className="hidden h-10 w-[178px] object-cover object-center sm:block sm:w-[194px]"
             />
           </div>
 
-          <p className="max-w-[30rem] text-[10px] italic leading-4 text-white/58">
+          <p className="hidden max-w-[30rem] text-[10px] italic leading-4 text-white/58 sm:block">
             Through BLEYD, you are not just participating. You are building a legacy.
           </p>
 
@@ -90,7 +98,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
             ))}
           </div>
 
-          <p className="text-[9px] leading-3.5 text-white/42">
+          <p className="text-[9px] leading-3 text-white/42 sm:leading-3.5">
             Copyright {currentYear} Ambitious Mind. All rights reserved.
           </p>
         </div>
@@ -142,13 +150,15 @@ export function SiteFooter({ className }: SiteFooterProps) {
                   {[...sponsors, ...sponsors].map((item, index) => (
                     <div
                       key={index}
-                      className="mr-2 flex w-36 shrink-0 items-center gap-2 rounded-[4px] border border-white/12 bg-white/[0.03] px-2 py-1.5"
+                      className="mr-2 flex w-32 shrink-0 items-center gap-2 rounded-[4px] border border-white/12 bg-white/[0.03] px-2 py-1.5 sm:w-36"
                       title={item.description || item.name}
                     >
                       {item.pictureUrl ? (
                         <img
                           src={item.pictureUrl}
                           alt=""
+                          width={28}
+                          height={28}
                           className="size-7 shrink-0 rounded-[3px] border border-white/10 object-cover"
                           loading="lazy"
                         />

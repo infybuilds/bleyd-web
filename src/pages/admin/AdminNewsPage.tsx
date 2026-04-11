@@ -4,6 +4,7 @@ import { Newspaper, Plus, Pencil, Trash2 } from 'lucide-react'
 import { Badge } from '../../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
+import { RichTextEditor } from '../../features/editorial/components/RichTextEditor'
 import {
   fetchNewsArticles,
   createNewsArticle,
@@ -165,7 +166,7 @@ export function AdminNewsPage() {
 
           <CardInset className="border-white/10 bg-black/25 p-0">
             {isLoading ? (
-              <div className="px-4 py-5 text-sm text-white/72">Loading news articles...</div>
+              <div className="px-4 py-5 text-sm text-white/72">Loading news articles…</div>
             ) : errorMessage ? (
               <div className="px-4 py-5 text-sm text-[#f2b36f]">{errorMessage}</div>
             ) : articles.length === 0 ? (
@@ -225,42 +226,53 @@ export function AdminNewsPage() {
 
       {/* Create / Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open && !isSubmitting) setDialogOpen(false) }}>
-        <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-lg" aria-describedby={undefined}>
+        <DialogContent
+          className="max-h-[90vh] overflow-hidden overscroll-contain border-white/12 bg-[#0e1117] text-white sm:max-w-2xl"
+          aria-describedby={undefined}
+        >
           <DialogHeader>
             <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
               {editingArticle ? 'Edit News Article' : 'New News Article'}
             </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-3">
+          <div className="space-y-4 overflow-y-auto pr-1">
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Title *</label>
-              <input type="text" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" placeholder="Article title" />
+              <label htmlFor="news-title" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Title *</label>
+              <input id="news-title" name="title" autoComplete="off" type="text" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" placeholder="Article title" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Summary *</label>
-              <input type="text" value={form.summary} onChange={(e) => setForm((f) => ({ ...f, summary: e.target.value }))} maxLength={500} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" placeholder="Short summary" />
+              <label htmlFor="news-summary" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Summary *</label>
+              <textarea id="news-summary" name="summary" autoComplete="off" value={form.summary} onChange={(e) => setForm((f) => ({ ...f, summary: e.target.value }))} rows={3} maxLength={500} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" placeholder="Short teaser shown on the homepage card…" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Description</label>
-              <textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} rows={4} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" placeholder="Full article content..." />
+              <label htmlFor="news-description" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Description</label>
+              <RichTextEditor
+                id="news-description"
+                value={form.description}
+                onChange={(description) => setForm((f) => ({ ...f, description }))}
+                placeholder="Full article content with headings, lists, links, and highlights…"
+              />
+              <p className="text-[11px] leading-5 text-white/48">
+                Supports H1-H3, bold, italic, underline, highlight, bullet/numbered lists, and links. Formatting is cleaned on save.
+              </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Status</label>
-                <select value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as 'active' | 'inactive' }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50">
+                <label htmlFor="news-status" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Status</label>
+                <select id="news-status" name="status" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as 'active' | 'inactive' }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50">
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Expires at</label>
-                <input type="datetime-local" value={form.expires_at} onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" />
+                <label htmlFor="news-expires-at" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Expires at</label>
+                <input id="news-expires-at" name="expires_at" autoComplete="off" type="datetime-local" value={form.expires_at} onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" />
               </div>
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Picture</label>
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setForm((f) => ({ ...f, picture: e.target.files?.[0] ?? null }))} className="w-full text-sm text-white/70 file:mr-3 file:rounded-sm file:border file:border-white/15 file:bg-black/30 file:px-3 file:py-1.5 file:text-xs file:text-white/70" />
+              <label htmlFor="news-picture" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Picture</label>
+              <input id="news-picture" name="picture" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setForm((f) => ({ ...f, picture: e.target.files?.[0] ?? null }))} className="w-full text-sm text-white/70 file:mr-3 file:rounded-sm file:border file:border-white/15 file:bg-black/30 file:px-3 file:py-1.5 file:text-xs file:text-white/70" />
             </div>
           </div>
 
@@ -271,7 +283,7 @@ export function AdminNewsPage() {
               Cancel
             </button>
             <button type="button" onClick={() => void handleSubmit()} disabled={isSubmitting} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-[#7bd7d3] disabled:cursor-not-allowed disabled:opacity-60">
-              {isSubmitting ? 'Saving...' : editingArticle ? 'Update' : 'Create'}
+              {isSubmitting ? 'Saving…' : editingArticle ? 'Update' : 'Create'}
             </button>
           </DialogFooter>
         </DialogContent>

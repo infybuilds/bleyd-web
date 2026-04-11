@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BellRing, Megaphone } from 'lucide-react'
+import { BellRing, ChevronLeft, ChevronRight, Megaphone } from 'lucide-react'
 
 import type { AnnouncementItem } from '../types/homepage'
 
@@ -12,6 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../components/ui/dialog'
+import { RichTextContent } from '../../editorial/components/RichTextContent'
+import { useAutoAdvanceCarousel } from '../hooks/useAutoAdvanceCarousel'
 import { SectionShell } from './SectionShell'
 
 type AnnouncementsSectionProps = {
@@ -31,6 +33,20 @@ export function AnnouncementsSection({
 }: AnnouncementsSectionProps) {
   const isLoading = status === 'loading'
   const [selected, setSelected] = useState<AnnouncementItem | null>(null)
+  const {
+    activeIndex,
+    goTo,
+    goToNext,
+    goToPrevious,
+    pauseAutoPlay,
+    resumeAutoPlay,
+    handleTouchStart,
+    handleTouchEnd,
+  } = useAutoAdvanceCarousel({
+    itemCount: items.length,
+    autoPlay: !isLoading && !errorMessage && !selected,
+  })
+  const activeItem = items[activeIndex] ?? null
 
   return (
     <SectionShell
@@ -70,44 +86,104 @@ export function AnnouncementsSection({
           </div>
         ) : null}
 
-        {!isLoading && !errorMessage && items.length > 0 ? (
-          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [touch-action:pan-x]">
-            {items.map((item, index) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSelected(item)}
-                className="w-[220px] shrink-0 snap-start rounded-sm border border-white/8 bg-black/15 p-3 text-left transition hover:border-white/20 hover:bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
-              >
-                <div className="flex items-start gap-2.5">
-                  <div className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-sm border border-bleyd-accent/20 bg-bleyd-accent/6 text-bleyd-accent">
-                    {index === 0 ? (
-                      <Megaphone className="size-3.5" aria-hidden="true" />
-                    ) : (
-                      <BellRing className="size-3.5" aria-hidden="true" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-xs font-semibold uppercase tracking-[0.08em] text-white">
-                      {item.title}
-                    </p>
-                    <p className="mt-1 line-clamp-3 text-xs leading-5 text-white/62">
-                      {item.content}
-                    </p>
-                    <span className="mt-1.5 block text-[10px] uppercase tracking-[0.12em] text-white/42">
-                      {item.dateLabel}
+        {!isLoading && !errorMessage && activeItem ? (
+          <div
+            className="space-y-3 [touch-action:pan-y]"
+            onMouseEnter={pauseAutoPlay}
+            onMouseLeave={resumeAutoPlay}
+            onFocusCapture={pauseAutoPlay}
+            onBlurCapture={resumeAutoPlay}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          >
+            <button
+              type="button"
+              onClick={() => setSelected(activeItem)}
+              className="w-full rounded-sm border border-white/8 bg-black/15 p-3.5 text-left transition hover:border-white/20 hover:bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 sm:p-4"
+            >
+              <div className="flex items-start gap-3">
+                <div className="inline-flex size-10 shrink-0 items-center justify-center rounded-sm border border-bleyd-accent/20 bg-bleyd-accent/6 text-bleyd-accent">
+                  {activeIndex === 0 ? (
+                    <Megaphone className="size-4" aria-hidden="true" />
+                  ) : (
+                    <BellRing className="size-4" aria-hidden="true" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge tone="muted" className="px-2 text-[9px] tracking-[0.12em]">
+                      {activeIndex + 1} / {items.length}
+                    </Badge>
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-white/42">
+                      {activeItem.dateLabel}
                     </span>
                   </div>
+
+                  <div className="space-y-2">
+                    <p className="text-sm font-semibold uppercase tracking-[0.08em] text-white sm:text-base">
+                      {activeItem.title}
+                    </p>
+                    <p className="line-clamp-5 text-sm leading-6 text-white/66">
+                      {activeItem.contentPreview}
+                    </p>
+                  </div>
+
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/85">
+                    Tap to read full notice
+                  </p>
                 </div>
-              </button>
-            ))}
+              </div>
+            </button>
+
+            {items.length > 1 ? (
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="muted"
+                    size="sm"
+                    onClick={goToPrevious}
+                    className="h-8 w-8 px-0"
+                    aria-label="Previous announcement"
+                  >
+                    <ChevronLeft className="size-4" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="muted"
+                    size="sm"
+                    onClick={goToNext}
+                    className="h-8 w-8 px-0"
+                    aria-label="Next announcement"
+                  >
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </Button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {items.map((item, index) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => goTo(index)}
+                      aria-label={`Show announcement ${index + 1}`}
+                      aria-current={index === activeIndex}
+                      className={
+                        index === activeIndex
+                          ? 'h-2.5 w-6 rounded-full bg-bleyd-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black'
+                          : 'h-2.5 w-2.5 rounded-full bg-white/22 transition hover:bg-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black'
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </CardInset>
 
       <Dialog open={!!selected} onOpenChange={() => setSelected(null)}>
         <DialogContent
-          className="border-white/12 bg-[#0e1117] text-white sm:max-w-lg"
+          className="max-h-[85vh] overscroll-contain border-white/12 bg-[#0e1117] text-white sm:max-w-lg"
           aria-describedby={undefined}
         >
           <DialogHeader>
@@ -115,7 +191,9 @@ export function AnnouncementsSection({
               {selected?.title}
             </DialogTitle>
           </DialogHeader>
-          <p className="text-sm leading-6 text-white/80">{selected?.content}</p>
+          <div className="max-h-[38vh] overflow-y-auto pr-1">
+            <RichTextContent html={selected?.contentHtml} />
+          </div>
           <p className="text-[10px] uppercase tracking-[0.12em] text-bleyd-accent/80">
             {selected?.dateLabel}
           </p>

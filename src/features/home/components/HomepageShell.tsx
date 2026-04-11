@@ -347,7 +347,7 @@ export function HomepageShell() {
               onRetry={retryTournaments}
             />
 
-            <div ref={topBladersSectionRef} className="space-y-3 xl:col-span-2 2xl:col-span-1 2xl:self-center">
+            <div ref={topBladersSectionRef} className="space-y-3 xl:col-span-2 2xl:col-span-1 2xl:self-start">
               <TopBladersSection
                 items={topBladersState.data}
                 status={topBladersState.status}

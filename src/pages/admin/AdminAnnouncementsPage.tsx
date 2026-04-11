@@ -4,6 +4,8 @@ import { Megaphone, Plus, Pencil, Trash2 } from 'lucide-react'
 import { Badge } from '../../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
+import { stripRichTextToPlainText } from '../../features/editorial/utils/richText'
+import { RichTextEditor } from '../../features/editorial/components/RichTextEditor'
 import {
   fetchAnnouncements,
   createAnnouncement,
@@ -85,7 +87,7 @@ export function AdminAnnouncementsPage() {
 
   async function handleSubmit() {
     if (isSubmitting) return
-    if (!form.title.trim() || !form.content.trim()) {
+    if (!form.title.trim() || !stripRichTextToPlainText(form.content).trim()) {
       setFormError('Title and content are required.')
       return
     }
@@ -213,33 +215,45 @@ export function AdminAnnouncementsPage() {
       </Card>
 
       <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open && !isSubmitting) setDialogOpen(false) }}>
-        <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-lg" aria-describedby={undefined}>
+        <DialogContent
+          className="max-h-[90vh] overflow-hidden overscroll-contain border-white/12 bg-[#0e1117] text-white sm:max-w-2xl"
+          aria-describedby={undefined}
+        >
           <DialogHeader>
             <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
               {editingItem ? 'Edit Announcement' : 'New Announcement'}
             </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-3">
+          <div className="space-y-4 overflow-y-auto pr-1">
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Title *</label>
-              <input type="text" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" placeholder="Announcement title" />
+              <label htmlFor="announcement-title" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Title *</label>
+              <input id="announcement-title" name="title" autoComplete="off" type="text" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" placeholder="Announcement title" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Content *</label>
-              <textarea value={form.content} onChange={(e) => setForm((f) => ({ ...f, content: e.target.value }))} rows={4} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" placeholder="Announcement content..." />
+              <label htmlFor="announcement-content" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Content *</label>
+              <RichTextEditor
+                id="announcement-content"
+                value={form.content}
+                onChange={(content) => setForm((f) => ({ ...f, content }))}
+                minHeightClassName="min-h-[13rem]"
+                placeholder="Announcement content with headings, lists, links, and highlights…"
+              />
+              <p className="text-[11px] leading-5 text-white/48">
+                Supports H1-H3, bold, italic, underline, highlight, bullet/numbered lists, and links. Formatting is cleaned on save.
+              </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Status</label>
-                <select value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as 'active' | 'inactive' }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50">
+                <label htmlFor="announcement-status" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Status</label>
+                <select id="announcement-status" name="status" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as 'active' | 'inactive' }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50">
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Expires at</label>
-                <input type="datetime-local" value={form.expires_at} onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" />
+                <label htmlFor="announcement-expires-at" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Expires at</label>
+                <input id="announcement-expires-at" name="expires_at" autoComplete="off" type="datetime-local" value={form.expires_at} onChange={(e) => setForm((f) => ({ ...f, expires_at: e.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none focus:ring-1 focus:ring-bleyd-accent/50" />
               </div>
             </div>
           </div>

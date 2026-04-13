@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Check, Loader2, ShieldCheck, X } from 'lucide-react'
 
@@ -7,6 +7,12 @@ import { MainLayout } from '../components/layouts/MainLayout'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog'
 import {
   fetchPendingParentRequests,
   fetchRequestImageBlob,
@@ -49,6 +55,8 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
   const [actioningRequestId, setActioningRequestId] = useState<number | null>(null)
   const [viewingImageUrl, setViewingImageUrl] = useState<string | null>(null)
+  const [proofModal, setProofModal] = useState<{ blobUrl: string; label: string } | null>(null)
+  const blobUrlRef = useRef<string | null>(null)
 
   async function loadRequests() {
     setIsLoading(true)
@@ -68,7 +76,15 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
     void loadRequests()
   }, [])
 
-  async function handleViewImage(imageUrl: string) {
+  function closeProofModal() {
+    setProofModal(null)
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current)
+      blobUrlRef.current = null
+    }
+  }
+
+  async function handleViewImage(imageUrl: string, label: string) {
     if (viewingImageUrl === imageUrl) {
       return
     }
@@ -78,12 +94,11 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
     try {
       const blob = await fetchRequestImageBlob(imageUrl)
       const objectUrl = URL.createObjectURL(blob)
-      const tab = window.open(objectUrl, '_blank')
-      if (tab) {
-        tab.addEventListener('load', () => URL.revokeObjectURL(objectUrl), { once: true })
-      } else {
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current)
       }
+      blobUrlRef.current = objectUrl
+      setProofModal({ blobUrl: objectUrl, label })
     } catch {
       setFeedbackMessage('Unable to load image. Please try again.')
     } finally {
@@ -212,7 +227,7 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
                                 <button
                                   type="button"
                                   disabled={viewingImageUrl === request.id_front_image_url}
-                                  onClick={() => void handleViewImage(request.id_front_image_url!)}
+                                  onClick={() => void handleViewImage(request.id_front_image_url!, 'Primary Proof')}
                                   className="text-bleyd-accent hover:underline disabled:opacity-60"
                                 >
                                   {viewingImageUrl === request.id_front_image_url ? 'Loading…' : 'View primary proof'}
@@ -222,7 +237,7 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
                                 <button
                                   type="button"
                                   disabled={viewingImageUrl === request.id_back_image_url}
-                                  onClick={() => void handleViewImage(request.id_back_image_url!)}
+                                  onClick={() => void handleViewImage(request.id_back_image_url!, 'Secondary Proof')}
                                   className="text-bleyd-accent hover:underline disabled:opacity-60"
                                 >
                                   {viewingImageUrl === request.id_back_image_url ? 'Loading…' : 'View secondary proof'}
@@ -277,6 +292,22 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
               )}
             </CardContent>
           </Card>
+      <Dialog open={proofModal !== null} onOpenChange={(open) => { if (!open) closeProofModal() }}>
+        <DialogContent className="max-w-3xl" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>{proofModal?.label ?? 'Proof Image'}</DialogTitle>
+          </DialogHeader>
+          {proofModal ? (
+            <div className="flex items-center justify-center overflow-hidden rounded-md bg-black/40">
+              <img
+                src={proofModal.blobUrl}
+                alt={proofModal.label}
+                className="max-h-[70vh] w-auto object-contain"
+              />
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </section>
   )
 

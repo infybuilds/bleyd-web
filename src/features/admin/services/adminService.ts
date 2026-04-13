@@ -239,6 +239,15 @@ export async function fetchPendingParentRequests() {
   }
 }
 
+export async function fetchRequestImageBlob(imageUrl: string): Promise<Blob> {
+  try {
+    const response = await apiAxios.get<Blob>(imageUrl, { responseType: 'blob' })
+    return response.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load image.'))
+  }
+}
+
 export async function reviewParentRequest(
   requestId: number,
   status: 'approved' | 'declined',

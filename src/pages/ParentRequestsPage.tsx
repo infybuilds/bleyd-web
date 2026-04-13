@@ -9,6 +9,7 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import {
   fetchPendingParentRequests,
+  fetchRequestImageBlob,
   reviewParentRequest,
   type ParentRequestItem,
 } from '../features/admin/services/adminService'
@@ -47,6 +48,7 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
   const [actioningRequestId, setActioningRequestId] = useState<number | null>(null)
+  const [viewingImageUrl, setViewingImageUrl] = useState<string | null>(null)
 
   async function loadRequests() {
     setIsLoading(true)
@@ -65,6 +67,29 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
   useEffect(() => {
     void loadRequests()
   }, [])
+
+  async function handleViewImage(imageUrl: string) {
+    if (viewingImageUrl === imageUrl) {
+      return
+    }
+
+    setViewingImageUrl(imageUrl)
+
+    try {
+      const blob = await fetchRequestImageBlob(imageUrl)
+      const objectUrl = URL.createObjectURL(blob)
+      const tab = window.open(objectUrl, '_blank')
+      if (tab) {
+        tab.addEventListener('load', () => URL.revokeObjectURL(objectUrl), { once: true })
+      } else {
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+      }
+    } catch {
+      setFeedbackMessage('Unable to load image. Please try again.')
+    } finally {
+      setViewingImageUrl(null)
+    }
+  }
 
   async function handleReview(requestId: number, status: 'approved' | 'declined') {
     if (actioningRequestId !== null) {
@@ -184,24 +209,24 @@ export function ParentRequestsPage({ standalone = true }: ParentRequestsPageProp
                           {(request.id_front_image_url || request.id_back_image_url) ? (
                             <div className="mt-2 flex flex-wrap gap-2 text-xs">
                               {request.id_front_image_url ? (
-                                <a
-                                  href={request.id_front_image_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-bleyd-accent hover:underline"
+                                <button
+                                  type="button"
+                                  disabled={viewingImageUrl === request.id_front_image_url}
+                                  onClick={() => void handleViewImage(request.id_front_image_url!)}
+                                  className="text-bleyd-accent hover:underline disabled:opacity-60"
                                 >
-                                  View primary proof
-                                </a>
+                                  {viewingImageUrl === request.id_front_image_url ? 'Loading…' : 'View primary proof'}
+                                </button>
                               ) : null}
                               {request.id_back_image_url ? (
-                                <a
-                                  href={request.id_back_image_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-bleyd-accent hover:underline"
+                                <button
+                                  type="button"
+                                  disabled={viewingImageUrl === request.id_back_image_url}
+                                  onClick={() => void handleViewImage(request.id_back_image_url!)}
+                                  className="text-bleyd-accent hover:underline disabled:opacity-60"
                                 >
-                                  View secondary proof
-                                </a>
+                                  {viewingImageUrl === request.id_back_image_url ? 'Loading…' : 'View secondary proof'}
+                                </button>
                               ) : null}
                             </div>
                           ) : null}

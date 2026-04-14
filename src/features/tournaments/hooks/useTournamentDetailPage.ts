@@ -188,7 +188,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     [matches, rounds, tournament],
   )
 
-  const canLoadStandings = formatKey === 'swiss' || formatKey === 'round_robin'
+  const isDoubleStage = normalizeFormatKey(tournament?.type?.name) === 'double_stage'
+  const canLoadStandings =
+    formatKey === 'swiss' || formatKey === 'round_robin' || isDoubleStage
   const viewerPlayerStatusKey = normalizeFormatKey(tournament?.viewer_player?.status)
   const viewerPlayerCheckedInAt = tournament?.viewer_player?.checked_in_at ?? null
   const requiresCheckIn = tournament?.registration?.require_check_in === true
@@ -498,6 +500,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setMatches,
     setPlayers,
     resolveErrorMessage: resolveApiErrorMessage,
+    onAfterReport: () => setReloadKey((current) => current + 1),
   })
 
   async function handleStartTournament() {

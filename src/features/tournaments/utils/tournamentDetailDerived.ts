@@ -89,6 +89,11 @@ export function getDoubleEliminationLanes(
   const finals: TournamentRoundResource[] = []
 
   orderedRounds.forEach((round) => {
+    if (round.group_name === 'Grand Finals') {
+      finals.push(round)
+      return
+    }
+
     const side = normalizeFormatKey(round.bracket)
     if (side === 'upper') {
       winners.push(round)

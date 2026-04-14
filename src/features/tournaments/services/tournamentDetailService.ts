@@ -163,11 +163,28 @@ export async function updateTournamentSwissRounds(
   return response.data
 }
 
+export type GenerateDoubleStageFinalsResponse = {
+  rounds: TournamentRoundResource[]
+  meta: {
+    finals_bracket_type: string
+    bracket_size: number
+    finalists_count: number
+    rounds_created: number
+    upper_rounds?: number
+    lower_rounds?: number
+  }
+}
+
 export async function generateDoubleStageFinals(idOrSlug: string, token?: string | null) {
-  await apiRequest(`/tournaments/${idOrSlug}/bracket/double-stage/generate-finals`, {
-    method: 'POST',
-    token,
-  })
+  const response = await apiRequest<DataEnvelope<GenerateDoubleStageFinalsResponse>>(
+    `/tournaments/${idOrSlug}/bracket/double-stage/generate-finals`,
+    {
+      method: 'POST',
+      token,
+    },
+  )
+
+  return response.data
 }
 
 export async function assignMatchToStation(

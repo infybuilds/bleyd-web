@@ -172,13 +172,25 @@ export type TournamentPlayerResource = {
   } | null
 }
 
-export type TournamentStandingsResponse = {
-  tournament_id: number
+export type TournamentStandingsTable = {
   mode?: string | null
   columns?: string[]
   scoring?: Record<string, unknown>
   ranking_mode?: string | null
   standings?: Array<Record<string, unknown>>
+}
+
+export type TournamentStandingsGroup = TournamentStandingsTable & {
+  group_number: number
+}
+
+export type TournamentStandingsResponse = TournamentStandingsTable & {
+  tournament_id: number
+  group_stage?: {
+    mode?: string | null
+    groups?: TournamentStandingsGroup[]
+  } | null
+  finals?: TournamentStandingsTable | null
 }
 
 export type TournamentStartResponse = {

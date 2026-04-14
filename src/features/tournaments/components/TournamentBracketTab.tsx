@@ -592,17 +592,13 @@ export function TournamentBracketTab({
       )
     }
 
-    const winnersRounds = doubleEliminationLanes.winners.length
-      ? doubleEliminationLanes.winners
-      : orderedRounds.filter((round) => normalizeFormatKey(round.bracket) !== 'lower')
-
     return (
       <div className="space-y-3">
         {renderFinalResultsStrip()}
-        {renderEliminationRoundColumns(winnersRounds, 'Winners Bracket')}
+        {renderEliminationRoundColumns(doubleEliminationLanes.winners, 'Winners Bracket')}
         {renderEliminationRoundColumns(doubleEliminationLanes.losers, 'Losers Bracket')}
         {doubleEliminationLanes.finals.length > 0
-          ? renderEliminationRoundColumns(doubleEliminationLanes.finals, 'Finals')
+          ? renderEliminationRoundColumns(doubleEliminationLanes.finals, 'Grand Finals')
           : null}
       </div>
     )

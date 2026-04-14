@@ -20,6 +20,7 @@ type UseTournamentMatchReportOptions = {
   setMatches: Dispatch<SetStateAction<TournamentMatchResource[]>>
   setPlayers: Dispatch<SetStateAction<TournamentPlayerResource[]>>
   resolveErrorMessage: (error: unknown) => string
+  onAfterReport?: () => void
 }
 
 export function useTournamentMatchReport({
@@ -29,6 +30,7 @@ export function useTournamentMatchReport({
   setMatches,
   setPlayers,
   resolveErrorMessage,
+  onAfterReport,
 }: UseTournamentMatchReportOptions) {
   const [selectedMatchId, setSelectedMatchId] = useState<number | null>(null)
   const [matchModalTab, setMatchModalTab] = useState<MatchModalTab>('report')
@@ -140,6 +142,7 @@ export function useTournamentMatchReport({
       setMatches(nextMatches)
       setPlayers(nextPlayers)
       setSelectedMatchId(null)
+      onAfterReport?.()
     } catch (error) {
       setReportErrorMessage(resolveErrorMessage(error))
     } finally {

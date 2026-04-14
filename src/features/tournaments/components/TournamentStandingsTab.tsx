@@ -3,7 +3,70 @@ import { CardInset } from '../../../components/ui/card'
 import type {
   TournamentEliminationStandingsRow,
   TournamentStandingsResponse,
+  TournamentStandingsTable,
 } from '../types/tournamentDetail'
+
+function formatModeLabel(mode?: string | null): string {
+  if (!mode) {
+    return ''
+  }
+
+  return mode
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function renderStandingsTable(table: TournamentStandingsTable | null | undefined, emptyLabel: string) {
+  if (!table?.columns?.length) {
+    return <p className="text-sm text-white/65">{emptyLabel}</p>
+  }
+
+  const rows = table.standings ?? []
+  if (rows.length === 0) {
+    return <p className="text-sm text-white/65">{emptyLabel}</p>
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+        <thead>
+          <tr>
+            {table.columns.map((column) => (
+              <th
+                key={column}
+                className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]"
+              >
+                {column.replace(/_/g, ' ')}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-white/6">
+          {rows.map((row, index) => (
+            <tr key={`${row.participant_id ?? index}`}>
+              {table.columns?.map((column) => {
+                const value = row[column]
+                const participant =
+                  column === 'participant' && typeof value === 'object' && value !== null
+                    ? (value as Record<string, unknown>).blader_name ??
+                      `Blader #${String((value as Record<string, unknown>).id ?? '?')}`
+                    : value
+
+                return (
+                  <td key={`${column}-${index}`} className="whitespace-nowrap px-2 py-2 text-white/80">
+                    {participant === null || participant === undefined || participant === ''
+                      ? '-'
+                      : String(participant)}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 type TournamentStandingsTabProps = {
   canLoadStandings: boolean
@@ -30,6 +93,60 @@ export function TournamentStandingsTab({
         Standings are currently available for Swiss, Round Robin, Single Elimination, and Double
         Elimination tournaments.
       </CardInset>
+    )
+  }
+
+  if (standings?.mode === 'double_stage') {
+    const groups = standings.group_stage?.groups ?? []
+    const groupModeLabel = formatModeLabel(standings.group_stage?.mode)
+    const finalsModeLabel = formatModeLabel(standings.finals?.mode)
+
+    return (
+      <div className="space-y-4">
+        {standingsErrorMessage ? (
+          <CardInset className="border-white/10">
+            <p className="text-sm text-[#f2b36f]">{standingsErrorMessage}</p>
+          </CardInset>
+        ) : null}
+
+        <CardInset className="border-white/10">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/82">
+              Group Stage{groupModeLabel ? ` — ${groupModeLabel}` : ''}
+            </p>
+            {isLoadingStandings ? <Badge>Loading</Badge> : null}
+          </div>
+          {groups.length === 0 ? (
+            <p className="text-sm text-white/65">
+              Group stage standings will appear once matches are reported.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {groups.map((group) => (
+                <div key={`group-${group.group_number}`} className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70">
+                    Group {group.group_number}
+                  </p>
+                  {renderStandingsTable(group, 'No matches reported yet for this group.')}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardInset>
+
+        <CardInset className="border-white/10">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/82">
+              Finals{finalsModeLabel ? ` — ${finalsModeLabel}` : ''}
+            </p>
+            <Badge>{isTournamentOngoing ? 'Live' : 'Final/Current'}</Badge>
+          </div>
+          {renderStandingsTable(
+            standings.finals ?? null,
+            'Finals standings will appear once the bracket is generated and matches are reported.',
+          )}
+        </CardInset>
+      </div>
     )
   }
 
@@ -108,47 +225,8 @@ export function TournamentStandingsTab({
       </div>
       {standingsErrorMessage ? (
         <p className="text-sm text-[#f2b36f]">{standingsErrorMessage}</p>
-      ) : standings?.columns?.length ? (
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
-            <thead>
-              <tr>
-                {standings.columns.map((column) => (
-                  <th
-                    key={column}
-                    className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]"
-                  >
-                    {column.replace(/_/g, ' ')}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/6">
-              {(standings.standings ?? []).map((row, index) => (
-                <tr key={`${row.participant_id ?? index}`}>
-                  {standings.columns?.map((column) => {
-                    const value = row[column]
-                    const participant =
-                      column === 'participant' && typeof value === 'object' && value !== null
-                        ? (value as Record<string, unknown>).blader_name ??
-                          `Blader #${String((value as Record<string, unknown>).id ?? '?')}`
-                        : value
-
-                    return (
-                      <td key={`${column}-${index}`} className="whitespace-nowrap px-2 py-2 text-white/80">
-                        {participant === null || participant === undefined || participant === ''
-                          ? '-'
-                          : String(participant)}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       ) : (
-        <p className="text-sm text-white/65">Standings will appear once matches are reported.</p>
+        renderStandingsTable(standings, 'Standings will appear once matches are reported.')
       )}
     </CardInset>
   )

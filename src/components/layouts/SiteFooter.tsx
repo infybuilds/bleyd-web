@@ -57,7 +57,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
         className,
       )}
     >
-      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <div className="grid min-w-0 items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div className="flex self-stretch flex-col items-center justify-center gap-1.5 text-center sm:gap-2">
           <div className="flex items-center justify-center">
             <img
@@ -103,7 +103,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <div>
             <p className="text-[10px] font-semibold tracking-[0.02em] text-white/90">The Game</p>
             <ul className="mt-1 list-none space-y-0 p-0">

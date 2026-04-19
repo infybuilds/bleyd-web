@@ -126,7 +126,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
             </ul>
           </div>
 
-          <div className="sm:col-span-2">
+          <div className="min-w-0 sm:col-span-2">
             <p className="text-[10px] font-semibold tracking-[0.02em] text-white/90">Sponsors</p>
             {isSponsorsLoading ? (
               <div className="mt-1.5 flex items-center gap-1.5 overflow-hidden" aria-label="Loading sponsors">
@@ -141,7 +141,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
 
             {!isSponsorsLoading && sponsors.length > 0 ? (
               <div
-                className="relative mt-1.5 overflow-clip [-webkit-mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)] [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]"
+                className="relative mt-1.5 w-full overflow-clip [-webkit-mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)] [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]"
               >
                 <div
                   className="flex w-max items-center [animation-name:marquee] [animation-duration:var(--marquee-duration,20s)] [animation-timing-function:linear] [animation-iteration-count:infinite] hover:[animation-play-state:paused]"

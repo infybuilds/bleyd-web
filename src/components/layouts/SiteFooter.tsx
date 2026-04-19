@@ -141,10 +141,10 @@ export function SiteFooter({ className }: SiteFooterProps) {
 
             {!isSponsorsLoading && sponsors.length > 0 ? (
               <div
-                className="relative mt-1.5 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]"
+                className="relative mt-1.5 overflow-clip [-webkit-mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)] [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]"
               >
                 <div
-                  className="flex w-max items-center [animation:marquee_var(--marquee-duration,20s)_linear_infinite] hover:[animation-play-state:paused]"
+                  className="flex w-max items-center [animation-name:marquee] [animation-duration:var(--marquee-duration,20s)] [animation-timing-function:linear] [animation-iteration-count:infinite] hover:[animation-play-state:paused]"
                   style={{ '--marquee-duration': `${Math.max(10, sponsors.length * 5)}s` } as React.CSSProperties}
                 >
                   {[...sponsors, ...sponsors].map((item, index) => (

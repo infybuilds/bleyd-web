@@ -440,7 +440,7 @@ export function EventsPage() {
     () => [
       { id: 'upcoming', label: 'Upcoming' },
       { id: 'ongoing', label: 'Ongoing' },
-      ...(canCreateTournament ? [{ id: 'your' as const, label: 'Your' }] : []),
+      ...(canCreateTournament ? [{ id: 'your' as const, label: 'My Tournament' }] : []),
       ...(isAuthenticated
         ? [
             { id: 'joined' as const, label: 'Joined' },

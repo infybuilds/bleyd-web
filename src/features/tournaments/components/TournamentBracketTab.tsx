@@ -11,6 +11,7 @@ import type {
   TournamentRoundResource,
   TournamentSwissSettingsResource,
 } from '../types/tournamentDetail'
+import { getDoubleEliminationLanes } from '../utils/tournamentDetailDerived'
 import { TournamentSwissRoundControls } from './TournamentSwissRoundControls'
 import {
   canEditTournamentMatch,
@@ -49,6 +50,8 @@ type TournamentBracketTabProps = {
   onGenerateDoubleStageFinals: () => void
 }
 
+type EliminationMode = 'single_elimination' | 'double_elimination'
+
 export function TournamentBracketTab({
   formatKey,
   typeLabel,
@@ -81,6 +84,37 @@ export function TournamentBracketTab({
   players.forEach((player) => {
     playerSeedById.set(player.id, player.seed === null || player.seed === undefined ? '' : String(player.seed))
   })
+
+  const isDoubleStage = formatKey === 'double_stage'
+  const doubleStageFinalsRounds = isDoubleStage
+    ? orderedRounds.filter((round) => {
+        const bracketType = normalizeFormatKey(round.bracket_type)
+        return (
+          round.group_number === null &&
+          (bracketType === 'single_elimination' || bracketType === 'double_elimination')
+        )
+      })
+    : []
+  const doubleStageFinalsMode: EliminationMode | null =
+    doubleStageFinalsRounds.length > 0
+      ? (() => {
+          const bracketType = normalizeFormatKey(doubleStageFinalsRounds[0]?.bracket_type)
+          if (bracketType === 'single_elimination' || bracketType === 'double_elimination') {
+            return bracketType
+          }
+
+          return null
+        })()
+      : null
+  const hasDoubleStageEliminationFinals = isDoubleStage && doubleStageFinalsMode !== null
+  const doubleStageFinalRoundIds = new Set<number>(doubleStageFinalsRounds.map((round) => round.id))
+  const doubleStageGroupRounds = hasDoubleStageEliminationFinals
+    ? orderedRounds.filter((round) => !doubleStageFinalRoundIds.has(round.id))
+    : orderedRounds
+  const doubleStageFinalsLanes =
+    hasDoubleStageEliminationFinals && doubleStageFinalsMode === 'double_elimination'
+      ? getDoubleEliminationLanes(doubleStageFinalsRounds)
+      : null
 
   function renderMatchNode(match: TournamentMatchResource) {
     const winnerId = match.winner_player_id ?? null
@@ -266,7 +300,10 @@ export function TournamentBracketTab({
         ) : null}
 
         {isReportingThisMatch ? (
-          <span className="absolute right-0 top-[calc(100%+2px)] text-[10px] uppercase tracking-[0.12em] text-bleyd-accent/80">
+          <span
+            className="absolute right-0 top-[calc(100%+2px)] text-[10px] uppercase tracking-[0.12em] text-bleyd-accent/80"
+            aria-live="polite"
+          >
             Saving
           </span>
         ) : null}
@@ -293,7 +330,15 @@ export function TournamentBracketTab({
     )
   }
 
-  function renderEliminationRoundColumns(roundItems: TournamentRoundResource[], laneLabel?: string) {
+  function renderEliminationRoundColumns(
+    roundItems: TournamentRoundResource[],
+    options: {
+      eliminationMode: EliminationMode
+      laneLabel?: string
+    },
+  ) {
+    const laneLabel = options.laneLabel
+
     if (roundItems.length === 0) {
       return (
         <CardInset className="border-white/10 px-4 py-6 text-center text-sm text-white/65">
@@ -305,7 +350,8 @@ export function TournamentBracketTab({
     const matchHeightPx = 60
     const baseGapPx = 8
     const roundMatchMap = new Map<number, TournamentMatchResource[]>()
-    const isPrimarySingleEliminationLane = isSingleElimination && !laneLabel
+    const isSingleEliminationLane = options.eliminationMode === 'single_elimination'
+    const isPrimarySingleEliminationLane = isSingleEliminationLane && !laneLabel
 
     function getRoundMatchesForDisplay(
       list: TournamentMatchResource[],
@@ -369,7 +415,7 @@ export function TournamentBracketTab({
     roundItems.forEach((round) => {
       const roundMatches = roundMatchMap.get(round.id) ?? []
       roundMatches.forEach((match) => {
-        const rawTargets = isSingleElimination
+        const rawTargets = isSingleEliminationLane
           ? [match.next_match_id]
           : [match.next_match_id, match.loser_next_match_id]
 
@@ -379,7 +425,7 @@ export function TournamentBracketTab({
             targetId > 0 &&
             visibleMatchIds.has(targetId) &&
             !(
-              isSingleElimination &&
+              isSingleEliminationLane &&
               Boolean(visibleMatchById.get(targetId)?.placement_match_for)
             ),
         )
@@ -397,15 +443,64 @@ export function TournamentBracketTab({
       })
     })
 
-    const connectorMap = new Map<number, { showMergeVertical: boolean }>()
     const incomingCountByMatch = new Map<number, number>()
-    groupedByTargetMatch.forEach((bucket, targetMatchId) => {
-      const orderedBucket = [...bucket].sort(
-        (a, b) => (a.match_number ?? a.id) - (b.match_number ?? b.id),
+    const matchTopById = new Map<number, number>()
+    const columnHeightByRoundId = new Map<number, number>()
+
+    roundItems.forEach((round) => {
+      const roundMatches = roundMatchMap.get(round.id) ?? []
+      let previousBottomPx = 0
+
+      roundMatches.forEach((match, index) => {
+        const visibleIncomingMatches = (groupedByTargetMatch.get(match.id) ?? []).filter((sourceMatch) =>
+          matchTopById.has(sourceMatch.id),
+        )
+
+        const desiredTopPx =
+          visibleIncomingMatches.length > 0
+            ? visibleIncomingMatches.reduce(
+                (sum, sourceMatch) => sum + (matchTopById.get(sourceMatch.id) ?? 0) + matchHeightPx / 2,
+                0,
+              ) /
+                visibleIncomingMatches.length -
+              matchHeightPx / 2
+            : index === 0
+              ? 0
+              : previousBottomPx + baseGapPx
+
+        const minimumTopPx = index === 0 ? 0 : previousBottomPx + baseGapPx
+        const resolvedTopPx = Math.max(desiredTopPx, minimumTopPx)
+
+        matchTopById.set(match.id, resolvedTopPx)
+        previousBottomPx = resolvedTopPx + matchHeightPx
+      })
+
+      columnHeightByRoundId.set(
+        round.id,
+        Math.max(previousBottomPx, roundMatches.length === 0 ? 56 : matchHeightPx),
       )
+    })
+
+    const connectorMap = new Map<number, { showMergeVertical: boolean; verticalHeight: number }>()
+    groupedByTargetMatch.forEach((bucket, targetMatchId) => {
+      const orderedBucket = [...bucket]
+        .filter((match) => matchTopById.has(match.id))
+        .sort((a, b) => (matchTopById.get(a.id) ?? 0) - (matchTopById.get(b.id) ?? 0))
+
       incomingCountByMatch.set(targetMatchId, orderedBucket.length)
+
+      const firstMatch = orderedBucket[0]
+      const lastMatch = orderedBucket[orderedBucket.length - 1]
+      const verticalHeight =
+        firstMatch && lastMatch
+          ? Math.max((matchTopById.get(lastMatch.id) ?? 0) - (matchTopById.get(firstMatch.id) ?? 0), 0)
+          : 0
+
       orderedBucket.forEach((match, index) => {
-        connectorMap.set(match.id, { showMergeVertical: index === 0 && orderedBucket.length > 1 })
+        connectorMap.set(match.id, {
+          showMergeVertical: index === 0 && orderedBucket.length > 1,
+          verticalHeight: index === 0 ? verticalHeight : 0,
+        })
       })
     })
 
@@ -440,17 +535,10 @@ export function TournamentBracketTab({
               }
 
               const roundLabel = explicitRoundLabel || computedRoundLabel
-              const roundGapPx = Math.max(
-                baseGapPx,
-                (matchHeightPx + baseGapPx) * (Math.pow(2, roundIndex) - 1) + baseGapPx,
-              )
-              const roundPaddingTopPx =
-                roundIndex === 0
-                  ? 0
-                  : ((matchHeightPx + baseGapPx) * (Math.pow(2, roundIndex) - 1)) / 2
               const isLastRoundInLane = roundIndex === roundItems.length - 1
+              const columnHeightPx = columnHeightByRoundId.get(round.id) ?? matchHeightPx
               const primaryLastRoundIncomingTargetId =
-                isSingleElimination && isLastRoundInLane && roundMatches.length > 1
+                isSingleEliminationLane && isLastRoundInLane && roundMatches.length > 1
                   ? [...roundMatches]
                       .sort((a, b) => {
                         const incomingA = incomingCountByMatch.get(a.id) ?? 0
@@ -482,13 +570,7 @@ export function TournamentBracketTab({
                       {roundLabel}
                     </p>
                   </div>
-                  <div
-                    className="flex flex-col"
-                    style={{
-                      paddingTop: `${roundPaddingTopPx}px`,
-                      gap: `${roundGapPx}px`,
-                    }}
-                  >
+                  <div className="relative" style={{ height: `${columnHeightPx}px` }}>
                     {roundMatches.length === 0 ? (
                       <div className="rounded-sm border border-white/10 bg-black/20 px-2 py-4 text-center text-xs text-white/50">
                         Waiting for matches
@@ -497,17 +579,17 @@ export function TournamentBracketTab({
                       roundMatches.map((match) => {
                         const incomingCount = incomingCountByMatch.get(match.id) ?? 0
                         const isPlacementMatch =
-                          isSingleElimination && Boolean(match.placement_match_for)
+                          isSingleEliminationLane && Boolean(match.placement_match_for)
                         const isPrimaryLastRoundIncomingTarget = Boolean(
                           primaryLastRoundIncomingTargetId &&
                             match.id === primaryLastRoundIncomingTargetId &&
-                            isSingleElimination &&
+                            isSingleEliminationLane &&
                             isLastRoundInLane &&
                             roundMatches.length > 1,
                         )
                         const shouldShowOnlyPrimaryConnector =
-                          isSingleElimination && isLastRoundInLane && roundMatches.length > 1
-                        const hasSingleIncomingPath = isSingleElimination
+                          isSingleEliminationLane && isLastRoundInLane && roundMatches.length > 1
+                        const hasSingleIncomingPath = isSingleEliminationLane
                           ? incomingCount === 1
                           : incomingCount >= 1
                         const showIncomingConnector =
@@ -518,10 +600,14 @@ export function TournamentBracketTab({
                           hasOutgoingEdge.has(match.id) && !isPlacementMatch
                         const showMergeVertical =
                           connectorMap.get(match.id)?.showMergeVertical === true
-                        const verticalHeight = matchHeightPx + roundGapPx
+                        const verticalHeight = connectorMap.get(match.id)?.verticalHeight ?? 0
 
                         return (
-                          <div key={match.id}>
+                          <div
+                            key={match.id}
+                            className="absolute left-0 right-0"
+                            style={{ top: `${matchTopById.get(match.id) ?? 0}px` }}
+                          >
                             {renderBracketTreeMatchNode(match, {
                               displayMatchNumber: displayMatchNumberById.get(match.id) ?? null,
                               showIncomingConnector,
@@ -544,10 +630,6 @@ export function TournamentBracketTab({
   }
 
   function renderFinalResultsStrip() {
-    if (!isEliminationFormat) {
-      return null
-    }
-
     const rankTone: Record<1 | 2 | 3, string> = {
       1: 'border-[#c89f31]/60',
       2: 'border-[#9a9ab2]/60',
@@ -582,12 +664,21 @@ export function TournamentBracketTab({
     )
   }
 
-  function renderEliminationBracketTab() {
-    if (isSingleElimination) {
+  function renderEliminationBracketTab(options?: {
+    eliminationMode?: EliminationMode
+    roundItems?: TournamentRoundResource[]
+    lanes?: TournamentDoubleEliminationLanes | null
+  }) {
+    const eliminationMode =
+      options?.eliminationMode ?? (isSingleElimination ? 'single_elimination' : 'double_elimination')
+    const roundItems = options?.roundItems ?? orderedRounds
+    const lanes = options?.lanes ?? doubleEliminationLanes
+
+    if (eliminationMode === 'single_elimination') {
       return (
         <div className="space-y-3">
           {renderFinalResultsStrip()}
-          {renderEliminationRoundColumns(orderedRounds)}
+          {renderEliminationRoundColumns(roundItems, { eliminationMode })}
         </div>
       )
     }
@@ -595,11 +686,53 @@ export function TournamentBracketTab({
     return (
       <div className="space-y-3">
         {renderFinalResultsStrip()}
-        {renderEliminationRoundColumns(doubleEliminationLanes.winners, 'Winners Bracket')}
-        {renderEliminationRoundColumns(doubleEliminationLanes.losers, 'Losers Bracket')}
-        {doubleEliminationLanes.finals.length > 0
-          ? renderEliminationRoundColumns(doubleEliminationLanes.finals, 'Grand Finals')
+        {renderEliminationRoundColumns(lanes.winners, {
+          eliminationMode,
+          laneLabel: 'Winners Bracket',
+        })}
+        {renderEliminationRoundColumns(lanes.losers, {
+          eliminationMode,
+          laneLabel: 'Losers Bracket',
+        })}
+        {lanes.finals.length > 0
+          ? renderEliminationRoundColumns(lanes.finals, {
+              eliminationMode,
+              laneLabel: 'Grand Finals',
+            })
           : null}
+      </div>
+    )
+  }
+
+  function renderRoundCards(roundItems: TournamentRoundResource[]) {
+    return (
+      <div className="space-y-3">
+        {roundItems.map((round) => {
+          const roundMatches = matchesGroupedByRound.get(round.id) ?? []
+          const bracketTypeLabel = formatLabelFromKey(round.bracket_type)
+          const bracketSideLabel = round.bracket ? formatLabelFromKey(round.bracket) : null
+
+          return (
+            <CardInset key={round.id} className="border-white/10">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                  Round {round.round_number}
+                </p>
+                <Badge>{bracketTypeLabel}</Badge>
+                {bracketSideLabel ? <Badge>{bracketSideLabel}</Badge> : null}
+                {round.group_number ? <Badge>Group {round.group_number}</Badge> : null}
+              </div>
+
+              {roundMatches.length === 0 ? (
+                <p className="text-sm text-white/60">No matches assigned in this round yet.</p>
+              ) : (
+                <div className="grid gap-2 md:grid-cols-2">
+                  {roundMatches.map((match) => renderMatchNode(match))}
+                </div>
+              )}
+            </CardInset>
+          )
+        })}
       </div>
     )
   }
@@ -624,7 +757,10 @@ export function TournamentBracketTab({
   )
   const lastRoundAllDone =
     lastRoundMatches.length > 0 &&
-    lastRoundMatches.every((match) => resolveMatchStatusKey(match) === 'completed')
+    lastRoundMatches.every((match) => {
+      const status = resolveMatchStatusKey(match)
+      return status === 'completed' || status === 'bye'
+    })
   const configuredSwissTotalRounds = swissSettings?.total_rounds ?? null
 
   const showGenerateSwissRoundButton =
@@ -636,7 +772,10 @@ export function TournamentBracketTab({
     lastRoundAllDone
 
   const allMatchesDone =
-    matches.length > 0 && matches.every((match) => resolveMatchStatusKey(match) === 'completed')
+    matches.length > 0 && matches.every((match) => {
+      const status = resolveMatchStatusKey(match)
+      return status === 'completed' || status === 'bye'
+    })
   const hasFinalsGenerated = rounds.some((round) => {
     const bracketType = normalizeFormatKey(round.bracket_type)
     return bracketType === 'single_elimination' || bracketType === 'double_elimination'
@@ -684,7 +823,9 @@ export function TournamentBracketTab({
             </button>
           </div>
           {generateSwissRoundError ? (
-            <p className="mt-1 text-xs text-[#f2b36f]">{generateSwissRoundError}</p>
+            <p className="mt-1 text-xs text-[#f2b36f]" aria-live="polite">
+              {generateSwissRoundError}
+            </p>
           ) : null}
         </CardInset>
       ) : formatKey === 'swiss' &&
@@ -715,7 +856,9 @@ export function TournamentBracketTab({
             </button>
           </div>
           {generateDoubleStageFinalsError ? (
-            <p className="mt-1 text-xs text-[#f2b36f]">{generateDoubleStageFinalsError}</p>
+            <p className="mt-1 text-xs text-[#f2b36f]" aria-live="polite">
+              {generateDoubleStageFinalsError}
+            </p>
           ) : null}
         </CardInset>
       ) : null}
@@ -725,33 +868,26 @@ export function TournamentBracketTab({
           Bracket data is not generated yet for this tournament.
         </CardInset>
       ) : (
-        <div className="space-y-3">
-          {orderedRounds.map((round) => {
-            const roundMatches = matchesGroupedByRound.get(round.id) ?? []
-            const bracketTypeLabel = formatLabelFromKey(round.bracket_type)
-            const bracketSideLabel = round.bracket ? formatLabelFromKey(round.bracket) : null
+        <div className="space-y-4">
+          {doubleStageGroupRounds.length > 0 ? renderRoundCards(doubleStageGroupRounds) : null}
 
-            return (
-              <CardInset key={round.id} className="border-white/10">
-                <div className="mb-2 flex flex-wrap items-center gap-2">
+          {hasDoubleStageEliminationFinals && doubleStageFinalsMode ? (
+            <div className="space-y-3">
+              <CardInset className="border-white/10">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                    Round {round.round_number}
+                    Finals Bracket
                   </p>
-                  <Badge>{bracketTypeLabel}</Badge>
-                  {bracketSideLabel ? <Badge>{bracketSideLabel}</Badge> : null}
-                  {round.group_number ? <Badge>Group {round.group_number}</Badge> : null}
+                  <Badge>{formatLabelFromKey(doubleStageFinalsMode)}</Badge>
                 </div>
-
-                {roundMatches.length === 0 ? (
-                  <p className="text-sm text-white/60">No matches assigned in this round yet.</p>
-                ) : (
-                  <div className="grid gap-2 md:grid-cols-2">
-                    {roundMatches.map((match) => renderMatchNode(match))}
-                  </div>
-                )}
               </CardInset>
-            )
-          })}
+              {renderEliminationBracketTab({
+                eliminationMode: doubleStageFinalsMode,
+                roundItems: doubleStageFinalsRounds,
+                lanes: doubleStageFinalsLanes,
+              })}
+            </div>
+          ) : null}
         </div>
       )}
     </div>

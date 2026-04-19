@@ -16,6 +16,39 @@ function formatModeLabel(mode?: string | null): string {
     .replace(/\b\w/g, (char) => char.toUpperCase())
 }
 
+function formatStandingsCellValue(column: string, value: unknown): string {
+  if (column === 'participant' && typeof value === 'object' && value !== null) {
+    return (
+      (value as Record<string, unknown>).blader_name ??
+      `Blader #${String((value as Record<string, unknown>).id ?? '?')}`
+    )
+  }
+
+  if (value === null || value === undefined || value === '') {
+    return '-'
+  }
+
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value)
+  }
+
+  if (typeof value === 'string') {
+    const normalized = value.trim()
+
+    if (/^-?\d+(?:\.\d+)?$/.test(normalized)) {
+      const parsed = Number(normalized)
+
+      if (Number.isFinite(parsed)) {
+        return String(parsed)
+      }
+    }
+
+    return value
+  }
+
+  return String(value)
+}
+
 function renderStandingsTable(table: TournamentStandingsTable | null | undefined, emptyLabel: string) {
   if (!table?.columns?.length) {
     return <p className="text-sm text-white/65">{emptyLabel}</p>
@@ -28,7 +61,7 @@ function renderStandingsTable(table: TournamentStandingsTable | null | undefined
 
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+      <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85 tabular-nums">
         <thead>
           <tr>
             {table.columns.map((column) => (
@@ -46,17 +79,10 @@ function renderStandingsTable(table: TournamentStandingsTable | null | undefined
             <tr key={`${row.participant_id ?? index}`}>
               {table.columns?.map((column) => {
                 const value = row[column]
-                const participant =
-                  column === 'participant' && typeof value === 'object' && value !== null
-                    ? (value as Record<string, unknown>).blader_name ??
-                      `Blader #${String((value as Record<string, unknown>).id ?? '?')}`
-                    : value
 
                 return (
                   <td key={`${column}-${index}`} className="whitespace-nowrap px-2 py-2 text-white/80">
-                    {participant === null || participant === undefined || participant === ''
-                      ? '-'
-                      : String(participant)}
+                    {formatStandingsCellValue(column, value)}
                   </td>
                 )
               })}
@@ -168,7 +194,7 @@ export function TournamentStandingsTab({
           <Badge>{isTournamentOngoing ? 'Live' : 'Final/Current'}</Badge>
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+          <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85 tabular-nums">
             <thead>
               <tr>
                 <th className="whitespace-nowrap px-2 py-2 font-semibold uppercase tracking-[0.12em]">

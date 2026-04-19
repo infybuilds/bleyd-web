@@ -61,6 +61,27 @@ export function useTournamentMatchReport({
     }
   }, [matches, selectedMatchId])
 
+  useEffect(() => {
+    if (!selectedMatch) {
+      return
+    }
+
+    const s1 = parseScore(participant1ScoreInput)
+    const s2 = parseScore(participant2ScoreInput)
+
+    if (s1 === null || s2 === null || s1 === s2) {
+      return
+    }
+
+    if (s1 > s2) {
+      setReportResult('p1')
+      setReportWinnerId(selectedMatch.participant1_id ?? null)
+    } else {
+      setReportResult('p2')
+      setReportWinnerId(selectedMatch.participant2_id ?? null)
+    }
+  }, [participant1ScoreInput, participant2ScoreInput, selectedMatch])
+
   function openMatchReportModal(match: TournamentMatchResource) {
     const participant1Id = match.participant1_id ?? null
     const participant2Id = match.participant2_id ?? null

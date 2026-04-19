@@ -155,7 +155,7 @@ export function TournamentMatchReportModal({
                 <p className="mb-2 text-center text-2xl font-semibold italic text-bleyd-accent">
                   Verify the winner
                 </p>
-                <div className="mx-auto flex max-w-full flex-col overflow-hidden rounded-md border border-bleyd-accent/35 bg-black/35 sm:max-w-[320px] sm:flex-row">
+                <div className="mx-auto flex max-w-full flex-col overflow-hidden rounded-md border border-bleyd-accent/35 bg-black/35 sm:flex-row">
                   <button
                     type="button"
                     onClick={() => {

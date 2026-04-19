@@ -14,6 +14,7 @@ import {
   deleteTournamentStation,
   deleteTournamentPlayer,
   fetchTournamentDetailBundle,
+  fetchTournamentMatches,
   fetchTournamentStandings,
   generateDoubleStageFinals,
   generateSwissNextRound,
@@ -389,8 +390,11 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     [orderedRounds],
   )
   const eliminationPodium = useMemo(
-    () => getEliminationPodium(players, matches, tournament?.winner_player_id),
-    [matches, players, tournament?.winner_player_id],
+    () =>
+      getEliminationPodium(players, matches, tournament?.winner_player_id, {
+        allowPlayerFinalRank: tournamentTypeKey !== 'double_stage',
+      }),
+    [matches, players, tournament?.winner_player_id, tournamentTypeKey],
   )
   const eliminationStandingsRows = useMemo(
     () => getEliminationStandingsRows(players, eliminationPodium, isEliminationFormat),
@@ -500,7 +504,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setMatches,
     setPlayers,
     resolveErrorMessage: resolveApiErrorMessage,
-    onAfterReport: () => setReloadKey((current) => current + 1),
+    onAfterReport: undefined,
   })
 
   async function handleStartTournament() {
@@ -685,20 +689,30 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
         return [...current, savedStation].sort((left, right) => left.id - right.id)
       })
-      setMatches((current) =>
-        current.map((match) =>
-          match.station_id === savedStation.id
-            ? {
-                ...match,
-                station: {
-                  id: savedStation.id,
-                  name: savedStation.name ?? null,
-                  is_active: savedStation.is_active ?? true,
-                },
-              }
-            : match,
-        ),
-      )
+
+      if (currentMode === 'create' && tournament?.auto_assign_stations) {
+        try {
+          const freshMatches = await fetchTournamentMatches(idOrSlug, authSession.token)
+          setMatches(freshMatches)
+        } catch {
+          // Silently fall back — matches will sync on next page load
+        }
+      } else {
+        setMatches((current) =>
+          current.map((match) =>
+            match.station_id === savedStation.id
+              ? {
+                  ...match,
+                  station: {
+                    id: savedStation.id,
+                    name: savedStation.name ?? null,
+                    is_active: savedStation.is_active ?? true,
+                  },
+                }
+              : match,
+          ),
+        )
+      }
       setIsStationDialogOpen(false)
       setEditingStation(null)
       setStationDialogMode('create')

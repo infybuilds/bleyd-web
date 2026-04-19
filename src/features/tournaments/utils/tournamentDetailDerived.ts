@@ -115,16 +115,22 @@ export function getEliminationPodium(
   players: TournamentPlayerResource[],
   matches: TournamentMatchResource[],
   winnerPlayerId?: number | null,
+  options?: {
+    allowPlayerFinalRank?: boolean
+  },
 ): EliminationPodiumEntry[] {
   const fallback: EliminationPodiumEntry[] = [
     { rank: 1, playerId: null },
     { rank: 2, playerId: null },
     { rank: 3, playerId: null },
   ]
+  const allowPlayerFinalRank = options?.allowPlayerFinalRank ?? true
 
-  const byFinalRank = [...players]
-    .filter((player) => player.final_rank && [1, 2, 3].includes(player.final_rank))
-    .sort((a, b) => (a.final_rank ?? Number.MAX_SAFE_INTEGER) - (b.final_rank ?? Number.MAX_SAFE_INTEGER))
+  const byFinalRank = allowPlayerFinalRank
+    ? [...players]
+        .filter((player) => player.final_rank && [1, 2, 3].includes(player.final_rank))
+        .sort((a, b) => (a.final_rank ?? Number.MAX_SAFE_INTEGER) - (b.final_rank ?? Number.MAX_SAFE_INTEGER))
+    : []
 
   if (byFinalRank.length > 0) {
     return fallback.map((entry) => ({
@@ -162,10 +168,45 @@ export function getEliminationPodium(
         match.winner_player_id,
     ) ?? null
 
+  const latestCompletedLosersBracketMatch = [...matches]
+    .filter(
+      (match) =>
+        !match.placement_match_for &&
+        !match.is_bye &&
+        normalizeFormatKey(match.status) === 'completed' &&
+        normalizeFormatKey(match.round?.bracket) === 'lower' &&
+        !!match.winner_player_id &&
+        !!match.participant1_id &&
+        !!match.participant2_id,
+    )
+    .sort((a, b) => {
+      const roundA = a.round?.round_number ?? 0
+      const roundB = b.round?.round_number ?? 0
+      if (roundA !== roundB) {
+        return roundB - roundA
+      }
+
+      const matchNumberA = a.match_number ?? 0
+      const matchNumberB = b.match_number ?? 0
+      if (matchNumberA !== matchNumberB) {
+        return matchNumberB - matchNumberA
+      }
+
+      return b.id - a.id
+    })[0] ?? null
+
+  const thirdPlacePlayerId =
+    thirdPlaceMatch?.winner_player_id ??
+    (latestCompletedLosersBracketMatch?.winner_player_id
+      ? latestCompletedLosersBracketMatch.participant1_id === latestCompletedLosersBracketMatch.winner_player_id
+        ? latestCompletedLosersBracketMatch.participant2_id ?? null
+        : latestCompletedLosersBracketMatch.participant1_id ?? null
+      : null)
+
   return [
     { rank: 1, playerId: championPlayerId ?? null },
     { rank: 2, playerId: runnerUpPlayerId ?? null },
-    { rank: 3, playerId: thirdPlaceMatch?.winner_player_id ?? null },
+    { rank: 3, playerId: thirdPlacePlayerId ?? null },
   ]
 }
 

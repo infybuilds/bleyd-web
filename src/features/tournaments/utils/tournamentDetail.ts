@@ -103,6 +103,10 @@ export function resolveMatchParticipantName(
 }
 
 export function resolveMatchStatusKey(match: TournamentMatchResource) {
+  if (match.is_bye) {
+    return 'bye'
+  }
+
   const apiStatus = normalizeFormatKey(match.status)
   const hasWinner = Boolean(match.winner_player_id)
   const hasResult = Boolean(match.result)

@@ -96,6 +96,11 @@ export function resolveMatchParticipantName(
 ) {
   const participantId = side === 1 ? match.participant1_id : match.participant2_id
   if (!participantId) {
+    const pairedParticipantId = side === 1 ? match.participant2_id : match.participant1_id
+    if (match.is_bye && pairedParticipantId) {
+      return 'BYE'
+    }
+
     return side === 1 ? 'TBD (P1)' : 'TBD (P2)'
   }
 

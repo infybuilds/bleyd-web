@@ -127,6 +127,8 @@ export function TournamentBracketTab({
       isTournamentOngoing,
     })
     const isReportingThisMatch = reportingMatchId === match.id
+    const statusKey = resolveMatchStatusKey(match)
+    const shouldShowStatusBadge = isReportingThisMatch || statusKey !== 'bye'
 
     return (
       <div
@@ -138,7 +140,9 @@ export function TournamentBracketTab({
             Match {match.match_number ?? match.id}
           </p>
           <div className="flex items-center gap-1">
-            <Badge>{isReportingThisMatch ? 'Saving' : formatLabelFromKey(resolveMatchStatusKey(match))}</Badge>
+            {shouldShowStatusBadge ? (
+              <Badge>{isReportingThisMatch ? 'Saving' : formatLabelFromKey(statusKey)}</Badge>
+            ) : null}
             {canEdit ? (
               <button
                 type="button"
@@ -213,6 +217,7 @@ export function TournamentBracketTab({
       score: string
     }) {
       const rowIsEmpty = row.isEmpty === true
+      const shouldHideName = rowIsEmpty && row.name !== 'BYE'
       return (
         <div className="flex h-7 items-stretch overflow-hidden rounded-[1px]">
           <div className="flex w-7 shrink-0 items-center justify-center bg-[#17382d] text-[10px] leading-none text-white/90">
@@ -227,10 +232,10 @@ export function TournamentBracketTab({
             <p
               className={cn(
                 'truncate font-mono text-[10px] leading-none text-white/92 sm:text-[11px]',
-                rowIsEmpty && 'text-white/0',
+                shouldHideName && 'text-white/0',
               )}
             >
-              {rowIsEmpty ? 'BYE' : row.name}
+              {row.name}
             </p>
           </div>
           <div
@@ -251,7 +256,7 @@ export function TournamentBracketTab({
     const p2Name = p2Id
       ? resolveMatchParticipantName(match, playerNameById, 2)
       : match.is_bye
-        ? ''
+        ? 'BYE'
         : 'TBD'
     const p1Score =
       match.participant1_score === null || match.participant1_score === undefined

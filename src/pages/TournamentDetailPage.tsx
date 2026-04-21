@@ -33,6 +33,11 @@ export function TournamentDetailPage() {
               {detailPage.alerts.startErrorMessage}
             </p>
           ) : null}
+          {detailPage.alerts.endTournamentError ? (
+            <p className="text-xs text-[#f2b36f]" aria-live="polite">
+              {detailPage.alerts.endTournamentError}
+            </p>
+          ) : null}
           {detailPage.alerts.registerErrorMessage ? (
             <p className="text-xs text-[#f2b36f]" aria-live="polite">
               {detailPage.alerts.registerErrorMessage}

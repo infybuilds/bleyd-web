@@ -20,7 +20,7 @@ type UseTournamentMatchReportOptions = {
   setMatches: Dispatch<SetStateAction<TournamentMatchResource[]>>
   setPlayers: Dispatch<SetStateAction<TournamentPlayerResource[]>>
   resolveErrorMessage: (error: unknown) => string
-  onAfterReport?: () => void
+  onAfterReport?: () => Promise<void> | void
 }
 
 export function useTournamentMatchReport({
@@ -155,15 +155,19 @@ export function useTournamentMatchReport({
         current.map((match) => (match.id === updatedMatch.id ? { ...match, ...updatedMatch } : match)),
       )
 
-      const [nextMatches, nextPlayers] = await Promise.all([
-        fetchTournamentMatches(idOrSlug, token),
-        fetchTournamentPlayers(idOrSlug, token),
-      ])
+      if (onAfterReport) {
+        await onAfterReport()
+      } else {
+        const [nextMatches, nextPlayers] = await Promise.all([
+          fetchTournamentMatches(idOrSlug, token),
+          fetchTournamentPlayers(idOrSlug, token),
+        ])
 
-      setMatches(nextMatches)
-      setPlayers(nextPlayers)
+        setMatches(nextMatches)
+        setPlayers(nextPlayers)
+      }
+
       setSelectedMatchId(null)
-      onAfterReport?.()
     } catch (error) {
       setReportErrorMessage(resolveErrorMessage(error))
     } finally {

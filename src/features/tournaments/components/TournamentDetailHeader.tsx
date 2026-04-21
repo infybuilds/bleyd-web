@@ -18,8 +18,11 @@ type TournamentDetailHeaderProps = {
   isStartingTournament: boolean
   isTournamentOngoing: boolean
   canStartTournament: boolean
+  canEndTournament: boolean
+  isEndingTournament: boolean
   onOpenDeleteDialog: () => void
   onStartTournament: () => void
+  onEndTournament: () => void
 }
 
 export function TournamentDetailHeader({
@@ -36,9 +39,14 @@ export function TournamentDetailHeader({
   isStartingTournament,
   isTournamentOngoing,
   canStartTournament,
+  canEndTournament,
+  isEndingTournament,
   onOpenDeleteDialog,
   onStartTournament,
+  onEndTournament,
 }: TournamentDetailHeaderProps) {
+  const showEndBattleAction = isTournamentOngoing && canEndTournament
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="space-y-1">
@@ -94,12 +102,24 @@ export function TournamentDetailHeader({
         {isOrganizerOwner ? (
           <button
             type="button"
-            onClick={onStartTournament}
-            disabled={!canStartTournament || isStartingTournament}
-            className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-transparent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white/88 transition disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={showEndBattleAction ? onEndTournament : onStartTournament}
+            disabled={showEndBattleAction ? isEndingTournament : !canStartTournament || isStartingTournament}
+            className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-transparent px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white/88 transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Play className="size-3.5" aria-hidden="true" />
-            {isStartingTournament ? 'Starting…' : isTournamentOngoing ? 'Started' : 'Start'}
+            {showEndBattleAction ? (
+              <Trophy className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Play className="size-3.5" aria-hidden="true" />
+            )}
+            {showEndBattleAction
+              ? isEndingTournament
+                ? 'Ending…'
+                : 'End Battle'
+              : isStartingTournament
+                ? 'Starting…'
+                : isTournamentOngoing
+                  ? 'Started'
+                  : 'Start'}
           </button>
         ) : null}
       </div>

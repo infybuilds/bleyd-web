@@ -130,6 +130,18 @@ export async function startTournament(idOrSlug: string, token?: string | null) {
   return response.data
 }
 
+export async function endTournament(idOrSlug: string, token?: string | null) {
+  const response = await apiRequest<DataEnvelope<TournamentResource>>(
+    `/tournaments/${idOrSlug}/end`,
+    {
+      method: 'POST',
+      token,
+    },
+  )
+
+  return response.data
+}
+
 export async function deleteTournament(idOrSlug: string, token?: string | null) {
   await apiRequest(`/tournaments/${idOrSlug}`, {
     method: 'DELETE',

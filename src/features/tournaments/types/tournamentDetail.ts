@@ -15,6 +15,7 @@ export type TournamentSwissSettingsResource = {
   initial_total_rounds?: number | null
   minimum_total_rounds?: number | null
   maximum_total_rounds?: number | null
+  locked_minimum_total_rounds?: number | null
 }
 
 export type TournamentDoubleStageSettingsResource = {
@@ -38,6 +39,7 @@ export type TournamentResource = {
   starts_at?: string | null
   ends_at?: string | null
   players_count?: number | null
+  auto_assign_stations?: boolean | null
   organizer_user?: {
     id?: number | null
     blader_name?: string | null

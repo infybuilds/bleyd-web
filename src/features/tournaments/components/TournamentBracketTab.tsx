@@ -14,7 +14,10 @@ import type {
   TournamentRoundResource,
   TournamentSwissSettingsResource,
 } from '../types/tournamentDetail'
-import { getDoubleEliminationLanes } from '../utils/tournamentDetailDerived'
+import {
+  buildDoubleStageLocalRoundNumberByRoundId,
+  getDoubleEliminationLanes,
+} from '../utils/tournamentDetailDerived'
 import {
   canEditTournamentMatch,
   formatLabelFromKey,
@@ -133,6 +136,11 @@ export function TournamentBracketTab({
     hasDoubleStageEliminationFinals && doubleStageFinalsMode === 'double_elimination'
       ? getDoubleEliminationLanes(doubleStageFinalsRounds)
       : null
+  const doubleStageLocalRoundNumberByRoundId = isDoubleStage
+    ? buildDoubleStageLocalRoundNumberByRoundId(
+        doubleStageGroupRounds.filter((round) => round.group_number != null),
+      )
+    : new Map<number, number>()
   const maxRoundNumber = rounds.length > 0 ? Math.max(...rounds.map((round) => round.round_number)) : 0
   const lastRoundMatches = matches.filter(
     (match) => (match.round?.round_number ?? 0) === maxRoundNumber,
@@ -156,7 +164,7 @@ export function TournamentBracketTab({
 
   const showGenerateSwissRoundButton =
     isOrganizerOwner &&
-    (formatKey === 'swiss' || (isDoubleStage && swissSettings !== null && !hasDoubleStageEliminationFinals)) &&
+    formatKey === 'swiss' &&
     isTournamentOngoing &&
     swissRoundsCount > 0 &&
     (configuredSwissTotalRounds === null || swissRoundsCount < configuredSwissTotalRounds) &&
@@ -782,9 +790,13 @@ export function TournamentBracketTab({
   function renderRoundCards(roundItems: TournamentRoundResource[]) {
     const roundGroups = new Map<number, TournamentRoundResource[]>()
     roundItems.forEach((round) => {
-      const existingRounds = roundGroups.get(round.round_number) ?? []
+      const displayRoundNumber =
+        isDoubleStage && round.group_number != null
+          ? (doubleStageLocalRoundNumberByRoundId.get(round.id) ?? round.round_number)
+          : round.round_number
+      const existingRounds = roundGroups.get(displayRoundNumber) ?? []
       existingRounds.push(round)
-      roundGroups.set(round.round_number, existingRounds)
+      roundGroups.set(displayRoundNumber, existingRounds)
     })
 
     return (
@@ -920,7 +932,7 @@ export function TournamentBracketTab({
         <CardInset className="border-bleyd-accent/20">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-white/65">
-              Group stage is complete. Ready to generate finals bracket.
+              All current group-stage matches are complete.
             </p>
             <button
               type="button"

@@ -81,6 +81,37 @@ export function getOrderedRounds(rounds: TournamentRoundResource[]) {
   })
 }
 
+export function buildDoubleStageLocalRoundNumberByRoundId(rounds: TournamentRoundResource[]) {
+  const mapping = new Map<number, number>()
+  const roundsByGroup = new Map<number, TournamentRoundResource[]>()
+
+  rounds.forEach((round) => {
+    if (round.group_number == null) {
+      return
+    }
+
+    const bucket = roundsByGroup.get(round.group_number) ?? []
+    bucket.push(round)
+    roundsByGroup.set(round.group_number, bucket)
+  })
+
+  roundsByGroup.forEach((groupRounds) => {
+    const orderedGroupRounds = [...groupRounds].sort((a, b) => {
+      if (a.round_number !== b.round_number) {
+        return a.round_number - b.round_number
+      }
+
+      return a.id - b.id
+    })
+
+    orderedGroupRounds.forEach((round, index) => {
+      mapping.set(round.id, index + 1)
+    })
+  })
+
+  return mapping
+}
+
 export function getDoubleEliminationLanes(
   orderedRounds: TournamentRoundResource[],
 ): TournamentDoubleEliminationLanes {

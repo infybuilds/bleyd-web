@@ -932,7 +932,7 @@ export function TournamentBracketTab({
         <CardInset className="border-bleyd-accent/20">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-white/65">
-              All current group-stage matches are complete.
+              Group stage matches are complete. Extend rounds if needed, or start the final stage.
             </p>
             <button
               type="button"
@@ -940,7 +940,7 @@ export function TournamentBracketTab({
               disabled={isGeneratingDoubleStageFinals}
               className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isGeneratingDoubleStageFinals ? 'Generating…' : 'Generate Finals'}
+              {isGeneratingDoubleStageFinals ? 'Starting…' : 'Start Final Stage'}
             </button>
           </div>
           {generateDoubleStageFinalsError ? (

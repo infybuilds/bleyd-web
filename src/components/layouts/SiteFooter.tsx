@@ -17,10 +17,23 @@ type SiteFooterProps = {
   className?: string
 }
 
+function buildSponsorMarqueeItems(sponsors: SponsorItem[]): SponsorItem[] {
+  if (sponsors.length === 0) {
+    return []
+  }
+
+  const minimumSequenceItems = 4
+  const copies = Math.max(1, Math.ceil(minimumSequenceItems / sponsors.length))
+
+  return Array.from({ length: copies }, () => sponsors).flat()
+}
+
 export function SiteFooter({ className }: SiteFooterProps) {
   const currentYear = new Date().getFullYear()
   const [sponsors, setSponsors] = useState<SponsorItem[]>([])
   const [isSponsorsLoading, setIsSponsorsLoading] = useState(true)
+  const sponsorMarqueeItems = buildSponsorMarqueeItems(sponsors)
+  const renderedSponsorMarqueeItems = [...sponsorMarqueeItems, ...sponsorMarqueeItems]
   const gameLinks = [
     'Underage Registration Policy',
     'Terms and Conditions',
@@ -144,12 +157,12 @@ export function SiteFooter({ className }: SiteFooterProps) {
                 className="relative mt-1.5 w-full overflow-clip [-webkit-mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)] [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]"
               >
                 <div
-                  className="flex w-max items-center [animation-name:marquee] [animation-duration:var(--marquee-duration,20s)] [animation-timing-function:linear] [animation-iteration-count:infinite] hover:[animation-play-state:paused]"
-                  style={{ '--marquee-duration': `${Math.max(10, sponsors.length * 5)}s` } as React.CSSProperties}
+                  className="flex w-max items-center [animation-name:marquee] [animation-duration:var(--marquee-duration,20s)] [animation-timing-function:linear] [animation-iteration-count:infinite] hover:[animation-play-state:paused] motion-reduce:[animation:none]"
+                  style={{ '--marquee-duration': `${Math.max(12, sponsorMarqueeItems.length * 4)}s` } as React.CSSProperties}
                 >
-                  {[...sponsors, ...sponsors].map((item, index) => (
+                  {renderedSponsorMarqueeItems.map((item, index) => (
                     <div
-                      key={index}
+                      key={`${item.id}-${index}`}
                       className="mr-2 flex w-32 shrink-0 items-center gap-2 rounded-[4px] border border-white/12 bg-white/[0.03] px-2 py-1.5 sm:w-36"
                       title={item.description || item.name}
                     >

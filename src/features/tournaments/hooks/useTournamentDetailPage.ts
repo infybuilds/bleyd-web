@@ -710,14 +710,8 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setGenerateSwissRoundError(null)
 
     try {
-      const response = await updateTournamentSwissRounds(idOrSlug, totalRounds, authSession.token)
-      setTournament((current) => {
-        if (!response) {
-          return current
-        }
-
-        return current ? { ...current, ...response } : response
-      })
+      await updateTournamentSwissRounds(idOrSlug, totalRounds, authSession.token)
+      await refreshTournamentBundleAfterMutation()
     } catch (error) {
       setSaveSwissRoundsError(resolveApiErrorMessage(error))
     } finally {

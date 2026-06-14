@@ -5,6 +5,8 @@ export type AuthCapabilities = {
   can_request_organizer: boolean
   has_pending_organizer_request: boolean
   pending_organizer_request_id: number | null
+  free_tournament_creations_remaining: number
+  tournament_creation_fee_bz: number
   can_request_parent: boolean
   has_pending_parent_request: boolean
   pending_parent_request_id: number | null
@@ -26,6 +28,8 @@ export const defaultAuthCapabilities: AuthCapabilities = {
   can_request_organizer: false,
   has_pending_organizer_request: false,
   pending_organizer_request_id: null,
+  free_tournament_creations_remaining: 0,
+  tournament_creation_fee_bz: 25,
   can_request_parent: false,
   has_pending_parent_request: false,
   pending_parent_request_id: null,
@@ -49,6 +53,8 @@ export function deriveAuthCapabilitiesFromRole(role: AuthCapabilityRole): AuthCa
     can_request_organizer: role === 'player',
     has_pending_organizer_request: false,
     pending_organizer_request_id: null,
+    free_tournament_creations_remaining: 0,
+    tournament_creation_fee_bz: 25,
     can_request_parent: role === 'player' || role === 'organizer',
     has_pending_parent_request: false,
     pending_parent_request_id: null,
@@ -85,6 +91,14 @@ export function normalizeAuthCapabilities(
     has_pending_organizer_request: raw.has_pending_organizer_request === true,
     pending_organizer_request_id:
       typeof raw.pending_organizer_request_id === 'number' ? raw.pending_organizer_request_id : null,
+    free_tournament_creations_remaining:
+      typeof raw.free_tournament_creations_remaining === 'number'
+        ? raw.free_tournament_creations_remaining
+        : fallback.free_tournament_creations_remaining,
+    tournament_creation_fee_bz:
+      typeof raw.tournament_creation_fee_bz === 'number'
+        ? raw.tournament_creation_fee_bz
+        : fallback.tournament_creation_fee_bz,
     can_request_parent:
       raw.can_request_parent === true || fallback.can_request_parent,
     has_pending_parent_request: raw.has_pending_parent_request === true,

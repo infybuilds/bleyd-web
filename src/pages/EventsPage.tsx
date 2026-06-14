@@ -303,6 +303,11 @@ export function EventsPage() {
   const dispatch = useAppDispatch()
   const authSession = useAppSelector((state) => state.auth)
   const canCreateTournament = authSession.capabilities.can_create_tournament
+  const freeTournamentCreationsRemaining = Math.max(
+    0,
+    authSession.capabilities.free_tournament_creations_remaining ?? 0,
+  )
+  const hasFreeTournamentQuota = canCreateTournament && freeTournamentCreationsRemaining > 0
   const canRequestOrganizerRole =
     !canCreateTournament && authSession.capabilities.can_request_organizer
   const hasPendingOrganizerRequest =
@@ -598,6 +603,11 @@ export function EventsPage() {
                         <CalendarDays className="size-4 text-bleyd-accent" aria-hidden="true" />
                         <CardTitle className="text-sm sm:text-base">Tournaments</CardTitle>
                         <Badge tone="accent">{paginationMeta.total} total</Badge>
+                        {hasFreeTournamentQuota ? (
+                          <Badge tone="warning">
+                            {freeTournamentCreationsRemaining} free tournaments
+                          </Badge>
+                        ) : null}
                       </div>
                       <p className="text-xs text-white/55">
                         Browse and join tournaments.

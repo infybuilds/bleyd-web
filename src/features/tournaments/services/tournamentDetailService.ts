@@ -1,4 +1,3 @@
-import { apiAxios } from '../../../services/http/axiosClient'
 import { apiRequest } from '../../../services/http/client'
 import type {
   DataEnvelope,
@@ -292,21 +291,6 @@ export async function registerTournament(idOrSlug: string, token?: string | null
   )
 
   return response.data
-}
-
-export async function registerTournamentWithPaymentProof(
-  idOrSlug: string,
-  paymentProofFile: File,
-) {
-  const formData = new FormData()
-  formData.append('payment_proof_file', paymentProofFile)
-
-  const response = await apiAxios.post<DataEnvelope<TournamentJoinResponse>>(
-    `/tournaments/${idOrSlug}/players`,
-    formData,
-  )
-
-  return response.data.data
 }
 
 export async function checkInTournamentPlayer(

@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 
-import { Bell, Check, Loader2, Menu } from 'lucide-react'
+import { Bell, Check, Loader2, Menu, Wallet } from 'lucide-react'
 
 import bleydTextDarkMode from '../../../assets/branding/bleyd-text-dark-mode-cropped.png'
 import logoOnly from '../../../assets/branding/logo-only.png'
@@ -188,6 +188,7 @@ type HomeHeaderProps = {
   role: HomeRole
   displayName?: string
   points?: number
+  walletBalanceBz?: string
   activeProfileId?: number | null
   activeProfileKind?: AuthProfileKind | null
   profiles?: AuthProfileOption[]
@@ -218,6 +219,7 @@ export function HomeHeader({
   role,
   displayName,
   points,
+  walletBalanceBz,
   activeProfileId = null,
   activeProfileKind = null,
   profiles = [],
@@ -529,6 +531,19 @@ export function HomeHeader({
             <span className="hidden text-[10px] uppercase tracking-[0.12em] text-white/30 lg:inline">
               This role cannot duel
             </span>
+          ) : null}
+
+          {walletBalanceBz !== undefined ? (
+            <Link
+              to={routePaths.wallet}
+              aria-label={`Wallet balance ${walletBalanceBz} BZ`}
+              className="hidden h-8 items-center gap-1.5 rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/6 px-2.5 text-bleyd-accent transition hover:border-bleyd-accent/55 hover:bg-bleyd-accent/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 md:inline-flex"
+            >
+              <Wallet className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="font-display text-[11px] font-semibold uppercase tracking-[0.1em]">
+                {walletBalanceBz} BZ
+              </span>
+            </Link>
           ) : null}
 
           {canShowPointsPanelForRole(role) ? (

@@ -1,0 +1,533 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Check, CreditCard, Landmark, Save, Settings, Upload, Wallet, X } from 'lucide-react'
+
+import { Badge } from '../../components/ui/badge'
+import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../../components/ui/card'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
+import { toast } from '../../components/ui/toast'
+import {
+  approveAdminWalletWithdrawal,
+  fetchAdminWalletOverview,
+  fetchAdminWalletTopUps,
+  fetchAdminWalletWithdrawals,
+  fetchWalletSettings,
+  rejectAdminWalletWithdrawal,
+  updateWalletSettings,
+  type AdminWalletOverview,
+  type WalletTopUp,
+  type WalletWithdrawal,
+} from '../../features/wallet/services/walletService'
+import { cn } from '../../utils/cn'
+
+type WalletTab = 'withdrawals' | 'topups' | 'settings'
+
+const defaultOverview: AdminWalletOverview = {
+  wallets_total: 0,
+  pending_withdrawals_count: 0,
+  pending_withdrawals_bz: '0.00',
+  approved_withdrawals_bz: '0.00',
+  approved_withdrawals_net_bz: '0.00',
+  withdrawal_fees_earned_bz: '0.00',
+  paid_topups_php: '0.00',
+  paid_topups_bz: '0.00',
+  treasury_cash_in_php: '0.00',
+  treasury_cash_out_php: '0.00',
+  treasury_balance_php: '0.00',
+}
+
+function formatFeeRateDisplay(value: string) {
+  const parsed = Number.parseFloat(value)
+  if (Number.isNaN(parsed)) return '0.00'
+  return parsed.toFixed(2)
+}
+
+const defaultApprovalForm = {
+  payout_sender_name: 'Bleyd PH',
+  payout_sender_mobile: '',
+  payout_reference: '',
+  admin_notes: '',
+}
+
+function normalizePhMobileLocal(value: string) {
+  const digits = value.replace(/\D/g, '')
+
+  if (digits.startsWith('639')) return digits.slice(2, 12)
+  if (digits.startsWith('09')) return digits.slice(1, 11)
+  if (digits.startsWith('9')) return digits.slice(0, 10)
+
+  return digits.slice(0, 10)
+}
+
+function toApiPhMobile(localMobile: string) {
+  return `+63${normalizePhMobileLocal(localMobile)}`
+}
+
+function isValidPhMobile(localMobile: string) {
+  return /^9\d{9}$/.test(normalizePhMobileLocal(localMobile))
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return 'N/A'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(parsed)
+}
+
+function statusTone(status: string): 'accent' | 'muted' | 'warning' {
+  if (status === 'approved' || status === 'paid') return 'accent'
+  if (status === 'pending') return 'warning'
+  return 'muted'
+}
+
+export function AdminWalletPage() {
+  const [activeTab, setActiveTab] = useState<WalletTab>('withdrawals')
+  const [overview, setOverview] = useState<AdminWalletOverview>(defaultOverview)
+  const [withdrawals, setWithdrawals] = useState<WalletWithdrawal[]>([])
+  const [topUps, setTopUps] = useState<WalletTopUp[]>([])
+  const [feeRate, setFeeRate] = useState('0.00')
+  const [withdrawalFilter, setWithdrawalFilter] = useState<WalletWithdrawal['status'] | 'all'>('pending')
+  const [isLoading, setIsLoading] = useState(true)
+  const [actioningId, setActioningId] = useState<number | null>(null)
+  const [isSavingSettings, setIsSavingSettings] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
+  const [approvalTarget, setApprovalTarget] = useState<WalletWithdrawal | null>(null)
+  const [approvalForm, setApprovalForm] = useState(defaultApprovalForm)
+  const [approvalReceipt, setApprovalReceipt] = useState<File | null>(null)
+  const [rejectionTarget, setRejectionTarget] = useState<WalletWithdrawal | null>(null)
+  const [rejectionReason, setRejectionReason] = useState('')
+
+  const loadWalletAdminData = useCallback(async (nextFilter: WalletWithdrawal['status'] | 'all') => {
+    setIsLoading(true)
+    setErrorMessage(null)
+
+    try {
+      const [overviewData, withdrawalData, topUpData, settingsData] = await Promise.all([
+        fetchAdminWalletOverview(),
+        fetchAdminWalletWithdrawals(nextFilter),
+        fetchAdminWalletTopUps(),
+        fetchWalletSettings(),
+      ])
+
+      setOverview(overviewData)
+      setWithdrawals(withdrawalData)
+      setTopUps(topUpData)
+      setFeeRate(formatFeeRateDisplay(settingsData.withdrawal_fee_rate_percent))
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to load wallet data.')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadWalletAdminData(withdrawalFilter)
+  }, [loadWalletAdminData, withdrawalFilter])
+
+  function handleFilterChange(nextFilter: WalletWithdrawal['status'] | 'all') {
+    setWithdrawalFilter(nextFilter)
+  }
+
+  function openApproval(item: WalletWithdrawal) {
+    setApprovalTarget(item)
+    setApprovalForm(defaultApprovalForm)
+    setApprovalReceipt(null)
+  }
+
+  function openRejection(item: WalletWithdrawal) {
+    setRejectionTarget(item)
+    setRejectionReason('')
+  }
+
+  async function handleApproveWithdrawal() {
+    if (!approvalTarget || actioningId !== null) return
+
+    if (!isValidPhMobile(approvalForm.payout_sender_mobile)) {
+      toast({
+        title: 'Invalid sender mobile number',
+        description: 'Enter a Philippine mobile number in the format +639XXXXXXXXX.',
+        variant: 'destructive',
+        duration: 6000,
+      })
+      return
+    }
+
+    if (!approvalReceipt) {
+      toast({
+        title: 'Receipt required',
+        description: 'Upload the GCash transaction receipt before approving.',
+        variant: 'destructive',
+        duration: 6000,
+      })
+      return
+    }
+
+    setActioningId(approvalTarget.id)
+    setFeedbackMessage(null)
+
+    try {
+      await approveAdminWalletWithdrawal(approvalTarget.id, {
+        payout_sender_name: approvalForm.payout_sender_name,
+        payout_sender_mobile: toApiPhMobile(approvalForm.payout_sender_mobile),
+        payout_reference: approvalForm.payout_reference.trim() || null,
+        admin_notes: approvalForm.admin_notes.trim() || null,
+        payout_receipt: approvalReceipt,
+      })
+      toast({ title: 'Withdrawal approved', description: 'The player can now view the payout receipt.', variant: 'success' })
+      setApprovalTarget(null)
+      void loadWalletAdminData(withdrawalFilter)
+    } catch (error) {
+      toast({
+        title: 'Approval failed',
+        description: error instanceof Error ? error.message : 'Unable to approve withdrawal.',
+        variant: 'destructive',
+        duration: 6000,
+      })
+    } finally {
+      setActioningId(null)
+    }
+  }
+
+  async function handleRejectWithdrawal() {
+    if (!rejectionTarget || actioningId !== null) return
+
+    if (rejectionReason.trim().length < 3) {
+      toast({
+        title: 'Reason required',
+        description: 'Add a clear rejection reason for the player.',
+        variant: 'destructive',
+        duration: 6000,
+      })
+      return
+    }
+
+    setActioningId(rejectionTarget.id)
+    setFeedbackMessage(null)
+
+    try {
+      await rejectAdminWalletWithdrawal(rejectionTarget.id, { rejection_reason: rejectionReason.trim() })
+      toast({ title: 'Withdrawal rejected', description: 'The player can now view the rejection reason.', variant: 'success' })
+      setRejectionTarget(null)
+      void loadWalletAdminData(withdrawalFilter)
+    } catch (error) {
+      toast({
+        title: 'Rejection failed',
+        description: error instanceof Error ? error.message : 'Unable to reject withdrawal.',
+        variant: 'destructive',
+        duration: 6000,
+      })
+    } finally {
+      setActioningId(null)
+    }
+  }
+
+  async function handleReview(id: number, status: 'approved' | 'rejected') {
+    if (actioningId !== null) return
+    const item = withdrawals.find((withdrawal) => withdrawal.id === id)
+    if (!item) return
+
+    if (status === 'approved') {
+      openApproval(item)
+    } else {
+      openRejection(item)
+    }
+  }
+
+  async function handleSaveSettings() {
+    if (isSavingSettings) return
+    setIsSavingSettings(true)
+    setFeedbackMessage(null)
+
+    try {
+      const settings = await updateWalletSettings({ withdrawal_fee_rate_percent: feeRate })
+      setFeeRate(formatFeeRateDisplay(settings.withdrawal_fee_rate_percent))
+      setFeedbackMessage('Wallet settings updated.')
+    } catch (error) {
+      setFeedbackMessage(error instanceof Error ? error.message : 'Unable to update wallet settings.')
+    } finally {
+      setIsSavingSettings(false)
+    }
+  }
+
+  return (
+    <section className="min-h-[calc(100vh-8.5rem)] rounded-md border border-bleyd-accent/20 bg-black/35 p-3">
+      <Card className="flex min-h-[calc(100vh-10rem)] flex-col border-white/10 bg-black/35">
+        <CardHeader className="border-b border-white/8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Wallet className="size-4 text-bleyd-accent" aria-hidden="true" />
+              <CardTitle>Wallet Operations</CardTitle>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {([
+                ['withdrawals', 'Withdrawals', Landmark],
+                ['topups', 'Top-ups', CreditCard],
+                ['settings', 'Settings', Settings],
+              ] as const).map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setActiveTab(key)}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] transition',
+                    activeTab === key
+                      ? 'border-bleyd-accent/55 bg-bleyd-accent/12 text-bleyd-accent'
+                      : 'border-white/10 bg-white/5 text-white/65 hover:border-white/20 hover:text-white',
+                  )}
+                >
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-1 flex-col gap-3 pt-3">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
+            <CardInset className="bg-black/30 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Player Wallets</p>
+              <p className="mt-1 font-display text-xl text-white">{overview.wallets_total}</p>
+            </CardInset>
+            <CardInset className="bg-black/30 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Cash In</p>
+              <p className="mt-1 font-display text-xl text-bleyd-accent">{overview.treasury_cash_in_php} PHP</p>
+            </CardInset>
+            <CardInset className="bg-black/30 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Cash Out</p>
+              <p className="mt-1 font-display text-xl text-white">{overview.treasury_cash_out_php} PHP</p>
+            </CardInset>
+            <CardInset className="bg-black/30 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Fees Earned</p>
+              <p className="mt-1 font-display text-xl text-bleyd-accent">{overview.withdrawal_fees_earned_bz} BZ</p>
+            </CardInset>
+            <CardInset className="bg-black/30 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Treasury Balance</p>
+              <p className="mt-1 font-display text-xl text-[#f2b36f]">{overview.treasury_balance_php} PHP</p>
+            </CardInset>
+            <CardInset className="bg-black/30 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Pending Withdrawals</p>
+              <p className="mt-1 font-display text-xl text-white">{overview.pending_withdrawals_count}</p>
+              <p className="mt-0.5 text-xs text-white/45">{overview.pending_withdrawals_bz} BZ pending</p>
+            </CardInset>
+          </div>
+
+          {feedbackMessage ? (
+            <p className={cn('text-xs', feedbackMessage.toLowerCase().includes('unable') || feedbackMessage.toLowerCase().includes('insufficient') ? 'text-[#f2b36f]' : 'text-bleyd-accent')}>
+              {feedbackMessage}
+            </p>
+          ) : null}
+
+          {isLoading ? (
+            <div className="flex min-h-[24rem] items-center justify-center rounded-md border border-white/8 bg-black/20 px-4 py-5 text-sm text-white/72">Loading wallet data...</div>
+          ) : errorMessage ? (
+            <div className="flex min-h-[24rem] items-center justify-center rounded-md border border-white/8 bg-black/20 px-4 py-5 text-sm text-[#f2b36f]">{errorMessage}</div>
+          ) : activeTab === 'withdrawals' ? (
+            <div className="flex flex-1 flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                  Withdrawal Review Queue
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['pending', 'approved', 'rejected', 'all'] as const).map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => void handleFilterChange(status)}
+                      className={cn(
+                        'rounded-sm border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]',
+                        withdrawalFilter === status
+                          ? 'border-bleyd-accent/55 bg-bleyd-accent/12 text-bleyd-accent'
+                          : 'border-white/10 bg-white/5 text-white/60',
+                      )}
+                    >
+                      {status}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <CardInset className="min-h-[24rem] flex-1 p-0">
+                {withdrawals.length === 0 ? (
+                  <div className="flex min-h-[24rem] items-center justify-center px-4 py-5 text-sm text-white/60">No withdrawal requests found.</div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-white/8">
+                      <thead>
+                        <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
+                          <th className="px-3 py-2.5">Player</th>
+                          <th className="px-3 py-2.5">GCash</th>
+                          <th className="px-3 py-2.5">Amount</th>
+                          <th className="px-3 py-2.5">Net</th>
+                          <th className="px-3 py-2.5">Status</th>
+                          <th className="px-3 py-2.5">Submitted</th>
+                          <th className="px-3 py-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/6">
+                        {withdrawals.map((item) => (
+                          <tr key={item.id}>
+                            <td className="px-3 py-3 text-sm text-white">
+                              <p>{item.user?.blader_name ?? `User #${item.user_id}`}</p>
+                              <p className="text-xs text-white/45">{item.user?.email ?? ''}</p>
+                            </td>
+                            <td className="px-3 py-3 text-sm text-white/75">
+                              <p>{item.gcash_account_name}</p>
+                              <p className="text-xs text-white/45">{item.gcash_mobile_number}</p>
+                            </td>
+                            <td className="px-3 py-3 text-sm text-white">{item.amount_bz} BZ</td>
+                            <td className="px-3 py-3 text-sm text-white/75">
+                              <p>{item.net_bz} BZ</p>
+                              <p className="text-xs text-white/45">Fee {item.fee_bz} BZ</p>
+                            </td>
+                            <td className="px-3 py-3"><Badge tone={statusTone(item.status)}>{item.status}</Badge></td>
+                            <td className="px-3 py-3 text-sm text-white/60">
+                              <p>{formatDateTime(item.created_at)}</p>
+                              {item.processing_due_at && item.status === 'pending' ? (
+                                <p className={cn('text-xs', item.is_overdue ? 'text-red-300' : 'text-[#f2b36f]')}>
+                                  Due {formatDateTime(item.processing_due_at)}
+                                </p>
+                              ) : null}
+                            </td>
+                            <td className="px-3 py-3">
+                              <div className="flex justify-end gap-1.5">
+                                <button type="button" onClick={() => void handleReview(item.id, 'approved')} disabled={item.status !== 'pending' || actioningId === item.id} className="inline-flex size-7 items-center justify-center rounded-sm border border-bleyd-accent/35 bg-bleyd-accent/10 text-bleyd-accent disabled:cursor-not-allowed disabled:opacity-35" aria-label="Approve withdrawal">
+                                  <Check className="size-3.5" aria-hidden="true" />
+                                </button>
+                                <button type="button" onClick={() => void handleReview(item.id, 'rejected')} disabled={item.status !== 'pending' || actioningId === item.id} className="inline-flex size-7 items-center justify-center rounded-sm border border-red-500/35 bg-red-500/10 text-red-400 disabled:cursor-not-allowed disabled:opacity-35" aria-label="Reject withdrawal">
+                                  <X className="size-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardInset>
+            </div>
+          ) : activeTab === 'topups' ? (
+            <CardInset className="min-h-[24rem] flex-1 p-0">
+              {topUps.length === 0 ? (
+                <div className="flex min-h-[24rem] items-center justify-center px-4 py-5 text-sm text-white/60">No top-up transactions yet.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-white/8">
+                    <thead>
+                      <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
+                        <th className="px-3 py-2.5">Player</th>
+                        <th className="px-3 py-2.5">Amount</th>
+                        <th className="px-3 py-2.5">Reference</th>
+                        <th className="px-3 py-2.5">Status</th>
+                        <th className="px-3 py-2.5">Created</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/6">
+                      {topUps.map((item) => (
+                        <tr key={item.id}>
+                          <td className="px-3 py-3 text-sm text-white">{item.user?.blader_name ?? `User #${item.user_id}`}</td>
+                          <td className="px-3 py-3 text-sm text-white">{item.amount_bz} BZ</td>
+                          <td className="px-3 py-3 text-xs text-white/55">{item.reference}</td>
+                          <td className="px-3 py-3"><Badge tone={statusTone(item.status)}>{item.status}</Badge></td>
+                          <td className="px-3 py-3 text-sm text-white/60">{formatDateTime(item.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardInset>
+          ) : (
+            <CardInset className="min-h-[24rem] flex-1 p-4">
+              <div className="flex flex-wrap items-end gap-3 border-b border-white/8 pb-4">
+                <div className="min-w-[18rem] flex-1 space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Withdrawal fee percent</label>
+                  <input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={feeRate} onChange={(event) => setFeeRate(event.target.value)} onBlur={() => setFeeRate((current) => formatFeeRateDisplay(current))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none" />
+                </div>
+                <button type="button" onClick={() => void handleSaveSettings()} disabled={isSavingSettings} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-[#7bd7d3] disabled:cursor-wait disabled:opacity-60">
+                  <Save className="size-3.5" aria-hidden="true" />
+                  {isSavingSettings ? 'Saving...' : 'Save Settings'}
+                </button>
+              </div>
+            </CardInset>
+          )}
+        </CardContent>
+      </Card>
+      <Dialog open={approvalTarget !== null} onOpenChange={(open) => !open && setApprovalTarget(null)}>
+        <DialogContent className="border-white/10 bg-[#050909] text-white sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Approve Withdrawal</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="rounded-sm border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/70">
+              <p>{approvalTarget?.user?.blader_name ?? `User #${approvalTarget?.user_id ?? ''}`}</p>
+              <p className="text-xs text-white/45">Net payout {approvalTarget?.net_bz ?? '0.00'} BZ to {approvalTarget?.gcash_mobile_number ?? 'N/A'}</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Sender name</label>
+                <input value={approvalForm.payout_sender_name} onChange={(event) => setApprovalForm((current) => ({ ...current, payout_sender_name: event.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Sender mobile</label>
+                <div className="flex overflow-hidden rounded-sm border border-white/15 bg-black/30 focus-within:border-bleyd-accent/50">
+                  <span className="inline-flex items-center border-r border-white/10 bg-white/5 px-3 text-sm font-semibold text-white/75">+63</span>
+                  <input inputMode="numeric" value={approvalForm.payout_sender_mobile} onChange={(event) => setApprovalForm((current) => ({ ...current, payout_sender_mobile: normalizePhMobileLocal(event.target.value) }))} placeholder="9XXXXXXXXX" maxLength={10} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none" />
+                </div>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">GCash reference</label>
+                <input value={approvalForm.payout_reference} onChange={(event) => setApprovalForm((current) => ({ ...current, payout_reference: event.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Receipt image</label>
+                <label className="flex h-9 cursor-pointer items-center justify-between gap-2 rounded-sm border border-white/15 bg-black/30 px-3 text-sm text-white/70 hover:border-bleyd-accent/45">
+                  <span className="truncate">{approvalReceipt?.name ?? 'Upload JPG, PNG, or WebP'}</span>
+                  <Upload className="size-4 shrink-0 text-bleyd-accent" aria-hidden="true" />
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => setApprovalReceipt(event.target.files?.[0] ?? null)} />
+                </label>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Admin notes</label>
+              <textarea rows={3} value={approvalForm.admin_notes} onChange={(event) => setApprovalForm((current) => ({ ...current, admin_notes: event.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none" />
+            </div>
+          </div>
+          <DialogFooter>
+            <button type="button" onClick={() => setApprovalTarget(null)} className="h-9 rounded-sm border border-white/12 bg-white/5 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white/70">Cancel</button>
+            <button type="button" onClick={() => void handleApproveWithdrawal()} disabled={actioningId === approvalTarget?.id} className="h-9 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-black disabled:cursor-wait disabled:opacity-60">
+              {actioningId === approvalTarget?.id ? 'Sending...' : 'Send Receipt'}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={rejectionTarget !== null} onOpenChange={(open) => !open && setRejectionTarget(null)}>
+        <DialogContent className="border-white/10 bg-[#050909] text-white sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Reject Withdrawal</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Reason</label>
+            <textarea rows={4} value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none" />
+          </div>
+          <DialogFooter>
+            <button type="button" onClick={() => setRejectionTarget(null)} className="h-9 rounded-sm border border-white/12 bg-white/5 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white/70">Cancel</button>
+            <button type="button" onClick={() => void handleRejectWithdrawal()} disabled={actioningId === rejectionTarget?.id} className="h-9 rounded-sm border border-red-500/45 bg-red-500/15 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-red-200 disabled:cursor-wait disabled:opacity-60">
+              {actioningId === rejectionTarget?.id ? 'Rejecting...' : 'Save Reason'}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  )
+}
+
+export default AdminWalletPage

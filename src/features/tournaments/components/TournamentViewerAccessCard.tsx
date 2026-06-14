@@ -8,6 +8,7 @@ type TournamentViewerAccessCardProps = {
   viewerAccessMessage: string | null
   showAdminCannotRegisterNote: boolean
   requiresPayment: boolean
+  feeAmountBz: number | string | null
   canSelfCheckIn: boolean
   canSelfCheckInNow: boolean
   hasCheckInWindowOpened: boolean
@@ -18,7 +19,7 @@ type TournamentViewerAccessCardProps = {
   canRegisterToTournament: boolean
   isRegisteringTournament: boolean
   registerErrorMessage: string | null
-  onRegisterTournament: (options?: { paymentProofFile?: File | null }) => Promise<boolean>
+  onRegisterTournament: () => Promise<boolean>
 }
 
 export function TournamentViewerAccessCard({
@@ -26,6 +27,7 @@ export function TournamentViewerAccessCard({
   viewerAccessMessage,
   showAdminCannotRegisterNote,
   requiresPayment,
+  feeAmountBz,
   canSelfCheckIn,
   canSelfCheckInNow,
   hasCheckInWindowOpened,
@@ -39,6 +41,10 @@ export function TournamentViewerAccessCard({
   onRegisterTournament,
 }: TournamentViewerAccessCardProps) {
   const [isRegistrationDialogOpen, setIsRegistrationDialogOpen] = useState(false)
+  const parsedFeeAmount = Number(feeAmountBz ?? 0)
+  const feeLabel = Number.isFinite(parsedFeeAmount) && parsedFeeAmount > 0
+    ? `${parsedFeeAmount.toFixed(2)} BZ`
+    : null
 
   if (!show) {
     return null
@@ -93,7 +99,9 @@ export function TournamentViewerAccessCard({
               {isRegisteringTournament
                 ? 'Registering…'
                 : requiresPayment
-                  ? 'Register With Proof'
+                  ? feeLabel
+                    ? `Register & Pay ${feeLabel}`
+                    : 'Register & Pay'
                   : 'Register'}
             </button>
           ) : null}
@@ -104,6 +112,7 @@ export function TournamentViewerAccessCard({
         open={isRegistrationDialogOpen}
         onOpenChange={setIsRegistrationDialogOpen}
         requiresPayment={requiresPayment}
+        feeAmountBz={feeAmountBz}
         isRegistering={isRegisteringTournament}
         errorMessage={registerErrorMessage}
         onSubmit={onRegisterTournament}

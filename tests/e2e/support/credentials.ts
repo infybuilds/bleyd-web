@@ -9,3 +9,9 @@ export const playerTwo = {
   password: 'BleydTest#102',
   bladerName: 'test_player_02',
 } as const
+
+export const organizerOne = {
+  login: 'test.organizer01@bleyd.local',
+  password: 'BleydTest#201',
+  bladerName: 'test_organizer_01',
+} as const

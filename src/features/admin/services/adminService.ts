@@ -144,6 +144,7 @@ export type OrganizerGrantItem = {
   status: 'active' | 'inactive' | 'revoked'
   valid_until: string | null
   last_renewed_at: string | null
+  free_tournament_creations_remaining: number
   created_at: string | null
   updated_at: string | null
   is_active_now: boolean

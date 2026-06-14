@@ -29,6 +29,7 @@ type TournamentOverviewTabProps = {
   organizerLabel: string | null
   registrationTypeLabel: string | null
   feeTypeLabel: string | null
+  feeAmountLabel: string | null
   requiresPayment: boolean
   requiresCheckIn: boolean
   checkInModeLabel: string
@@ -56,6 +57,7 @@ export function TournamentOverviewTab({
   organizerLabel,
   registrationTypeLabel,
   feeTypeLabel,
+  feeAmountLabel,
   requiresPayment,
   requiresCheckIn,
   checkInModeLabel,
@@ -94,7 +96,13 @@ export function TournamentOverviewTab({
   }
 
   if (feeTypeLabel) {
-    facts.push({ label: 'Fee', value: feeTypeLabel, icon: Ticket })
+    facts.push({
+      label: 'Fee',
+      value: requiresPayment
+        ? feeAmountLabel ?? feeTypeLabel
+        : feeTypeLabel,
+      icon: Ticket,
+    })
   }
 
   return (
@@ -123,7 +131,11 @@ export function TournamentOverviewTab({
               <Badge tone="accent">{formatLabel}</Badge>
               <Badge>{statusLabel}</Badge>
               {categoryLabel ? <Badge>{categoryLabel}</Badge> : null}
-              {requiresPayment ? <Badge tone="warning">Payment Proof Required</Badge> : null}
+              {requiresPayment ? (
+                <Badge tone="warning">
+                  {feeAmountLabel ? `Paid ${feeAmountLabel}` : 'Paid'}
+                </Badge>
+              ) : null}
               {requiresCheckIn ? <Badge>{checkInModeLabel}</Badge> : null}
             </div>
 

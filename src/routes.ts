@@ -1,4 +1,4 @@
-import { type RouteConfig, index, layout, route } from '@react-router/dev/routes'
+import { type RouteConfig, index, route } from '@react-router/dev/routes'
 
 export default [
   route('/', './routes/home.route.tsx'),
@@ -14,6 +14,7 @@ export default [
     route('reports', './routes/admin/admin-reports.route.tsx'),
     route('organizers', './routes/admin/admin-organizers.route.tsx'),
     route('players', './routes/admin/admin-players.route.tsx'),
+    route('wallet', './routes/admin/admin-wallet.route.tsx'),
     route('news', './routes/admin/admin-news.route.tsx'),
     route('announcements', './routes/admin/admin-announcements.route.tsx'),
     route('sponsors', './routes/admin/admin-sponsors.route.tsx'),
@@ -29,6 +30,7 @@ export default [
   route('duel-history', './routes/duel-history.route.tsx'),
   route('parent', './routes/parent-dashboard.route.tsx'),
   route('profile', './routes/profile.route.tsx'),
+  route('wallet', './routes/wallet.route.tsx'),
   route('my-reports', './routes/my-reports.route.tsx'),
   route('*', './routes/catch-all.route.tsx'),
 ] satisfies RouteConfig

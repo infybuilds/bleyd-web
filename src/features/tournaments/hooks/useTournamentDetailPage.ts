@@ -21,7 +21,6 @@ import {
   generateSwissNextRound,
   randomizeTournamentSeeds,
   registerTournament,
-  registerTournamentWithPaymentProof,
   startTournament,
   updateTournamentStation,
   updateTournamentSwissRounds,
@@ -272,6 +271,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       tournamentStatusKey !== 'ongoing' &&
       !isTournamentHistorical,
   )
+  const registrationFeeAmountBz = Number(tournament?.registration?.fee_amount ?? 0)
+  const registrationFeeLabel = Number.isFinite(registrationFeeAmountBz) && registrationFeeAmountBz > 0
+    ? `${registrationFeeAmountBz.toFixed(2)} BZ`
+    : null
   const viewerAccessMessage = useMemo(() => {
     if (isOrganizerOwner) {
       if (!canRegisterToTournament) {
@@ -279,7 +282,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       }
 
       return tournament?.registration?.require_payment
-        ? 'Organizer controls stay available. Upload payment proof if you also want to join as a participant.'
+        ? 'Organizer controls stay available. Paid registration deducts BZ from the player wallet.'
         : 'Organizer controls stay available. Register yourself if you also want to participate.'
     }
 
@@ -305,7 +308,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
     if (canRegisterToTournament) {
       return tournament?.registration?.require_payment
-        ? 'Tournament details are open for viewing. Upload payment proof when you register.'
+        ? registrationFeeLabel
+          ? `Tournament details are open for viewing. Registration costs ${registrationFeeLabel} and is debited from your wallet when you register.`
+          : 'Tournament details are open for viewing. Your wallet will be debited in BZ when you register.'
         : 'Tournament details are open for viewing. Register if you want to participate.'
     }
 
@@ -338,6 +343,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     tournament?.viewer_player?.id,
     tournamentStatusKey,
     viewerPlayerStatusKey,
+    registrationFeeLabel,
   ])
   const showViewerAccessCard = Boolean(
     viewerAccessMessage ||
@@ -948,7 +954,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
   }
 
-  async function handleRegisterTournament(options?: { paymentProofFile?: File | null }) {
+  async function handleRegisterTournament() {
     if (!idOrSlug || !authSession.token || !canRegisterToTournament || isRegisteringTournament) {
       return false
     }
@@ -958,9 +964,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setConfirmErrorMessage(null)
 
     try {
-      const response = options?.paymentProofFile instanceof File
-        ? await registerTournamentWithPaymentProof(idOrSlug, options.paymentProofFile)
-        : await registerTournament(idOrSlug, authSession.token)
+      const response = await registerTournament(idOrSlug, authSession.token)
       const nextStatus = response?.status?.trim().toLowerCase()
       const fallbackStatus = tournament?.registration?.require_check_in ? 'pending' : 'active'
 
@@ -1220,6 +1224,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
         !isOrganizerOwner &&
         !tournament?.viewer_player?.id,
       requiresPayment: tournament?.registration?.require_payment === true,
+      feeAmountBz: tournament?.registration?.fee_amount ?? null,
       canSelfCheckIn,
       canSelfCheckInNow,
       hasCheckInWindowOpened,
@@ -1248,6 +1253,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       organizerLabel,
       registrationTypeLabel,
       feeTypeLabel,
+      feeAmountLabel: registrationFeeLabel,
       requiresPayment: tournament?.registration?.require_payment === true,
       requiresCheckIn,
       checkInModeLabel,

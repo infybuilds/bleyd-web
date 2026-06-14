@@ -6,12 +6,12 @@ import {
   canAccessMemberSurface,
   canAccessDuelHistory,
   canAccessParentDashboard,
-  canReviewParentRequests,
 } from '../../features/auth/policies/authPolicy'
 import { useActiveProfileSwitcher } from '../../features/auth/hooks/useActiveProfileSwitcher'
 import { logoutUser } from '../../features/auth/services/authService'
 import { HomeHeader } from '../../features/home/components/HomeHeader'
 import type { HomeRole } from '../../features/home/types/homepage'
+import { useWalletBalance } from '../../features/wallet/hooks/useWalletBalance'
 import { routePaths } from '../../routes/route-paths'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { signOut, type AuthState } from '../../store/slices/authSlice'
@@ -33,6 +33,7 @@ export function SiteNavbar({
   const storedAuthSession = useAppSelector((state) => state.auth)
   const authSession = authSessionOverride ?? storedAuthSession
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
+  const walletBalanceBz = useWalletBalance(authSession)
   const {
     isProfileSwitching,
     profileSwitchFeedback,
@@ -75,6 +76,7 @@ export function SiteNavbar({
         role={role}
         displayName={authSession.displayName ?? undefined}
         points={authSession.points ?? undefined}
+        walletBalanceBz={walletBalanceBz ?? undefined}
         activeProfileId={authSession.userId}
         activeProfileKind={authSession.activeProfileKind}
         profiles={authSession.profiles}

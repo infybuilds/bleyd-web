@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId } from 'react'
 
 import { Button } from '../../../components/ui/button'
 import {
@@ -9,47 +9,36 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../components/ui/dialog'
-import { Input } from '../../../components/ui/input'
 
 type TournamentRegistrationDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   requiresPayment: boolean
+  feeAmountBz: number | string | null
   isRegistering: boolean
   errorMessage: string | null
-  onSubmit: (options?: { paymentProofFile?: File | null }) => Promise<boolean>
+  onSubmit: () => Promise<boolean>
 }
 
 export function TournamentRegistrationDialog({
   open,
   onOpenChange,
   requiresPayment,
+  feeAmountBz,
   isRegistering,
   errorMessage,
   onSubmit,
 }: TournamentRegistrationDialogProps) {
   const descriptionId = useId()
-  const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null)
-  const [localError, setLocalError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!open) {
-      setPaymentProofFile(null)
-      setLocalError(null)
-    }
-  }, [open])
+  const parsedFeeAmount = Number(feeAmountBz ?? 0)
+  const feeLabel = Number.isFinite(parsedFeeAmount) && parsedFeeAmount > 0
+    ? `${parsedFeeAmount.toFixed(2)} BZ`
+    : 'the tournament fee in BZ'
 
   async function handleSubmit() {
-    if (requiresPayment && !(paymentProofFile instanceof File)) {
-      setLocalError('Upload payment proof before completing registration.')
-      return
-    }
-
-    setLocalError(null)
-    const didSucceed = await onSubmit(requiresPayment ? { paymentProofFile } : undefined)
+    const didSucceed = await onSubmit()
 
     if (didSucceed) {
-      setPaymentProofFile(null)
       onOpenChange(false)
     }
   }
@@ -73,39 +62,11 @@ export function TournamentRegistrationDialog({
           </DialogTitle>
           <DialogDescription id={descriptionId} className="text-sm leading-6 text-white/68">
             {requiresPayment
-              ? 'Paid tournaments require payment proof when a blader registers. Accepted files: JPG, PNG, WEBP, or PDF up to 4 MB.'
+              ? `This tournament costs ${feeLabel}. Your wallet will be debited when you register and the fee will go to the organizer.`
               : 'Confirm your registration for this tournament.'}
           </DialogDescription>
         </DialogHeader>
 
-        {requiresPayment ? (
-          <label className="block space-y-2">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/72">
-              Payment Proof
-            </span>
-            <Input
-              type="file"
-              name="payment_proof_file"
-              accept=".jpg,.jpeg,.png,.webp,.pdf"
-              onChange={(event) => {
-                const nextFile = event.target.files?.[0] ?? null
-                setPaymentProofFile(nextFile)
-                setLocalError(null)
-              }}
-              disabled={isRegistering}
-              className="border-white/14 bg-black/35 text-sm text-white file:mr-3 file:text-white"
-            />
-            {paymentProofFile ? (
-              <p className="text-xs text-white/58">{paymentProofFile.name}</p>
-            ) : null}
-          </label>
-        ) : null}
-
-        {localError ? (
-          <p className="text-xs text-[#f2b36f]" aria-live="polite">
-            {localError}
-          </p>
-        ) : null}
         {errorMessage ? (
           <p className="text-xs text-[#f2b36f]" aria-live="polite">
             {errorMessage}
@@ -130,7 +91,7 @@ export function TournamentRegistrationDialog({
             disabled={isRegistering}
             className="rounded-sm px-4 text-[11px] font-semibold uppercase tracking-[0.12em]"
           >
-            {isRegistering ? 'Registering…' : 'Complete Registration'}
+            {isRegistering ? 'Registering…' : requiresPayment ? 'Pay & Register' : 'Complete Registration'}
           </Button>
         </DialogFooter>
       </DialogContent>

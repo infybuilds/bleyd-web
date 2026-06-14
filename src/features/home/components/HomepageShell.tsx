@@ -22,6 +22,7 @@ import { useActiveProfileSwitcher } from '../../auth/hooks/useActiveProfileSwitc
 import { useHomepageModules } from '../hooks/useHomepageModules'
 import type { TopBlader } from '../types/homepage'
 import { logoutUser } from '../../auth/services/authService'
+import { useWalletBalance } from '../../wallet/hooks/useWalletBalance'
 import { routePaths } from '../../../routes/route-paths'
 import { useAppDispatch, useAppSelector } from '../../../store/hooks'
 import { signOut } from '../../../store/slices/authSlice'
@@ -53,6 +54,7 @@ export function HomepageShell() {
   } = useActiveProfileSwitcher(authSession)
   const topBladersSectionRef = useRef<HTMLDivElement | null>(null)
   const [isLogoutLoading, setIsLogoutLoading] = useState(false)
+  const walletBalanceBz = useWalletBalance(authSession)
   const [selectedBladerProfile, setSelectedBladerProfile] = useState<BladerProfileData | null>(null)
   const isHomepageTopBladersApiEnabled =
     String(import.meta.env.VITE_ENABLE_HOMEPAGE_TOP_BLADERS_API ?? 'false').toLowerCase() === 'true'
@@ -210,6 +212,7 @@ export function HomepageShell() {
             authSession.isAuthenticated ? (authSession.displayName ?? viewer.displayName) : viewer.displayName
           }
           points={authSession.isAuthenticated ? (authSession.points ?? viewer.points) : viewer.points}
+          walletBalanceBz={walletBalanceBz ?? undefined}
           activeProfileId={authSession.userId}
           activeProfileKind={authSession.activeProfileKind}
           profiles={authSession.profiles}

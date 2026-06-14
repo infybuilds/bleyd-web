@@ -11,9 +11,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       <div className="bleyd-page-shell">
         <SiteNavbar sticky allowProfileSwitching />
       </div>
-      <div className="flex flex-1">
+      <div className="bleyd-page-shell flex flex-1 gap-4">
         <AdminSidebar />
-        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
+        <main className="min-w-0 flex-1 overflow-y-auto pb-6">
           {children}
         </main>
       </div>

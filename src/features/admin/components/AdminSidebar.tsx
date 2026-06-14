@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { NavLink } from 'react-router'
 import {
   ClipboardList,
-  FileText,
   AlertTriangle,
   Users,
   UserCog,
   Newspaper,
   Megaphone,
   Heart,
+  Wallet,
   Menu,
   X,
 } from 'lucide-react'
@@ -41,6 +41,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: 'Organizers', to: routePaths.adminOrganizers, icon: UserCog },
       { label: 'Players', to: routePaths.adminPlayers, icon: Users },
+      { label: 'Wallet', to: routePaths.adminWallet, icon: Wallet },
     ],
   },
   {

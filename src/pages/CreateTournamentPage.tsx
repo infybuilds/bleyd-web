@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, CalendarPlus2 } from 'lucide-react'
+import { ArrowLeft, CalendarPlus2, CircleAlert } from 'lucide-react'
 
+import { Button } from '../components/ui/button'
 import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { MainLayout } from '../components/layouts/MainLayout'
 import {
   fetchCities,
@@ -12,6 +14,7 @@ import {
 } from '../features/auth/services/authService'
 import { apiAxios } from '../services/http/axiosClient'
 import { routePaths } from '../routes/route-paths'
+import { useAppSelector } from '../store/hooks'
 import { resolveApiErrorMessage } from '../utils/resolve-api-error-message'
 
 type CreateTournamentResponse = {
@@ -91,11 +94,14 @@ function appendFormField(
 
 export function CreateTournamentPage() {
   const navigate = useNavigate()
+  const authSession = useAppSelector((state) => state.auth)
+  const formRef = useRef<HTMLFormElement | null>(null)
   const [title, setTitle] = useState('')
   const [urlSegment, setUrlSegment] = useState('')
   const [description, setDescription] = useState('')
   const [bannerFile, setBannerFile] = useState<File | null>(null)
   const [feeType, setFeeType] = useState<FeeType>('free')
+  const [registrationFeeAmount, setRegistrationFeeAmount] = useState('')
   const [hasParticipantCap, setHasParticipantCap] = useState(false)
   const [participantCap, setParticipantCap] = useState('')
   const [regionId, setRegionId] = useState('')
@@ -146,6 +152,8 @@ export function CreateTournamentPage() {
   const [doubleElimGrandFinalsMode, setDoubleElimGrandFinalsMode] = useState<'reset' | 'single'>('reset')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [isFeeConfirmationOpen, setIsFeeConfirmationOpen] = useState(false)
+  const [hasAcknowledgedTournamentFee, setHasAcknowledgedTournamentFee] = useState(false)
 
   const normalizedSlug = useMemo(() => toSlug(urlSegment), [urlSegment])
   const slugPreview = normalizedSlug ? `bleyd.ph/${normalizedSlug}` : 'bleyd.ph/<slug>'
@@ -153,6 +161,16 @@ export function CreateTournamentPage() {
   const isSwissSettingsActive = finalStage === 'swiss' || (isTwoStage && groupStageFormat === 'swiss')
   const isRoundRobinSettingsActive = finalStage === 'round_robin'
     || (isTwoStage && groupStageFormat === 'round_robin')
+  const canCreateTournament = authSession.capabilities.can_create_tournament
+  const freeTournamentCreationsRemaining = Math.max(
+    0,
+    authSession.capabilities.free_tournament_creations_remaining ?? 0,
+  )
+  const tournamentCreationFeeBz = Math.max(
+    0,
+    authSession.capabilities.tournament_creation_fee_bz ?? 5,
+  )
+  const feeApplies = canCreateTournament && freeTournamentCreationsRemaining <= 0
 
   useEffect(() => {
     let ignore = false
@@ -289,6 +307,11 @@ export function CreateTournamentPage() {
     }
 
     if (isSubmitting) {
+      return
+    }
+
+    if (feeApplies && !hasAcknowledgedTournamentFee) {
+      setIsFeeConfirmationOpen(true)
       return
     }
 
@@ -556,6 +579,7 @@ export function CreateTournamentPage() {
       const registrationPayload: {
         registration_type: 'open_signup'
         fee_type: FeeType
+        fee_amount?: number
         require_payment: boolean
         require_check_in: boolean
         check_in_duration?: number
@@ -571,6 +595,17 @@ export function CreateTournamentPage() {
         check_in_admin_only: requireCheckIn ? checkInAdminOnly : false,
         is_tentative: isTentative,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Manila',
+      }
+
+      if (feeType === 'paid') {
+        const parsedFeeAmount = Number.parseFloat(registrationFeeAmount)
+        if (!Number.isFinite(parsedFeeAmount) || parsedFeeAmount <= 0) {
+          setSubmitError('Paid tournaments need a registration fee greater than zero.')
+          setIsSubmitting(false)
+          return
+        }
+
+        registrationPayload.fee_amount = parsedFeeAmount
       }
 
       if (requireCheckIn) {
@@ -594,6 +629,12 @@ export function CreateTournamentPage() {
     }
   }
 
+  function handleConfirmTournamentFee() {
+    setIsFeeConfirmationOpen(false)
+    setHasAcknowledgedTournamentFee(true)
+    formRef.current?.requestSubmit()
+  }
+
   return (
     <MainLayout>
       <AuthenticatedPageShell>
@@ -614,7 +655,24 @@ export function CreateTournamentPage() {
               </Link>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 grid gap-6 xl:grid-cols-[1.15fr_1fr]">
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {canCreateTournament ? (
+                freeTournamentCreationsRemaining > 0 ? (
+                  <div className="inline-flex items-center gap-2 rounded-sm border border-amber-400/35 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-amber-200">
+                    <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                    {freeTournamentCreationsRemaining} free tournament
+                    {freeTournamentCreationsRemaining === 1 ? '' : 's'} remaining
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-2 rounded-sm border border-amber-400/35 bg-amber-300/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-amber-200">
+                    <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                    Tournament creation fee active: {tournamentCreationFeeBz} BZ per tournament
+                  </div>
+                )
+              ) : null}
+            </div>
+
+            <form ref={formRef} onSubmit={handleSubmit} className="mt-5 grid gap-6 xl:grid-cols-[1.15fr_1fr]">
               <div className="space-y-4">
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
@@ -783,10 +841,26 @@ export function CreateTournamentPage() {
                       </button>
                     </div>
                     {feeType === 'paid' ? (
-                      <p className="mt-2 text-xs leading-5 text-white/62">
-                        Paid tournaments require each joining blader to upload payment proof during
-                        registration. Organizers do not upload proof while creating the tournament.
-                      </p>
+                      <div className="mt-2 space-y-2">
+                        <label className="block">
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                            Registration Fee BZ
+                          </span>
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            value={registrationFeeAmount}
+                            onChange={(event) => setRegistrationFeeAmount(event.target.value)}
+                            placeholder="25.00"
+                            className="h-9 w-40 rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
+                          />
+                        </label>
+                        <p className="text-xs leading-5 text-white/62">
+                          Players will pay this BZ amount when they register. The fee is collected
+                          from the player wallet and credited to the organizer. No payment proof is needed.
+                        </p>
+                      </div>
                     ) : null}
                   </div>
 
@@ -1435,6 +1509,46 @@ export function CreateTournamentPage() {
                 </div>
               </div>
             </form>
+
+            <Dialog
+              open={isFeeConfirmationOpen}
+              onOpenChange={(open) => {
+                setIsFeeConfirmationOpen(open)
+              }}
+            >
+              <DialogContent className="border-white/12 bg-[#0e1117] text-white sm:max-w-md" aria-describedby={undefined}>
+                <DialogHeader>
+                  <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
+                    Confirm Tournament Fee
+                  </DialogTitle>
+                  <DialogDescription className="text-sm leading-6 text-white/65">
+                    Free tournament slots are used up. Creating this tournament will deduct {tournamentCreationFeeBz} BZ from your wallet.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="rounded-sm border border-amber-400/35 bg-amber-300/10 px-3 py-2 text-xs leading-5 text-amber-100">
+                  Tournament creation now costs {tournamentCreationFeeBz} BZ once the free quota is gone.
+                </div>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="muted"
+                    size="sm"
+                    onClick={() => setIsFeeConfirmationOpen(false)}
+                    disabled={isSubmitting}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleConfirmTournamentFee}
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? 'Creating…' : `Create and deduct ${tournamentCreationFeeBz} BZ`}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
         </section>
       </AuthenticatedPageShell>
     </MainLayout>

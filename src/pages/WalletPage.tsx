@@ -324,8 +324,6 @@ export function WalletPage() {
                       <p className="mt-1 font-display text-2xl text-white/80">{wallet?.reserved_bz ?? '0.00'} BZ</p>
                     </CardInset>
                   </div>
-                  <p className="text-xs text-white/55">Conversion is fixed at PHP 1.00 = 1.00 BZ for this MVP.</p>
-                  <p className="text-xs text-white/55">Top up via PayMongo using the payment methods enabled on your account.</p>
                 </>
               )}
             </CardContent>
@@ -358,7 +356,6 @@ export function WalletPage() {
               >
                 {isStartingTopUp ? 'Opening PayMongo...' : 'Top Up via PayMongo'}
               </button>
-              <p className="text-[11px] text-white/45">Supported methods depend on your PayMongo account setup.</p>
             </CardContent>
           </Card>
         </section>
@@ -657,7 +654,6 @@ export function WalletPage() {
                 <div className="grid gap-2 rounded-sm border border-white/10 bg-white/5 p-3 text-sm text-white/75">
                   <p><span className="text-white/45">Before:</span> {transactionReceiptTarget.balance_before_bz} BZ</p>
                   <p><span className="text-white/45">After:</span> {transactionReceiptTarget.balance_after_bz} BZ</p>
-                  <p><span className="text-white/45">Source:</span> {transactionReceiptTarget.source_type ?? 'N/A'}{transactionReceiptTarget.source_id ? ` #${transactionReceiptTarget.source_id}` : ''}</p>
                   <p><span className="text-white/45">Notes:</span> {transactionReceiptTarget.notes ?? 'N/A'}</p>
                 </div>
               </div>

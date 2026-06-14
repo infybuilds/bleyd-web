@@ -1,4 +1,5 @@
 import { apiAxios } from '../../../services/http/axiosClient'
+import { getApiBaseUrl } from '../../../services/http/client'
 import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
 
 export type WalletSummary = {
@@ -169,8 +170,7 @@ export async function fetchWalletWithdrawals() {
 
 export async function fetchWalletWithdrawalReceipt(receiptUrl: string) {
   try {
-    const parsed = new URL(receiptUrl, window.location.origin)
-    const normalizedUrl = `${parsed.pathname}${parsed.search}`
+    const normalizedUrl = new URL(receiptUrl, getApiBaseUrl()).toString()
 
     const blobResponse = await fetch(normalizedUrl, {
       credentials: 'include',

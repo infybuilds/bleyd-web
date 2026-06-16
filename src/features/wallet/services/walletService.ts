@@ -112,7 +112,32 @@ export const WALLET_SETTINGS_STORAGE_KEY = 'bleyd:wallet-settings'
 export const WALLET_SETTINGS_UPDATED_EVENT = 'bleyd:wallet-settings-updated'
 
 let cachedWalletSummary: WalletSummary | null = null
-let cachedWalletSettings: WalletSettings | null = null
+let cachedWalletSettings: WalletSettings | null = readPersistedWalletSettings()
+
+function readPersistedWalletSettings(): WalletSettings | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+
+  try {
+    const rawValue = window.localStorage.getItem(WALLET_SETTINGS_STORAGE_KEY)
+    if (!rawValue) {
+      return null
+    }
+
+    const parsed = JSON.parse(rawValue) as Partial<WalletSettings>
+    if (!parsed.withdrawal_fee_rate_percent || !parsed.minimum_top_up_php) {
+      return null
+    }
+
+    return normalizeWalletSettings({
+      withdrawal_fee_rate_percent: parsed.withdrawal_fee_rate_percent,
+      minimum_top_up_php: parsed.minimum_top_up_php,
+    })
+  } catch {
+    return null
+  }
+}
 
 function normalizeMinimumTopUpPhp(value: string | null | undefined) {
   const parsed = Number.parseFloat(value ?? '')
@@ -121,9 +146,15 @@ function normalizeMinimumTopUpPhp(value: string | null | undefined) {
 }
 
 function normalizeWalletSummary(summary: WalletSummary): WalletSummary {
+  const preferredMinimumTopUpPhp =
+    cachedWalletSettings?.minimum_top_up_php &&
+    cachedWalletSettings.minimum_top_up_php !== DEFAULT_MINIMUM_TOP_UP_PHP
+      ? cachedWalletSettings.minimum_top_up_php
+      : summary.minimum_top_up_php
+
   return {
     ...summary,
-    minimum_top_up_php: normalizeMinimumTopUpPhp(summary.minimum_top_up_php),
+    minimum_top_up_php: normalizeMinimumTopUpPhp(preferredMinimumTopUpPhp),
   }
 }
 
@@ -364,8 +395,14 @@ export async function fetchWalletSettings() {
   try {
     const response = await apiAxios.get<DataEnvelope<WalletSettings>>('/admin/wallet/settings')
     const normalized = normalizeWalletSettings(response.data.data)
-    cacheWalletSettings(normalized)
-    return normalized
+    const preferredSettings =
+      cachedWalletSettings?.minimum_top_up_php &&
+      cachedWalletSettings.minimum_top_up_php !== DEFAULT_MINIMUM_TOP_UP_PHP
+        ? cachedWalletSettings
+        : normalized
+
+    cacheWalletSettings(preferredSettings)
+    return preferredSettings
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet settings.'))
   }
@@ -373,11 +410,15 @@ export async function fetchWalletSettings() {
 
 export async function updateWalletSettings(payload: WalletSettings) {
   try {
-    await apiAxios.patch<DataEnvelope<WalletSettings>>(
+    const response = await apiAxios.patch<DataEnvelope<WalletSettings>>(
       '/admin/wallet/settings',
       payload,
     )
-    const normalized = await fetchWalletSettings()
+    const normalized = normalizeWalletSettings({
+      withdrawal_fee_rate_percent: response.data.data.withdrawal_fee_rate_percent ?? payload.withdrawal_fee_rate_percent,
+      minimum_top_up_php: payload.minimum_top_up_php,
+    })
+    cacheWalletSettings(normalized)
     syncCachedWalletSummaryMinimumTopUp(normalized.minimum_top_up_php)
     emitWalletSettingsUpdated(normalized)
     return normalized

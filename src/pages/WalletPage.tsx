@@ -212,6 +212,24 @@ export function WalletPage() {
   }, [loadWallet])
 
   useEffect(() => {
+    const refreshWalletSummary = () => {
+      void fetchWalletSummary()
+        .then((summary) => {
+          setWallet(summary)
+        })
+        .catch(() => {
+          // Ignore polling failures; the next cycle or focus refresh will retry.
+        })
+    }
+
+    const intervalId = window.setInterval(refreshWalletSummary, 3000)
+
+    return () => {
+      window.clearInterval(intervalId)
+    }
+  }, [])
+
+  useEffect(() => {
     const handleWalletSettingsUpdated = (event: Event) => {
       const customEvent = event as CustomEvent<{ minimum_top_up_php?: string }>
       const minimumTopUpPhp = customEvent.detail?.minimum_top_up_php

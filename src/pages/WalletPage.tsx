@@ -92,6 +92,7 @@ function formatWalletTransactionCategory(category: string) {
 }
 
 const HISTORY_PAGE_SIZE = 5
+const MIN_TOP_UP_PHP = 50
 
 export function WalletPage() {
   const [wallet, setWallet] = useState<WalletSummary | null>(null)
@@ -217,8 +218,9 @@ export function WalletPage() {
   useEffect(() => {
     let active = true
     let objectUrl: string | null = null
+    const receiptUrl = receiptTarget?.payout_receipt_url
 
-    if (!receiptTarget?.payout_receipt_url) {
+    if (!receiptUrl) {
       setReceiptImageUrl(null)
       setReceiptImageError(null)
       setIsLoadingReceiptImage(false)
@@ -233,7 +235,7 @@ export function WalletPage() {
 
     void (async () => {
       try {
-        const blob = await fetchWalletWithdrawalReceipt(receiptTarget.payout_receipt_url)
+        const blob = await fetchWalletWithdrawalReceipt(receiptUrl)
         if (!active) return
 
         objectUrl = URL.createObjectURL(blob)
@@ -260,10 +262,12 @@ export function WalletPage() {
   async function handleStartTopUp() {
     if (isStartingTopUp) return
 
-    if (!topUpAmount || Number(topUpAmount) <= 0) {
+    const topUpValue = Number(topUpAmount)
+
+    if (!topUpAmount || Number.isNaN(topUpValue) || topUpValue < MIN_TOP_UP_PHP) {
       toast({
         title: 'Enter a valid amount',
-        description: 'Top-up amount must be greater than zero.',
+        description: `Top-up amount must be at least PHP ${MIN_TOP_UP_PHP}.`,
         variant: 'destructive',
       })
       return
@@ -341,12 +345,14 @@ export function WalletPage() {
                 <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Amount</label>
                 <input
                   type="number"
-                  min="1"
+                  min={MIN_TOP_UP_PHP}
+                  step="0.01"
                   value={topUpAmount}
                   onChange={(event) => setTopUpAmount(event.target.value)}
                   placeholder="PHP amount"
                   className="w-full rounded-sm border border-white/12 bg-black/25 px-3 py-2 text-sm text-white placeholder-white/25"
                 />
+                <p className="text-[11px] text-white/45">Minimum top-up is PHP {MIN_TOP_UP_PHP}.</p>
               </div>
               <button
                 type="button"

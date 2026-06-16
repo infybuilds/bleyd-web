@@ -108,6 +108,7 @@ type CollectionEnvelope<T> = {
 }
 
 const DEFAULT_MINIMUM_TOP_UP_PHP = '50.00'
+export const WALLET_SETTINGS_UPDATED_EVENT = 'bleyd:wallet-settings-updated'
 
 let cachedWalletSummary: WalletSummary | null = null
 
@@ -129,6 +130,25 @@ function normalizeWalletSettings(settings: WalletSettings): WalletSettings {
     ...settings,
     minimum_top_up_php: normalizeMinimumTopUpPhp(settings.minimum_top_up_php),
   }
+}
+
+function syncCachedWalletSummaryMinimumTopUp(minimumTopUpPhp: string) {
+  if (!cachedWalletSummary) return
+
+  cachedWalletSummary = {
+    ...cachedWalletSummary,
+    minimum_top_up_php: normalizeMinimumTopUpPhp(minimumTopUpPhp),
+  }
+}
+
+function emitWalletSettingsUpdated(settings: WalletSettings) {
+  if (typeof window === 'undefined') return
+
+  window.dispatchEvent(
+    new CustomEvent<WalletSettings>(WALLET_SETTINGS_UPDATED_EVENT, {
+      detail: settings,
+    }),
+  )
 }
 
 export function getCachedWalletSummary() {
@@ -335,7 +355,13 @@ export async function updateWalletSettings(payload: WalletSettings) {
       '/admin/wallet/settings',
       payload,
     )
-    return normalizeWalletSettings(response.data.data)
+    const normalized = normalizeWalletSettings({
+      ...response.data.data,
+      minimum_top_up_php: normalizeMinimumTopUpPhp(payload.minimum_top_up_php),
+    })
+    syncCachedWalletSummaryMinimumTopUp(normalized.minimum_top_up_php)
+    emitWalletSettingsUpdated(normalized)
+    return normalized
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to update wallet settings.'))
   }

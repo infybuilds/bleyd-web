@@ -13,6 +13,8 @@ import {
   fetchWalletWithdrawalReceipt,
   fetchWalletTransactions,
   fetchWalletWithdrawals,
+  getCachedWalletSummary,
+  WALLET_SETTINGS_UPDATED_EVENT,
   submitWalletWithdrawal,
   type WalletSummary,
   type WalletTransaction,
@@ -95,7 +97,7 @@ const HISTORY_PAGE_SIZE = 5
 
 export function WalletPage() {
   const defaultMinimumTopUpPhp = '50.00'
-  const [wallet, setWallet] = useState<WalletSummary | null>(null)
+  const [wallet, setWallet] = useState<WalletSummary | null>(() => getCachedWalletSummary())
   const [transactions, setTransactions] = useState<WalletTransaction[]>([])
   const [withdrawals, setWithdrawals] = useState<WalletWithdrawal[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -207,6 +209,25 @@ export function WalletPage() {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [loadWallet])
+
+  useEffect(() => {
+    const handleWalletSettingsUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<{ minimum_top_up_php?: string }>
+      const minimumTopUpPhp = customEvent.detail?.minimum_top_up_php
+
+      if (!minimumTopUpPhp) {
+        return
+      }
+
+      setWallet((current) => (current ? { ...current, minimum_top_up_php: minimumTopUpPhp } : current))
+    }
+
+    window.addEventListener(WALLET_SETTINGS_UPDATED_EVENT, handleWalletSettingsUpdated)
+
+    return () => {
+      window.removeEventListener(WALLET_SETTINGS_UPDATED_EVENT, handleWalletSettingsUpdated)
+    }
+  }, [])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)

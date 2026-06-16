@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useFormik } from 'formik'
 import { CreditCard, FileText, History, Landmark, Loader2, Wallet } from 'lucide-react'
 
@@ -163,7 +163,7 @@ export function WalletPage() {
   const transactionPageCount = Math.max(1, Math.ceil(transactions.length / HISTORY_PAGE_SIZE))
   const paginatedTransactions = transactions.slice((transactionPage - 1) * HISTORY_PAGE_SIZE, transactionPage * HISTORY_PAGE_SIZE)
 
-  async function loadWallet() {
+  const loadWallet = useCallback(async () => {
     setIsLoading(true)
     setErrorMessage(null)
 
@@ -182,11 +182,31 @@ export function WalletPage() {
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     void loadWallet()
-  }, [])
+  }, [loadWallet])
+
+  useEffect(() => {
+    const refreshWallet = () => {
+      void loadWallet()
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshWallet()
+      }
+    }
+
+    window.addEventListener('focus', refreshWallet)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      window.removeEventListener('focus', refreshWallet)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [loadWallet])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)

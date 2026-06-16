@@ -14,6 +14,7 @@ import {
   fetchWalletTransactions,
   fetchWalletWithdrawals,
   getCachedWalletSummary,
+  WALLET_SETTINGS_STORAGE_KEY,
   WALLET_SETTINGS_UPDATED_EVENT,
   submitWalletWithdrawal,
   type WalletSummary,
@@ -222,10 +223,33 @@ export function WalletPage() {
       setWallet((current) => (current ? { ...current, minimum_top_up_php: minimumTopUpPhp } : current))
     }
 
+    const handleStorageEvent = (event: StorageEvent) => {
+      if (event.key !== WALLET_SETTINGS_STORAGE_KEY || !event.newValue) {
+        return
+      }
+
+      try {
+        const storedSettings = JSON.parse(event.newValue) as { minimum_top_up_php?: string }
+        if (!storedSettings.minimum_top_up_php) {
+          return
+        }
+
+        setWallet((current) => (
+          current
+            ? { ...current, minimum_top_up_php: storedSettings.minimum_top_up_php! }
+            : current
+        ))
+      } catch {
+        // Ignore malformed payloads.
+      }
+    }
+
     window.addEventListener(WALLET_SETTINGS_UPDATED_EVENT, handleWalletSettingsUpdated)
+    window.addEventListener('storage', handleStorageEvent)
 
     return () => {
       window.removeEventListener(WALLET_SETTINGS_UPDATED_EVENT, handleWalletSettingsUpdated)
+      window.removeEventListener('storage', handleStorageEvent)
     }
   }, [])
 
@@ -306,6 +330,20 @@ export function WalletPage() {
     setIsStartingTopUp(true)
 
     try {
+      const latestWallet = await fetchWalletSummary()
+      setWallet(latestWallet)
+
+      const amountPhp = Number.parseFloat(topUpAmount)
+      const minimumTopUpPhp = Number.parseFloat(latestWallet.minimum_top_up_php ?? defaultMinimumTopUpPhp)
+
+      if (Number.isNaN(amountPhp) || amountPhp <= 0) {
+        throw new Error('Enter a valid top-up amount.')
+      }
+
+      if (amountPhp < minimumTopUpPhp) {
+        throw new Error(`Top-up amount must be at least PHP ${minimumTopUpPhp.toFixed(2)}.`)
+      }
+
       const checkout = await createWalletTopUpCheckout({ amount_php: topUpAmount })
       if (!checkout.checkout_url) {
         throw new Error('PayMongo did not return a checkout URL.')

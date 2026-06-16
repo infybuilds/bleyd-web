@@ -108,9 +108,11 @@ type CollectionEnvelope<T> = {
 }
 
 const DEFAULT_MINIMUM_TOP_UP_PHP = '50.00'
+export const WALLET_SETTINGS_STORAGE_KEY = 'bleyd:wallet-settings'
 export const WALLET_SETTINGS_UPDATED_EVENT = 'bleyd:wallet-settings-updated'
 
 let cachedWalletSummary: WalletSummary | null = null
+let cachedWalletSettings: WalletSettings | null = null
 
 function normalizeMinimumTopUpPhp(value: string | null | undefined) {
   const parsed = Number.parseFloat(value ?? '')
@@ -129,6 +131,20 @@ function normalizeWalletSettings(settings: WalletSettings): WalletSettings {
   return {
     ...settings,
     minimum_top_up_php: normalizeMinimumTopUpPhp(settings.minimum_top_up_php),
+  }
+}
+
+function cacheWalletSettings(settings: WalletSettings) {
+  cachedWalletSettings = settings
+
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  try {
+    window.localStorage.setItem(WALLET_SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+  } catch {
+    // Ignore storage failures; the API response is still the source of truth.
   }
 }
 
@@ -153,6 +169,10 @@ function emitWalletSettingsUpdated(settings: WalletSettings) {
 
 export function getCachedWalletSummary() {
   return cachedWalletSummary
+}
+
+export function getCachedWalletSettings() {
+  return cachedWalletSettings
 }
 
 export async function fetchWalletSummary() {
@@ -343,7 +363,9 @@ export async function rejectAdminWalletWithdrawal(
 export async function fetchWalletSettings() {
   try {
     const response = await apiAxios.get<DataEnvelope<WalletSettings>>('/admin/wallet/settings')
-    return normalizeWalletSettings(response.data.data)
+    const normalized = normalizeWalletSettings(response.data.data)
+    cacheWalletSettings(normalized)
+    return normalized
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet settings.'))
   }
@@ -351,14 +373,11 @@ export async function fetchWalletSettings() {
 
 export async function updateWalletSettings(payload: WalletSettings) {
   try {
-    const response = await apiAxios.patch<DataEnvelope<WalletSettings>>(
+    await apiAxios.patch<DataEnvelope<WalletSettings>>(
       '/admin/wallet/settings',
       payload,
     )
-    const normalized = normalizeWalletSettings({
-      ...response.data.data,
-      minimum_top_up_php: normalizeMinimumTopUpPhp(payload.minimum_top_up_php),
-    })
+    const normalized = await fetchWalletSettings()
     syncCachedWalletSummaryMinimumTopUp(normalized.minimum_top_up_php)
     emitWalletSettingsUpdated(normalized)
     return normalized

@@ -92,7 +92,6 @@ function formatWalletTransactionCategory(category: string) {
 }
 
 const HISTORY_PAGE_SIZE = 5
-const MIN_TOP_UP_PHP = 50
 
 export function WalletPage() {
   const [wallet, setWallet] = useState<WalletSummary | null>(null)
@@ -262,17 +261,6 @@ export function WalletPage() {
   async function handleStartTopUp() {
     if (isStartingTopUp) return
 
-    const topUpValue = Number(topUpAmount)
-
-    if (!topUpAmount || Number.isNaN(topUpValue) || topUpValue < MIN_TOP_UP_PHP) {
-      toast({
-        title: 'Enter a valid amount',
-        description: `Top-up amount must be at least PHP ${MIN_TOP_UP_PHP}.`,
-        variant: 'destructive',
-      })
-      return
-    }
-
     setIsStartingTopUp(true)
 
     try {
@@ -345,14 +333,16 @@ export function WalletPage() {
                 <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Amount</label>
                 <input
                   type="number"
-                  min={MIN_TOP_UP_PHP}
+                  min={wallet?.minimum_top_up_php}
                   step="0.01"
                   value={topUpAmount}
                   onChange={(event) => setTopUpAmount(event.target.value)}
                   placeholder="PHP amount"
                   className="w-full rounded-sm border border-white/12 bg-black/25 px-3 py-2 text-sm text-white placeholder-white/25"
                 />
-                <p className="text-[11px] text-white/45">Minimum top-up is PHP {MIN_TOP_UP_PHP}.</p>
+                <p className="text-[11px] text-white/45">
+                  Minimum top-up is PHP {wallet?.minimum_top_up_php ?? '0.00'}.
+                </p>
               </div>
               <button
                 type="button"

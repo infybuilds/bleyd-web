@@ -8,6 +8,7 @@ export type WalletSummary = {
   balance_bz: string
   available_bz: string
   reserved_bz: string
+  minimum_top_up_php: string
   currency: 'BZ'
   conversion_rate: {
     php: string
@@ -95,6 +96,7 @@ export type AdminWalletOverview = {
 
 export type WalletSettings = {
   withdrawal_fee_rate_percent: string
+  minimum_top_up_php: string
 }
 
 type DataEnvelope<T> = {

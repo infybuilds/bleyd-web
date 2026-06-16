@@ -47,12 +47,6 @@ function formatMoneyDisplay(value: string) {
   return parsed.toFixed(2)
 }
 
-function formatMinimumTopUpDisplay(value: string | null | undefined, fallback = '50.00') {
-  const parsed = Number.parseFloat(value ?? '')
-  if (Number.isNaN(parsed) || parsed <= 0) return fallback
-  return parsed.toFixed(2)
-}
-
 const defaultApprovalForm = {
   payout_sender_name: 'Bleyd PH',
   payout_sender_mobile: '',
@@ -132,7 +126,7 @@ export function AdminWalletPage() {
       setWithdrawals(withdrawalData)
       setTopUps(topUpData)
       setFeeRate(formatFeeRateDisplay(settingsData.withdrawal_fee_rate_percent))
-      setMinimumTopUpPhp(formatMinimumTopUpDisplay(settingsData.minimum_top_up_php))
+      setMinimumTopUpPhp(settingsData.minimum_top_up_php)
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to load wallet data.')
     } finally {
@@ -259,13 +253,12 @@ export function AdminWalletPage() {
     setFeedbackMessage(null)
 
     try {
-      const submittedMinimumTopUpPhp = formatMinimumTopUpDisplay(minimumTopUpPhp)
       const settings = await updateWalletSettings({
         withdrawal_fee_rate_percent: feeRate,
-        minimum_top_up_php: submittedMinimumTopUpPhp,
+        minimum_top_up_php: minimumTopUpPhp,
       })
       setFeeRate(formatFeeRateDisplay(settings.withdrawal_fee_rate_percent))
-      setMinimumTopUpPhp(formatMinimumTopUpDisplay(settings.minimum_top_up_php, submittedMinimumTopUpPhp))
+      setMinimumTopUpPhp(settings.minimum_top_up_php)
       setFeedbackMessage('Wallet settings updated.')
     } catch (error) {
       setFeedbackMessage(error instanceof Error ? error.message : 'Unable to update wallet settings.')

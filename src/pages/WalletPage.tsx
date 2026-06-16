@@ -94,6 +94,7 @@ function formatWalletTransactionCategory(category: string) {
 const HISTORY_PAGE_SIZE = 5
 
 export function WalletPage() {
+  const defaultMinimumTopUpPhp = '50.00'
   const [wallet, setWallet] = useState<WalletSummary | null>(null)
   const [transactions, setTransactions] = useState<WalletTransaction[]>([])
   const [withdrawals, setWithdrawals] = useState<WalletWithdrawal[]>([])
@@ -333,7 +334,7 @@ export function WalletPage() {
                 <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Amount</label>
                 <input
                   type="number"
-                  min={wallet?.minimum_top_up_php}
+                  min={wallet?.minimum_top_up_php ?? defaultMinimumTopUpPhp}
                   step="0.01"
                   value={topUpAmount}
                   onChange={(event) => setTopUpAmount(event.target.value)}
@@ -341,7 +342,7 @@ export function WalletPage() {
                   className="w-full rounded-sm border border-white/12 bg-black/25 px-3 py-2 text-sm text-white placeholder-white/25"
                 />
                 <p className="text-[11px] text-white/45">
-                  Minimum top-up is PHP {wallet?.minimum_top_up_php ?? '0.00'}.
+                  Minimum top-up is PHP {wallet?.minimum_top_up_php ?? defaultMinimumTopUpPhp}.
                 </p>
               </div>
               <button

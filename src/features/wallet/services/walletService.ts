@@ -107,7 +107,29 @@ type CollectionEnvelope<T> = {
   data: T[]
 }
 
+const DEFAULT_MINIMUM_TOP_UP_PHP = '50.00'
+
 let cachedWalletSummary: WalletSummary | null = null
+
+function normalizeMinimumTopUpPhp(value: string | null | undefined) {
+  const parsed = Number.parseFloat(value ?? '')
+  if (Number.isNaN(parsed) || parsed <= 0) return DEFAULT_MINIMUM_TOP_UP_PHP
+  return parsed.toFixed(2)
+}
+
+function normalizeWalletSummary(summary: WalletSummary): WalletSummary {
+  return {
+    ...summary,
+    minimum_top_up_php: normalizeMinimumTopUpPhp(summary.minimum_top_up_php),
+  }
+}
+
+function normalizeWalletSettings(settings: WalletSettings): WalletSettings {
+  return {
+    ...settings,
+    minimum_top_up_php: normalizeMinimumTopUpPhp(settings.minimum_top_up_php),
+  }
+}
 
 export function getCachedWalletSummary() {
   return cachedWalletSummary
@@ -116,8 +138,8 @@ export function getCachedWalletSummary() {
 export async function fetchWalletSummary() {
   try {
     const response = await apiAxios.get<DataEnvelope<WalletSummary>>('/wallet')
-    cachedWalletSummary = response.data.data
-    return response.data.data
+    cachedWalletSummary = normalizeWalletSummary(response.data.data)
+    return cachedWalletSummary
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet.'))
   }
@@ -301,7 +323,7 @@ export async function rejectAdminWalletWithdrawal(
 export async function fetchWalletSettings() {
   try {
     const response = await apiAxios.get<DataEnvelope<WalletSettings>>('/admin/wallet/settings')
-    return response.data.data
+    return normalizeWalletSettings(response.data.data)
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet settings.'))
   }
@@ -313,7 +335,7 @@ export async function updateWalletSettings(payload: WalletSettings) {
       '/admin/wallet/settings',
       payload,
     )
-    return response.data.data
+    return normalizeWalletSettings(response.data.data)
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to update wallet settings.'))
   }

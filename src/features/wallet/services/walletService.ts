@@ -110,9 +110,45 @@ type CollectionEnvelope<T> = {
 const DEFAULT_MINIMUM_TOP_UP_PHP = '50.00'
 export const WALLET_SETTINGS_STORAGE_KEY = 'bleyd:wallet-settings'
 export const WALLET_SETTINGS_UPDATED_EVENT = 'bleyd:wallet-settings-updated'
+const WALLET_SETTINGS_OVERRIDE_TTL_MS = 10_000
 
 let cachedWalletSummary: WalletSummary | null = null
-let cachedWalletSettings: WalletSettings | null = null
+type MinimumTopUpOverride = {
+  minimum_top_up_php: string
+  expires_at: number
+}
+
+let pendingMinimumTopUpOverride: MinimumTopUpOverride | null = readPersistedMinimumTopUpOverride()
+
+function readPersistedMinimumTopUpOverride(): MinimumTopUpOverride | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+
+  try {
+    const rawValue = window.localStorage.getItem(WALLET_SETTINGS_STORAGE_KEY)
+    if (!rawValue) {
+      return null
+    }
+
+    const parsed = JSON.parse(rawValue) as Partial<MinimumTopUpOverride>
+    if (!parsed.minimum_top_up_php || typeof parsed.expires_at !== 'number') {
+      return null
+    }
+
+    if (parsed.expires_at <= Date.now()) {
+      window.localStorage.removeItem(WALLET_SETTINGS_STORAGE_KEY)
+      return null
+    }
+
+    return {
+      minimum_top_up_php: normalizeMinimumTopUpPhp(parsed.minimum_top_up_php),
+      expires_at: parsed.expires_at,
+    }
+  } catch {
+    return null
+  }
+}
 
 function normalizeMinimumTopUpPhp(value: string | null | undefined) {
   const parsed = Number.parseFloat(value ?? '')
@@ -120,29 +156,55 @@ function normalizeMinimumTopUpPhp(value: string | null | undefined) {
   return parsed.toFixed(2)
 }
 
+function getActiveMinimumTopUpOverride() {
+  if (!pendingMinimumTopUpOverride) {
+    return null
+  }
+
+  if (pendingMinimumTopUpOverride.expires_at <= Date.now()) {
+    pendingMinimumTopUpOverride = null
+
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(WALLET_SETTINGS_STORAGE_KEY)
+    }
+
+    return null
+  }
+
+  return pendingMinimumTopUpOverride.minimum_top_up_php
+}
+
 function normalizeWalletSummary(summary: WalletSummary): WalletSummary {
+  const activeOverride = getActiveMinimumTopUpOverride()
+
   return {
     ...summary,
-    minimum_top_up_php: normalizeMinimumTopUpPhp(summary.minimum_top_up_php),
+    minimum_top_up_php: normalizeMinimumTopUpPhp(activeOverride ?? summary.minimum_top_up_php),
   }
 }
 
 function normalizeWalletSettings(settings: WalletSettings): WalletSettings {
+  const activeOverride = getActiveMinimumTopUpOverride()
+
   return {
     ...settings,
-    minimum_top_up_php: normalizeMinimumTopUpPhp(settings.minimum_top_up_php),
+    minimum_top_up_php: normalizeMinimumTopUpPhp(activeOverride ?? settings.minimum_top_up_php),
   }
 }
 
-function cacheWalletSettings(settings: WalletSettings) {
-  cachedWalletSettings = settings
+function cacheMinimumTopUpOverride(minimumTopUpPhp: string) {
+  const normalizedMinimumTopUpPhp = normalizeMinimumTopUpPhp(minimumTopUpPhp)
+  pendingMinimumTopUpOverride = {
+    minimum_top_up_php: normalizedMinimumTopUpPhp,
+    expires_at: Date.now() + WALLET_SETTINGS_OVERRIDE_TTL_MS,
+  }
 
   if (typeof window === 'undefined') {
     return
   }
 
   try {
-    window.localStorage.setItem(WALLET_SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+    window.localStorage.setItem(WALLET_SETTINGS_STORAGE_KEY, JSON.stringify(pendingMinimumTopUpOverride))
   } catch {
     // Ignore storage failures; the API response is still the source of truth.
   }
@@ -171,13 +233,11 @@ export function getCachedWalletSummary() {
   return cachedWalletSummary
 }
 
-export function getCachedWalletSettings() {
-  return cachedWalletSettings
-}
-
 export async function fetchWalletSummary() {
   try {
-    const response = await apiAxios.get<DataEnvelope<WalletSummary>>('/wallet')
+    const response = await apiAxios.get<DataEnvelope<WalletSummary>>('/wallet', {
+      params: { _ts: Date.now() },
+    })
     cachedWalletSummary = normalizeWalletSummary(response.data.data)
     return cachedWalletSummary
   } catch (error) {
@@ -362,10 +422,10 @@ export async function rejectAdminWalletWithdrawal(
 
 export async function fetchWalletSettings() {
   try {
-    const response = await apiAxios.get<DataEnvelope<WalletSettings>>('/admin/wallet/settings')
-    const normalized = normalizeWalletSettings(response.data.data)
-    cacheWalletSettings(normalized)
-    return normalized
+    const response = await apiAxios.get<DataEnvelope<WalletSettings>>('/admin/wallet/settings', {
+      params: { _ts: Date.now() },
+    })
+    return normalizeWalletSettings(response.data.data)
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet settings.'))
   }
@@ -377,11 +437,13 @@ export async function updateWalletSettings(payload: WalletSettings) {
       '/admin/wallet/settings',
       payload,
     )
-    const normalized = normalizeWalletSettings({
-      withdrawal_fee_rate_percent: response.data.data.withdrawal_fee_rate_percent ?? payload.withdrawal_fee_rate_percent,
-      minimum_top_up_php: payload.minimum_top_up_php,
-    })
-    cacheWalletSettings(normalized)
+    const normalized = {
+      withdrawal_fee_rate_percent: String(
+        response.data.data.withdrawal_fee_rate_percent ?? payload.withdrawal_fee_rate_percent,
+      ),
+      minimum_top_up_php: normalizeMinimumTopUpPhp(payload.minimum_top_up_php),
+    }
+    cacheMinimumTopUpOverride(normalized.minimum_top_up_php)
     syncCachedWalletSummaryMinimumTopUp(normalized.minimum_top_up_php)
     emitWalletSettingsUpdated(normalized)
     return normalized

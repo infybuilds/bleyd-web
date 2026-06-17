@@ -14,7 +14,6 @@ import {
   fetchWalletTransactions,
   fetchWalletWithdrawals,
   getCachedWalletSummary,
-  getLatestBroadcastMinimumTopUpPhp,
   listenForWalletSettingsUpdates,
   submitWalletWithdrawal,
   type WalletSummary,
@@ -98,18 +97,7 @@ const HISTORY_PAGE_SIZE = 5
 
 export function WalletPage() {
   const defaultMinimumTopUpPhp = '50.00'
-  const [wallet, setWallet] = useState<WalletSummary | null>(() => {
-    const cachedWallet = getCachedWalletSummary()
-    const latestMinimumTopUpPhp = getLatestBroadcastMinimumTopUpPhp()
-
-    if (!cachedWallet) {
-      return null
-    }
-
-    return latestMinimumTopUpPhp
-      ? { ...cachedWallet, minimum_top_up_php: latestMinimumTopUpPhp }
-      : cachedWallet
-  })
+  const [wallet, setWallet] = useState<WalletSummary | null>(() => getCachedWalletSummary())
   const [transactions, setTransactions] = useState<WalletTransaction[]>([])
   const [withdrawals, setWithdrawals] = useState<WalletWithdrawal[]>([])
   const [isLoading, setIsLoading] = useState(true)

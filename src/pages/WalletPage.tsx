@@ -167,7 +167,7 @@ export function WalletPage() {
   const showWithdrawalErrors = withdrawalFormik.submitCount > 0
   const transactionPageCount = Math.max(1, Math.ceil(transactions.length / HISTORY_PAGE_SIZE))
   const paginatedTransactions = transactions.slice((transactionPage - 1) * HISTORY_PAGE_SIZE, transactionPage * HISTORY_PAGE_SIZE)
-  const displayMinimumTopUpPhp = wallet?.minimum_top_up_php ?? minimumTopUpPhpSetting ?? defaultMinimumTopUpPhp
+  const displayMinimumTopUpPhp = minimumTopUpPhpSetting ?? defaultMinimumTopUpPhp
 
   const loadWallet = useCallback(async () => {
     setIsLoading(true)

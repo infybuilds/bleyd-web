@@ -4,6 +4,12 @@ export const playerOne = {
   bladerName: 'test_player_01',
 } as const
 
+export const admin = {
+  login: 'test@example.com',
+  password: 'password',
+  bladerName: 'test_user',
+} as const
+
 export const playerTwo = {
   login: 'test.player02@bleyd.local',
   password: 'BleydTest#102',

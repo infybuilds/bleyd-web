@@ -33,7 +33,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'bash ../scripts/start_api_e2e_server.sh',
+      command: 'bash ./scripts/start_api_e2e_server.sh',
       cwd: __dirname,
       url: apiURL,
       timeout: 120_000,

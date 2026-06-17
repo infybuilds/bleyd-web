@@ -5,6 +5,8 @@ import { Badge } from '../../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { toast } from '../../components/ui/toast'
+import { useAppDispatch, useAppSelector } from '../../store/hooks'
+import { setWalletSettings } from '../../store/slices/walletSlice'
 import {
   approveAdminWalletWithdrawal,
   fetchAdminWalletOverview,
@@ -92,12 +94,14 @@ function statusTone(status: string): 'accent' | 'muted' | 'warning' {
 }
 
 export function AdminWalletPage() {
+  const dispatch = useAppDispatch()
+  const sharedMinimumTopUpPhp = useAppSelector((state) => state.wallet.minimumTopUpPhp)
   const [activeTab, setActiveTab] = useState<WalletTab>('withdrawals')
   const [overview, setOverview] = useState<AdminWalletOverview>(defaultOverview)
   const [withdrawals, setWithdrawals] = useState<WalletWithdrawal[]>([])
   const [topUps, setTopUps] = useState<WalletTopUp[]>([])
   const [feeRate, setFeeRate] = useState('0.00')
-  const [minimumTopUpPhp, setMinimumTopUpPhp] = useState('50.00')
+  const [minimumTopUpPhp, setMinimumTopUpPhp] = useState(sharedMinimumTopUpPhp)
   const [withdrawalFilter, setWithdrawalFilter] = useState<WalletWithdrawal['status'] | 'all'>('pending')
   const [isLoading, setIsLoading] = useState(true)
   const [actioningId, setActioningId] = useState<number | null>(null)
@@ -127,12 +131,13 @@ export function AdminWalletPage() {
       setTopUps(topUpData)
       setFeeRate(formatFeeRateDisplay(settingsData.withdrawal_fee_rate_percent))
       setMinimumTopUpPhp(settingsData.minimum_top_up_php)
+      dispatch(setWalletSettings(settingsData))
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to load wallet data.')
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [dispatch])
 
   useEffect(() => {
     void loadWalletAdminData(withdrawalFilter)
@@ -252,13 +257,19 @@ export function AdminWalletPage() {
     setIsSavingSettings(true)
     setFeedbackMessage(null)
 
+    const submittedMinimumTopUpPhp = formatMoneyDisplay(minimumTopUpPhp)
+
     try {
       const settings = await updateWalletSettings({
         withdrawal_fee_rate_percent: feeRate,
         minimum_top_up_php: minimumTopUpPhp,
       })
       setFeeRate(formatFeeRateDisplay(settings.withdrawal_fee_rate_percent))
-      setMinimumTopUpPhp(settings.minimum_top_up_php)
+      setMinimumTopUpPhp(submittedMinimumTopUpPhp)
+      dispatch(setWalletSettings({
+        withdrawal_fee_rate_percent: settings.withdrawal_fee_rate_percent,
+        minimum_top_up_php: submittedMinimumTopUpPhp,
+      }))
       setFeedbackMessage('Wallet settings updated.')
     } catch (error) {
       setFeedbackMessage(error instanceof Error ? error.message : 'Unable to update wallet settings.')

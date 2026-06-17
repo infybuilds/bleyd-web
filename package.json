@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "typecheck": "react-router typegen && tsc -b",
     "preview": "react-router-serve ./build/client",
-    "test:e2e:prepare-api": "bash ../scripts/prepare_api_e2e.sh",
+    "test:e2e:prepare-api": "bash ./scripts/prepare_api_e2e.sh",
     "test:e2e:install-browser": "PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright install chromium",
     "test:e2e": "npm run test:e2e:prepare-api && PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test",
     "test:e2e:headed": "npm run test:e2e:prepare-api && PLAYWRIGHT_BROWSERS_PATH=.playwright-browsers playwright test --headed",

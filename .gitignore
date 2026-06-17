@@ -29,4 +29,6 @@ test-results
 *.sln
 *.sw?
 
-scripts/
+scripts/*
+!scripts/prepare_api_e2e.sh
+!scripts/start_api_e2e_server.sh

@@ -13,13 +13,14 @@ import {
   fetchWalletWithdrawalReceipt,
   fetchWalletTransactions,
   fetchWalletWithdrawals,
-  getCachedWalletSummary,
   listenForWalletSettingsUpdates,
   submitWalletWithdrawal,
   type WalletSummary,
   type WalletTransaction,
   type WalletWithdrawal,
 } from '../features/wallet/services/walletService'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
+import { setMinimumTopUpPhp } from '../store/slices/walletSlice'
 import { cn } from '../utils/cn'
 
 const emptyWithdrawalForm = {
@@ -96,8 +97,10 @@ function formatWalletTransactionCategory(category: string) {
 const HISTORY_PAGE_SIZE = 5
 
 export function WalletPage() {
+  const dispatch = useAppDispatch()
+  const minimumTopUpPhpSetting = useAppSelector((state) => state.wallet.minimumTopUpPhp)
   const defaultMinimumTopUpPhp = '50.00'
-  const [wallet, setWallet] = useState<WalletSummary | null>(() => getCachedWalletSummary())
+  const [wallet, setWallet] = useState<WalletSummary | null>(null)
   const [transactions, setTransactions] = useState<WalletTransaction[]>([])
   const [withdrawals, setWithdrawals] = useState<WalletWithdrawal[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -164,6 +167,7 @@ export function WalletPage() {
   const showWithdrawalErrors = withdrawalFormik.submitCount > 0
   const transactionPageCount = Math.max(1, Math.ceil(transactions.length / HISTORY_PAGE_SIZE))
   const paginatedTransactions = transactions.slice((transactionPage - 1) * HISTORY_PAGE_SIZE, transactionPage * HISTORY_PAGE_SIZE)
+  const displayMinimumTopUpPhp = wallet?.minimum_top_up_php ?? minimumTopUpPhpSetting ?? defaultMinimumTopUpPhp
 
   const loadWallet = useCallback(async () => {
     setIsLoading(true)
@@ -177,6 +181,7 @@ export function WalletPage() {
       ])
 
       setWallet(summary)
+      dispatch(setMinimumTopUpPhp(summary.minimum_top_up_php))
       setTransactions(transactionData)
       setWithdrawals(withdrawalData)
     } catch (error) {
@@ -184,7 +189,7 @@ export function WalletPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [dispatch])
 
   useEffect(() => {
     void loadWallet()
@@ -215,6 +220,7 @@ export function WalletPage() {
       void fetchWalletSummary()
         .then((summary) => {
           setWallet(summary)
+          dispatch(setMinimumTopUpPhp(summary.minimum_top_up_php))
         })
         .catch(() => {
           // Ignore update failures; the regular refresh and click-time check will retry.
@@ -226,7 +232,7 @@ export function WalletPage() {
     return () => {
       unsubscribe()
     }
-  }, [])
+  }, [dispatch])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -307,9 +313,12 @@ export function WalletPage() {
     try {
       const latestWallet = await fetchWalletSummary()
       setWallet(latestWallet)
+      dispatch(setMinimumTopUpPhp(latestWallet.minimum_top_up_php))
 
       const amountPhp = Number.parseFloat(topUpAmount)
-      const minimumTopUpPhp = Number.parseFloat(latestWallet.minimum_top_up_php ?? defaultMinimumTopUpPhp)
+      const minimumTopUpPhp = Number.parseFloat(
+        latestWallet.minimum_top_up_php ?? minimumTopUpPhpSetting ?? defaultMinimumTopUpPhp,
+      )
 
       if (Number.isNaN(amountPhp) || amountPhp <= 0) {
         throw new Error('Enter a valid top-up amount.')
@@ -388,7 +397,7 @@ export function WalletPage() {
                 <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Amount</label>
                 <input
                   type="number"
-                  min={wallet?.minimum_top_up_php ?? defaultMinimumTopUpPhp}
+                  min={displayMinimumTopUpPhp}
                   step="0.01"
                   value={topUpAmount}
                   onChange={(event) => setTopUpAmount(event.target.value)}
@@ -396,7 +405,7 @@ export function WalletPage() {
                   className="w-full rounded-sm border border-white/12 bg-black/25 px-3 py-2 text-sm text-white placeholder-white/25"
                 />
                 <p className="text-[11px] text-white/45">
-                  Minimum top-up is PHP {wallet?.minimum_top_up_php ?? defaultMinimumTopUpPhp}.
+                  Minimum top-up is PHP {displayMinimumTopUpPhp}.
                 </p>
               </div>
               <button

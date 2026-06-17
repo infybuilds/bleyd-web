@@ -14,8 +14,8 @@ import {
   fetchWalletTransactions,
   fetchWalletWithdrawals,
   getCachedWalletSummary,
-  WALLET_SETTINGS_UPDATED_STORAGE_KEY,
-  WALLET_SETTINGS_UPDATED_EVENT,
+  getLatestBroadcastMinimumTopUpPhp,
+  listenForWalletSettingsUpdates,
   submitWalletWithdrawal,
   type WalletSummary,
   type WalletTransaction,
@@ -98,7 +98,18 @@ const HISTORY_PAGE_SIZE = 5
 
 export function WalletPage() {
   const defaultMinimumTopUpPhp = '50.00'
-  const [wallet, setWallet] = useState<WalletSummary | null>(() => getCachedWalletSummary())
+  const [wallet, setWallet] = useState<WalletSummary | null>(() => {
+    const cachedWallet = getCachedWalletSummary()
+    const latestMinimumTopUpPhp = getLatestBroadcastMinimumTopUpPhp()
+
+    if (!cachedWallet) {
+      return null
+    }
+
+    return latestMinimumTopUpPhp
+      ? { ...cachedWallet, minimum_top_up_php: latestMinimumTopUpPhp }
+      : cachedWallet
+  })
   const [transactions, setTransactions] = useState<WalletTransaction[]>([])
   const [withdrawals, setWithdrawals] = useState<WalletWithdrawal[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -212,25 +223,7 @@ export function WalletPage() {
   }, [loadWallet])
 
   useEffect(() => {
-    const refreshWalletSummary = () => {
-      void fetchWalletSummary()
-        .then((summary) => {
-          setWallet(summary)
-        })
-        .catch(() => {
-          // Ignore polling failures; the next cycle or focus refresh will retry.
-        })
-    }
-
-    const intervalId = window.setInterval(refreshWalletSummary, 3000)
-
-    return () => {
-      window.clearInterval(intervalId)
-    }
-  }, [])
-
-  useEffect(() => {
-    const refreshWalletSummary = () => {
+    const handleWalletSettingsUpdated = () => {
       void fetchWalletSummary()
         .then((summary) => {
           setWallet(summary)
@@ -240,24 +233,10 @@ export function WalletPage() {
         })
     }
 
-    const handleStorageEvent = (event: StorageEvent) => {
-      if (event.key !== WALLET_SETTINGS_UPDATED_STORAGE_KEY) {
-        return
-      }
-
-      refreshWalletSummary()
-    }
-
-    const handleWalletSettingsUpdated = () => {
-      refreshWalletSummary()
-    }
-
-    window.addEventListener(WALLET_SETTINGS_UPDATED_EVENT, handleWalletSettingsUpdated)
-    window.addEventListener('storage', handleStorageEvent)
+    const unsubscribe = listenForWalletSettingsUpdates(handleWalletSettingsUpdated)
 
     return () => {
-      window.removeEventListener(WALLET_SETTINGS_UPDATED_EVENT, handleWalletSettingsUpdated)
-      window.removeEventListener('storage', handleStorageEvent)
+      unsubscribe()
     }
   }, [])
 

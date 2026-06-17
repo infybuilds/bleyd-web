@@ -108,10 +108,16 @@ type CollectionEnvelope<T> = {
 }
 
 const DEFAULT_MINIMUM_TOP_UP_PHP = '50.00'
-export const WALLET_SETTINGS_UPDATED_STORAGE_KEY = 'bleyd:wallet-settings-updated-at'
 export const WALLET_SETTINGS_UPDATED_EVENT = 'bleyd:wallet-settings-updated'
+const WALLET_SETTINGS_CHANNEL_NAME = 'bleyd:wallet-settings-sync'
 
 let cachedWalletSummary: WalletSummary | null = null
+let latestBroadcastMinimumTopUpPhp: string | null = null
+let walletSettingsBroadcastChannel: BroadcastChannel | null = null
+
+function applyBroadcastMinimumTopUpPhp(minimumTopUpPhp: string) {
+  latestBroadcastMinimumTopUpPhp = normalizeMinimumTopUpPhp(minimumTopUpPhp)
+}
 
 function normalizeMinimumTopUpPhp(value: string | null | undefined) {
   const parsed = Number.parseFloat(value ?? '')
@@ -119,17 +125,44 @@ function normalizeMinimumTopUpPhp(value: string | null | undefined) {
   return parsed.toFixed(2)
 }
 
+function broadcastMinimumTopUpPhp(minimumTopUpPhp: string) {
+  applyBroadcastMinimumTopUpPhp(minimumTopUpPhp)
+
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  window.dispatchEvent(
+    new CustomEvent(WALLET_SETTINGS_UPDATED_EVENT, {
+      detail: { minimum_top_up_php: latestBroadcastMinimumTopUpPhp },
+    }),
+  )
+
+  if (typeof BroadcastChannel === 'undefined') {
+    return
+  }
+
+  walletSettingsBroadcastChannel ??= new BroadcastChannel(WALLET_SETTINGS_CHANNEL_NAME)
+  walletSettingsBroadcastChannel.postMessage({
+    minimum_top_up_php: latestBroadcastMinimumTopUpPhp,
+  })
+}
+
 function normalizeWalletSummary(summary: WalletSummary): WalletSummary {
   return {
     ...summary,
-    minimum_top_up_php: normalizeMinimumTopUpPhp(summary.minimum_top_up_php),
+    minimum_top_up_php: normalizeMinimumTopUpPhp(
+      latestBroadcastMinimumTopUpPhp ?? summary.minimum_top_up_php,
+    ),
   }
 }
 
 function normalizeWalletSettings(settings: WalletSettings): WalletSettings {
   return {
     ...settings,
-    minimum_top_up_php: normalizeMinimumTopUpPhp(settings.minimum_top_up_php),
+    minimum_top_up_php: normalizeMinimumTopUpPhp(
+      latestBroadcastMinimumTopUpPhp ?? settings.minimum_top_up_php,
+    ),
   }
 }
 
@@ -142,24 +175,12 @@ function syncCachedWalletSummaryMinimumTopUp(minimumTopUpPhp: string) {
   }
 }
 
-function emitWalletSettingsUpdated(settings: WalletSettings) {
-  if (typeof window === 'undefined') return
-
-  window.dispatchEvent(
-    new CustomEvent<WalletSettings>(WALLET_SETTINGS_UPDATED_EVENT, {
-      detail: settings,
-    }),
-  )
-
-  try {
-    window.localStorage.setItem(WALLET_SETTINGS_UPDATED_STORAGE_KEY, String(Date.now()))
-  } catch {
-    // Ignore storage failures; same-tab listeners still receive the custom event.
-  }
-}
-
 export function getCachedWalletSummary() {
   return cachedWalletSummary
+}
+
+export function getLatestBroadcastMinimumTopUpPhp() {
+  return latestBroadcastMinimumTopUpPhp
 }
 
 export async function fetchWalletSummary() {
@@ -366,11 +387,43 @@ export async function updateWalletSettings(payload: WalletSettings) {
       '/admin/wallet/settings',
       payload,
     )
+    broadcastMinimumTopUpPhp(payload.minimum_top_up_php)
     const normalized = await fetchWalletSettings()
     syncCachedWalletSummaryMinimumTopUp(normalized.minimum_top_up_php)
-    emitWalletSettingsUpdated(normalized)
     return normalized
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to update wallet settings.'))
+  }
+}
+
+export function listenForWalletSettingsUpdates(handler: (settings: WalletSettings) => void) {
+  if (typeof window === 'undefined') {
+    return () => {}
+  }
+
+  const eventHandler = (event: Event) => {
+    const customEvent = event as CustomEvent<WalletSettings>
+    applyBroadcastMinimumTopUpPhp(customEvent.detail.minimum_top_up_php)
+    handler(customEvent.detail)
+  }
+
+  window.addEventListener(WALLET_SETTINGS_UPDATED_EVENT, eventHandler)
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    walletSettingsBroadcastChannel ??= new BroadcastChannel(WALLET_SETTINGS_CHANNEL_NAME)
+    const channelHandler = (event: MessageEvent<WalletSettings>) => {
+      applyBroadcastMinimumTopUpPhp(event.data.minimum_top_up_php)
+      handler(event.data)
+    }
+    walletSettingsBroadcastChannel.addEventListener('message', channelHandler)
+
+    return () => {
+      window.removeEventListener(WALLET_SETTINGS_UPDATED_EVENT, eventHandler)
+      walletSettingsBroadcastChannel?.removeEventListener('message', channelHandler)
+    }
+  }
+
+  return () => {
+    window.removeEventListener(WALLET_SETTINGS_UPDATED_EVENT, eventHandler)
   }
 }

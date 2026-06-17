@@ -14,7 +14,7 @@ import {
   fetchWalletTransactions,
   fetchWalletWithdrawals,
   getCachedWalletSummary,
-  WALLET_SETTINGS_STORAGE_KEY,
+  WALLET_SETTINGS_UPDATED_STORAGE_KEY,
   WALLET_SETTINGS_UPDATED_EVENT,
   submitWalletWithdrawal,
   type WalletSummary,
@@ -230,36 +230,26 @@ export function WalletPage() {
   }, [])
 
   useEffect(() => {
-    const handleWalletSettingsUpdated = (event: Event) => {
-      const customEvent = event as CustomEvent<{ minimum_top_up_php?: string }>
-      const minimumTopUpPhp = customEvent.detail?.minimum_top_up_php
-
-      if (!minimumTopUpPhp) {
-        return
-      }
-
-      setWallet((current) => (current ? { ...current, minimum_top_up_php: minimumTopUpPhp } : current))
+    const refreshWalletSummary = () => {
+      void fetchWalletSummary()
+        .then((summary) => {
+          setWallet(summary)
+        })
+        .catch(() => {
+          // Ignore update failures; the regular refresh and click-time check will retry.
+        })
     }
 
     const handleStorageEvent = (event: StorageEvent) => {
-      if (event.key !== WALLET_SETTINGS_STORAGE_KEY || !event.newValue) {
+      if (event.key !== WALLET_SETTINGS_UPDATED_STORAGE_KEY) {
         return
       }
 
-      try {
-        const storedSettings = JSON.parse(event.newValue) as { minimum_top_up_php?: string }
-        if (!storedSettings.minimum_top_up_php) {
-          return
-        }
+      refreshWalletSummary()
+    }
 
-        setWallet((current) => (
-          current
-            ? { ...current, minimum_top_up_php: storedSettings.minimum_top_up_php! }
-            : current
-        ))
-      } catch {
-        // Ignore malformed payloads.
-      }
+    const handleWalletSettingsUpdated = () => {
+      refreshWalletSummary()
     }
 
     window.addEventListener(WALLET_SETTINGS_UPDATED_EVENT, handleWalletSettingsUpdated)

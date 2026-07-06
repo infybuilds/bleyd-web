@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useFormik } from 'formik'
 import { CreditCard, FileText, History, Landmark, Loader2, Wallet } from 'lucide-react'
 
+import { BleydzAmount } from '../components/branding/BleydzCoin'
 import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
@@ -369,15 +370,39 @@ export function WalletPage() {
                   <div className="grid gap-2 sm:grid-cols-3">
                     <CardInset>
                       <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Balance</p>
-                      <p className="mt-1 font-display text-2xl text-white">{wallet?.balance_bz ?? '0.00'} BZ</p>
+                      <div className="mt-1">
+                        <BleydzAmount
+                          value={wallet?.balance_bz ?? '0.00'}
+                          className="font-display text-2xl text-white"
+                          valueClassName="leading-none"
+                          iconClassName="size-4"
+                          suffixClassName="tracking-[0.14em]"
+                        />
+                      </div>
                     </CardInset>
                     <CardInset>
                       <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Available</p>
-                      <p className="mt-1 font-display text-2xl text-bleyd-accent">{wallet?.available_bz ?? '0.00'} BZ</p>
+                      <div className="mt-1">
+                        <BleydzAmount
+                          value={wallet?.available_bz ?? '0.00'}
+                          className="font-display text-2xl text-bleyd-accent"
+                          valueClassName="leading-none"
+                          iconClassName="size-4"
+                          suffixClassName="tracking-[0.14em]"
+                        />
+                      </div>
                     </CardInset>
                     <CardInset>
                       <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Reserved</p>
-                      <p className="mt-1 font-display text-2xl text-white/80">{wallet?.reserved_bz ?? '0.00'} BZ</p>
+                      <div className="mt-1">
+                        <BleydzAmount
+                          value={wallet?.reserved_bz ?? '0.00'}
+                          className="font-display text-2xl text-white/80"
+                          valueClassName="leading-none"
+                          iconClassName="size-4"
+                          suffixClassName="tracking-[0.14em]"
+                        />
+                      </div>
                     </CardInset>
                   </div>
                 </>
@@ -643,10 +668,18 @@ export function WalletPage() {
               <DialogTitle>Withdrawal Receipt</DialogTitle>
             </DialogHeader>
             <div className="grid gap-3 sm:grid-cols-2">
-              <CardInset className="bg-white/5">
-                <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Net Payout</p>
-                <p className="mt-1 font-display text-xl text-bleyd-accent">{receiptTarget?.net_bz ?? '0.00'} BZ</p>
-              </CardInset>
+            <CardInset className="bg-white/5">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Net Payout</p>
+              <div className="mt-1">
+                <BleydzAmount
+                  value={receiptTarget?.net_bz ?? '0.00'}
+                  className="font-display text-xl text-bleyd-accent"
+                  valueClassName="leading-none"
+                  iconClassName="size-4"
+                  suffixClassName="tracking-[0.14em]"
+                />
+              </div>
+            </CardInset>
               <CardInset className="bg-white/5">
                 <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Processed</p>
                 <p className="mt-1 text-sm text-white/80">{formatDateTime(receiptTarget?.processed_at)}</p>
@@ -702,9 +735,18 @@ export function WalletPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <CardInset className="bg-white/5">
                     <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Amount</p>
-                    <p className={cn('mt-1 font-display text-xl', transactionReceiptTarget.type === 'credit' ? 'text-bleyd-accent' : 'text-[#f2b36f]')}>
-                      {transactionReceiptTarget.type === 'credit' ? '+' : '-'}{transactionReceiptTarget.amount_bz} BZ
-                    </p>
+                    <div className="mt-1">
+                      <BleydzAmount
+                        value={`${transactionReceiptTarget.type === 'credit' ? '+' : '-'}${transactionReceiptTarget.amount_bz}`}
+                        className={cn(
+                          'font-display text-xl',
+                          transactionReceiptTarget.type === 'credit' ? 'text-bleyd-accent' : 'text-[#f2b36f]',
+                        )}
+                        valueClassName="leading-none"
+                        iconClassName="size-4"
+                        suffixClassName="tracking-[0.14em]"
+                      />
+                    </div>
                   </CardInset>
                   <CardInset className="bg-white/5">
                     <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Date</p>

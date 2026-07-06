@@ -1,5 +1,6 @@
 import { useId } from 'react'
 
+import { BleydzAmount } from '../../../components/branding/BleydzCoin'
 import { Button } from '../../../components/ui/button'
 import {
   Dialog,
@@ -32,8 +33,8 @@ export function TournamentRegistrationDialog({
   const descriptionId = useId()
   const parsedFeeAmount = Number(feeAmountBz ?? 0)
   const feeLabel = Number.isFinite(parsedFeeAmount) && parsedFeeAmount > 0
-    ? `${parsedFeeAmount.toFixed(2)} BZ`
-    : 'the tournament fee in BZ'
+    ? parsedFeeAmount.toFixed(2)
+    : null
 
   async function handleSubmit() {
     const didSucceed = await onSubmit()
@@ -61,9 +62,25 @@ export function TournamentRegistrationDialog({
             {requiresPayment ? 'Complete Paid Registration' : 'Register For Tournament'}
           </DialogTitle>
           <DialogDescription id={descriptionId} className="text-sm leading-6 text-white/68">
-            {requiresPayment
-              ? `This tournament costs ${feeLabel}. Your wallet will be debited when you register and the fee will go to the organizer.`
-              : 'Confirm your registration for this tournament.'}
+            {requiresPayment ? (
+              <>
+                This tournament costs{' '}
+                {feeLabel ? (
+                  <BleydzAmount
+                    value={feeLabel}
+                    className="inline-flex text-white"
+                    valueClassName="leading-none"
+                    iconClassName="size-3.5"
+                    suffixClassName="tracking-[0.14em]"
+                  />
+                ) : (
+                  'the tournament fee in BZ'
+                )}
+                . Your wallet will be debited when you register and the fee will go to the organizer.
+              </>
+            ) : (
+              'Confirm your registration for this tournament.'
+            )}
           </DialogDescription>
         </DialogHeader>
 

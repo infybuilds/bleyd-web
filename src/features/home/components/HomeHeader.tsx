@@ -4,6 +4,7 @@ import { Bell, Check, Loader2, Menu, Wallet } from 'lucide-react'
 
 import bleydTextDarkMode from '../../../assets/branding/bleyd-text-dark-mode-cropped.png'
 import logoOnly from '../../../assets/branding/logo-only.png'
+import { BleydzAmount } from '../../../components/branding/BleydzCoin'
 import { Badge } from '../../../components/ui/badge'
 import { Button } from '../../../components/ui/button'
 import {
@@ -540,9 +541,13 @@ export function HomeHeader({
               className="hidden h-8 items-center gap-1.5 rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/6 px-2.5 text-bleyd-accent transition hover:border-bleyd-accent/55 hover:bg-bleyd-accent/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 md:inline-flex"
             >
               <Wallet className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="font-display text-[11px] font-semibold uppercase tracking-[0.1em]">
-                {walletBalanceBz} BZ
-              </span>
+              <BleydzAmount
+                value={walletBalanceBz}
+                className="font-display text-[11px] font-semibold uppercase tracking-[0.1em]"
+                valueClassName="leading-none"
+                iconClassName="size-3"
+                suffixClassName="tracking-[0.14em]"
+              />
             </Link>
           ) : null}
 

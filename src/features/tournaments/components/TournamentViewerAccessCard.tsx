@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { BleydzAmount } from '../../../components/branding/BleydzCoin'
 import { Card, CardContent } from '../../../components/ui/card'
 import { TournamentRegistrationDialog } from './TournamentRegistrationDialog'
 
@@ -43,7 +44,7 @@ export function TournamentViewerAccessCard({
   const [isRegistrationDialogOpen, setIsRegistrationDialogOpen] = useState(false)
   const parsedFeeAmount = Number(feeAmountBz ?? 0)
   const feeLabel = Number.isFinite(parsedFeeAmount) && parsedFeeAmount > 0
-    ? `${parsedFeeAmount.toFixed(2)} BZ`
+    ? parsedFeeAmount.toFixed(2)
     : null
 
   if (!show) {
@@ -100,7 +101,18 @@ export function TournamentViewerAccessCard({
                 ? 'Registering…'
                 : requiresPayment
                   ? feeLabel
-                    ? `Register & Pay ${feeLabel}`
+                    ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>Register &amp; Pay</span>
+                        <BleydzAmount
+                          value={feeLabel}
+                          className="text-xs"
+                          valueClassName="leading-none"
+                          iconClassName="size-3.5"
+                          suffixClassName="tracking-[0.14em]"
+                        />
+                      </span>
+                    )
                     : 'Register & Pay'
                   : 'Register'}
             </button>

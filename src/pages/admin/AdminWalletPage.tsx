@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, CreditCard, Landmark, Save, Settings, Upload, Wallet, X } from 'lucide-react'
 
+import { BleydzAmount } from '../../components/branding/BleydzCoin'
 import { Badge } from '../../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
@@ -327,7 +328,15 @@ export function AdminWalletPage() {
             </CardInset>
             <CardInset className="bg-black/30 px-3 py-3">
               <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Fees Earned</p>
-              <p className="mt-1 font-display text-xl text-bleyd-accent">{overview.withdrawal_fees_earned_bz} BZ</p>
+              <div className="mt-1">
+                <BleydzAmount
+                  value={overview.withdrawal_fees_earned_bz}
+                  className="font-display text-xl text-bleyd-accent"
+                  valueClassName="leading-none"
+                  iconClassName="size-4"
+                  suffixClassName="tracking-[0.14em]"
+                />
+              </div>
             </CardInset>
             <CardInset className="bg-black/30 px-3 py-3">
               <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Treasury Balance</p>
@@ -336,7 +345,16 @@ export function AdminWalletPage() {
             <CardInset className="bg-black/30 px-3 py-3">
               <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Pending Withdrawals</p>
               <p className="mt-1 font-display text-xl text-white">{overview.pending_withdrawals_count}</p>
-              <p className="mt-0.5 text-xs text-white/45">{overview.pending_withdrawals_bz} BZ pending</p>
+              <div className="mt-0.5 flex items-center gap-1">
+                <BleydzAmount
+                  value={overview.pending_withdrawals_bz}
+                  className="text-xs text-white/45"
+                  valueClassName="leading-none"
+                  iconClassName="size-3"
+                  suffixClassName="tracking-[0.14em]"
+                />
+                <span className="text-xs text-white/45">pending</span>
+              </div>
             </CardInset>
           </div>
 
@@ -493,7 +511,17 @@ export function AdminWalletPage() {
           <div className="space-y-3">
             <div className="rounded-sm border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/70">
               <p>{approvalTarget?.user?.blader_name ?? `User #${approvalTarget?.user_id ?? ''}`}</p>
-              <p className="text-xs text-white/45">Net payout {approvalTarget?.net_bz ?? '0.00'} BZ to {approvalTarget?.gcash_mobile_number ?? 'N/A'}</p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-white/45">
+                <span>Net payout</span>
+                <BleydzAmount
+                  value={approvalTarget?.net_bz ?? '0.00'}
+                  className="text-xs text-white/45"
+                  valueClassName="leading-none"
+                  iconClassName="size-3"
+                  suffixClassName="tracking-[0.14em]"
+                />
+                <span>to {approvalTarget?.gcash_mobile_number ?? 'N/A'}</span>
+              </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">

@@ -5,6 +5,7 @@ import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { AdminPlayerRestrictionDialog } from '../features/admin/components/AdminPlayerRestrictionDialog'
+import { useRequestImagePreview } from '../features/admin/hooks/useRequestImagePreview'
 import {
   fetchAdminUsers,
   fetchBattleIncidentReports,
@@ -100,6 +101,7 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
   const [reports, setReports] = useState<IncidentReportItem[]>([])
   const [organizerGrants, setOrganizerGrants] = useState<OrganizerGrantItem[]>([])
   const [actioningGrantId, setActioningGrantId] = useState<number | null>(null)
+  const idPreview = useRequestImagePreview()
   const [rankingBoards, setRankingBoards] = useState<RankingBoardItem[]>([])
   const [selectedBoardId, setSelectedBoardId] = useState<number | null>(null)
   const [players, setPlayers] = useState<PlayerItem[]>([])
@@ -570,6 +572,7 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
 
           <div>
                     {activeSection === 'requests' ? (
+                      <>
                       <CardInset className="border-white/10 bg-black/25 p-0">
                         <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">
                           <div className="flex items-center gap-2">
@@ -596,6 +599,7 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                   <th className="px-3 py-2.5 sm:px-4">Requester</th>
                                   <th className="px-3 py-2.5 sm:px-4">Email</th>
                                   <th className="px-3 py-2.5 sm:px-4">Submitted</th>
+                                  <th className="px-3 py-2.5 sm:px-4">ID</th>
                                   <th className="px-3 py-2.5 text-right sm:px-4">Action</th>
                                 </tr>
                               </thead>
@@ -605,8 +609,15 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                     <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
                                       <div className="inline-flex items-center gap-2">
                                         <Users className="size-4 text-white/55" aria-hidden="true" />
-                                        {request.requester_user?.blader_name
-                                          || `User #${request.requester_user_id}`}
+                                        <span className="flex flex-col">
+                                          <span>
+                                            {request.requester_user?.blader_name
+                                              || `User #${request.requester_user_id}`}
+                                          </span>
+                                          <span className="text-[11px] font-normal text-white/45">
+                                            Request #{request.id}
+                                          </span>
+                                        </span>
                                       </div>
                                     </td>
                                     <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
@@ -614,6 +625,43 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                     </td>
                                     <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
                                       {formatDateTime(request.created_at)}
+                                    </td>
+                                    <td className="px-3 py-3 text-sm sm:px-4">
+                                      <div className="flex items-center gap-1.5">
+                                        {request.id_front_image_url ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              void idPreview.viewImage(
+                                                request.id_front_image_url as string,
+                                                `Organizer ID front · Request #${request.id}`,
+                                              )
+                                            }}
+                                            disabled={idPreview.loadingUrl === request.id_front_image_url}
+                                            className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-white/20 bg-black/20 px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-white/85 transition hover:border-white/35 hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                                          >
+                                            {idPreview.loadingUrl === request.id_front_image_url ? 'Loading…' : 'ID Front'}
+                                          </button>
+                                        ) : null}
+                                        {request.id_back_image_url ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              void idPreview.viewImage(
+                                                request.id_back_image_url as string,
+                                                `Organizer ID back · Request #${request.id}`,
+                                              )
+                                            }}
+                                            disabled={idPreview.loadingUrl === request.id_back_image_url}
+                                            className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-white/20 bg-black/20 px-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-white/85 transition hover:border-white/35 hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                                          >
+                                            {idPreview.loadingUrl === request.id_back_image_url ? 'Loading…' : 'ID Back'}
+                                          </button>
+                                        ) : null}
+                                        {!request.id_front_image_url && !request.id_back_image_url ? (
+                                          <span className="text-[11px] text-white/40">No ID on file</span>
+                                        ) : null}
+                                      </div>
                                     </td>
                                     <td className="px-3 py-3 sm:px-4">
                                       <div className="flex items-center justify-end gap-1.5">
@@ -648,6 +696,33 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                           </div>
                         )}
                       </CardInset>
+                      {idPreview.errorMessage ? (
+                        <p className="mt-2 text-xs text-[#f2b36f]">{idPreview.errorMessage}</p>
+                      ) : null}
+                      <Dialog
+                        open={idPreview.proofModal !== null}
+                        onOpenChange={(open) => {
+                          if (!open) {
+                            idPreview.closeProofModal()
+                          }
+                        }}
+                      >
+                        <DialogContent className="max-w-3xl" aria-describedby={undefined}>
+                          <DialogHeader>
+                            <DialogTitle>{idPreview.proofModal?.label ?? 'ID Image'}</DialogTitle>
+                          </DialogHeader>
+                          {idPreview.proofModal ? (
+                            <div className="flex items-center justify-center overflow-hidden rounded-md bg-black/40">
+                              <img
+                                src={idPreview.proofModal.blobUrl}
+                                alt={idPreview.proofModal.label}
+                                className="max-h-[70vh] w-auto object-contain"
+                              />
+                            </div>
+                          ) : null}
+                        </DialogContent>
+                      </Dialog>
+                      </>
                     ) : activeSection === 'reports' ? (
                       <CardInset className="border-white/10 bg-black/25 p-0">
                         <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">

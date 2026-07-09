@@ -269,7 +269,21 @@ export async function fetchPendingParentRequests() {
 
 export async function fetchRequestImageBlob(imageUrl: string): Promise<Blob> {
   try {
-    const response = await apiAxios.get<Blob>(imageUrl, { responseType: 'blob' })
+    // The API emits absolute image URLs via route(). Fetch same-origin (path only) so the
+    // request goes through the app origin/proxy and the Sanctum session cookie is sent —
+    // a direct cross-origin call to the API host is unauthenticated and 401s.
+    let requestUrl = imageUrl
+    try {
+      const parsed = new URL(imageUrl, window.location.origin)
+      requestUrl = `${parsed.pathname}${parsed.search}`
+    } catch {
+      // Not a parseable URL — fall back to the value as given.
+    }
+
+    const response = await apiAxios.get<Blob>(requestUrl, {
+      responseType: 'blob',
+      baseURL: '',
+    })
     return response.data
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load image.'))

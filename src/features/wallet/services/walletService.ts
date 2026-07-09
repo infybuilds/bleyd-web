@@ -90,9 +90,39 @@ export type AdminWalletOverview = {
   withdrawal_fees_earned_bz: string
   paid_topups_php: string
   paid_topups_bz: string
+  tournament_creation_collected_bz: string
+  tournament_registration_collected_bz: string
   treasury_cash_in_php: string
   treasury_cash_out_php: string
   treasury_balance_php: string
+}
+
+export type AdminWalletTransaction = {
+  id: number
+  user_id: number
+  actor_user_id: number | null
+  type: 'credit' | 'debit'
+  category: string
+  amount_bz: string
+  balance_before_bz: string
+  balance_after_bz: string
+  reference: string
+  notes: string | null
+  actor_name: string | null
+  counterparty_name: string | null
+  tournament: { id: number; title: string } | null
+  description: string | null
+  created_at: string | null
+}
+
+export type AdminWalletTransactionFilters = {
+  category?: string
+  type?: 'credit' | 'debit'
+  user_id?: number
+  reference?: string
+  from?: string
+  to?: string
+  per_page?: number
 }
 
 export type WalletSettings = {
@@ -276,6 +306,26 @@ export async function fetchAdminWalletOverview() {
     return response.data.data
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet overview.'))
+  }
+}
+
+export async function fetchAdminWalletTransactions(filters: AdminWalletTransactionFilters = {}) {
+  try {
+    const params: Record<string, string | number> = { per_page: filters.per_page ?? 50 }
+    if (filters.category) params.category = filters.category
+    if (filters.type) params.type = filters.type
+    if (filters.user_id) params.user_id = filters.user_id
+    if (filters.reference) params.reference = filters.reference
+    if (filters.from) params.from = filters.from
+    if (filters.to) params.to = filters.to
+
+    const response = await apiAxios.get<CollectionEnvelope<AdminWalletTransaction>>(
+      '/admin/wallet/transactions',
+      { params },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet ledger.'))
   }
 }
 

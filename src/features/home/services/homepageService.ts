@@ -434,7 +434,7 @@ export async function fetchHomepageTopBladers(
     return { data: [], source: 'api' }
   }
 
-  const scores = await fetchRankingBoardScores({
+  const { scores } = await fetchRankingBoardScores({
     boardId: selectedBoard.id,
     perPage: 5,
     sortBy: 'points',

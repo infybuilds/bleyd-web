@@ -8,6 +8,18 @@ type DataEnvelope<T> = {
   data: T
 }
 
+type ScoresEnvelope = {
+  data?: RankingScoreResource[]
+  meta?: {
+    total_players?: number | null
+  } | null
+}
+
+export type RankingBoardScoresResult = {
+  scores: RankingScoreResource[]
+  totalPlayers: number | null
+}
+
 export type RankingBoardResource = {
   id: number | string
   name?: string | null
@@ -122,7 +134,7 @@ async function requestRankingBoards(
 async function requestRankingBoardScores(
   filters: RankingScoreFilters,
   signal?: AbortSignal,
-): Promise<RankingScoreResource[]> {
+): Promise<RankingBoardScoresResult> {
   const query = buildSearchParams({
     per_page: filters.perPage,
     sort_by: filters.sortBy,
@@ -130,12 +142,19 @@ async function requestRankingBoardScores(
     include_unranked: filters.includeUnranked ? 1 : undefined,
   })
 
-  const response = await apiRequest<DataEnvelope<RankingScoreResource[]>>(
+  const response = await apiRequest<ScoresEnvelope>(
     `/rankings/boards/${filters.boardId}/scores?${query}`,
     { signal },
   )
 
-  return response.data ?? []
+  const rawTotal = response.meta?.total_players
+  const totalPlayers =
+    typeof rawTotal === 'number' && Number.isFinite(rawTotal) ? rawTotal : null
+
+  return {
+    scores: response.data ?? [],
+    totalPlayers,
+  }
 }
 
 export function getRankingBoardsQueryOptions(options: Omit<FetchRankingBoardsOptions, 'signal'> = {}) {

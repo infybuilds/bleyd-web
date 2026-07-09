@@ -178,6 +178,8 @@ export function RankingsPage() {
     isRouteActive(location.pathname, routePaths.ranking)
   const [rows, setRows] = useState<RankingRow[]>([])
   const [searchQuery, setSearchQuery] = useState('')
+  const [totalPlayers, setTotalPlayers] = useState<number | null>(null)
+  const [boardAvailable, setBoardAvailable] = useState(true)
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -204,11 +206,15 @@ export function RankingsPage() {
         })
 
         if (!selectedBoard) {
+          setBoardAvailable(false)
           setRows([])
+          setTotalPlayers(null)
           return
         }
 
-        const scores = await fetchRankingBoardScores({
+        setBoardAvailable(true)
+
+        const { scores, totalPlayers: total } = await fetchRankingBoardScores({
           boardId: selectedBoard.id,
           sortBy: 'points',
           sortDir: 'desc',
@@ -217,6 +223,7 @@ export function RankingsPage() {
           signal: controller.signal,
         })
 
+        setTotalPlayers(total)
         setRows(
           scores.slice(0, MAX_RANKING_PLAYERS).map((item, index) => (
             toRankingRow(item, index + 1)
@@ -302,6 +309,15 @@ export function RankingsPage() {
                     <p className="text-xs text-white/55">
                       Blader standings from completed duel results.
                     </p>
+                    {totalPlayers !== null ? (
+                      <p className="text-xs font-semibold text-bleyd-accent/85">
+                        {totalPlayers.toLocaleString()}{' '}
+                        {totalPlayers === 1 ? 'player' : 'players'} on Bleyd
+                        {totalPlayers > MAX_RANKING_PLAYERS
+                          ? ` · showing top ${MAX_RANKING_PLAYERS}`
+                          : ''}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
                     <DropdownMenu>
@@ -384,8 +400,10 @@ export function RankingsPage() {
                 ) : null}
 
                 {!isLoading && !errorMessage && rows.length === 0 ? (
-                  <div className="rounded-sm border border-white/10 bg-white/5 px-3 py-4 text-center text-sm text-white/65">
-                    No duel ranking entries available.
+                  <div className="rounded-sm border border-white/10 bg-white/5 px-3 py-6 text-center text-sm text-white/65">
+                    {boardAvailable
+                      ? 'No bladers have entered the duel rankings yet. Finish a duel to claim the first spot.'
+                      : 'Duel rankings are not available right now. Please check back soon.'}
                   </div>
                 ) : null}
 

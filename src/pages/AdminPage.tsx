@@ -1,11 +1,12 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Ban, CalendarClock, Check, MessageSquare, Pencil, Shield, ShieldCheck, Swords, UserCog, Users, X } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Ban, CalendarClock, Check, MessageSquare, Pencil, Search, Shield, ShieldCheck, Swords, Trophy, UserCog, Users, X } from 'lucide-react'
 
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { AdminPlayerRestrictionDialog } from '../features/admin/components/AdminPlayerRestrictionDialog'
 import {
+  fetchAdminUsers,
   fetchBattleIncidentReports,
   fetchAdminOverview,
   fetchAdminPlayers,
@@ -20,6 +21,8 @@ import {
   updateAdminPlayer,
   type AdminOverview,
   type AdminRestrictionDuration,
+  type AdminUserItem,
+  type AdminUserRestriction,
   type IncidentReportComment,
   type IncidentReportItem,
   type OrganizerGrantItem,
@@ -27,7 +30,11 @@ import {
   type PlayerItem,
   type RankingBoardItem,
 } from '../features/admin/services/adminService'
-import { applyRestrictionToPlayer, isPlayerRestricted } from '../features/admin/utils/playerRestriction'
+import {
+  applyRestrictionToPlayer,
+  applyRestrictionToUser,
+  isPlayerRestricted,
+} from '../features/admin/utils/playerRestriction'
 import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import { AppealChatModal } from '../features/home/components/AppealChatModal'
 import { useAppSelector } from '../store/hooks'
@@ -93,11 +100,15 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
   const [rankingBoards, setRankingBoards] = useState<RankingBoardItem[]>([])
   const [selectedBoardId, setSelectedBoardId] = useState<number | null>(null)
   const [players, setPlayers] = useState<PlayerItem[]>([])
+  const [directoryUsers, setDirectoryUsers] = useState<AdminUserItem[]>([])
+  const [directoryTotal, setDirectoryTotal] = useState(0)
+  const [directorySearch, setDirectorySearch] = useState('')
+  const [isDirectoryLoading, setIsDirectoryLoading] = useState(false)
   const [editTargetPlayer, setEditTargetPlayer] = useState<PlayerItem | null>(null)
   const [editPoints, setEditPoints] = useState('')
   const [isEditingPlayer, setIsEditingPlayer] = useState(false)
   const [editErrorMessage, setEditErrorMessage] = useState<string | null>(null)
-  const [restrictionTargetPlayer, setRestrictionTargetPlayer] = useState<PlayerItem | null>(null)
+  const [restrictionSubject, setRestrictionSubject] = useState<{ userId: number; label: string } | null>(null)
   const [restrictionDuration, setRestrictionDuration] = useState<AdminRestrictionDuration>('1_day')
   const [restrictionReason, setRestrictionReason] = useState('')
   const [isApplyingRestriction, setIsApplyingRestriction] = useState(false)
@@ -135,19 +146,23 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
     setErrorMessage(null)
 
     try {
-      const [overviewData, requestData, reportData, organizerGrantData, boardsData] = await Promise.all([
-        fetchAdminOverview(),
-        fetchPendingOrganizerRequests(),
-        fetchBattleIncidentReports(),
-        fetchOrganizerGrantAccounts(),
-        fetchAdminRankingBoards(),
-      ])
+      const [overviewData, requestData, reportData, organizerGrantData, boardsData, directoryData] =
+        await Promise.all([
+          fetchAdminOverview(),
+          fetchPendingOrganizerRequests(),
+          fetchBattleIncidentReports(),
+          fetchOrganizerGrantAccounts(),
+          fetchAdminRankingBoards(),
+          fetchAdminUsers(),
+        ])
 
       setOverview(overviewData)
       setRequests(requestData)
       setReports(reportData)
       setOrganizerGrants(organizerGrantData)
       setRankingBoards(boardsData)
+      setDirectoryUsers(directoryData.users)
+      setDirectoryTotal(directoryData.total)
 
       const firstBoard = boardsData[0]
       if (firstBoard) {
@@ -169,6 +184,24 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
   useEffect(() => {
     void loadAdminData()
   }, [])
+
+  // Debounced directory search. Skips the first run since loadAdminData already
+  // fetches the unfiltered directory on mount.
+  const didMountDirectorySearch = useRef(false)
+  useEffect(() => {
+    if (!didMountDirectorySearch.current) {
+      didMountDirectorySearch.current = true
+      return
+    }
+
+    const handle = window.setTimeout(() => {
+      void loadDirectory(directorySearch)
+    }, 300)
+
+    return () => {
+      window.clearTimeout(handle)
+    }
+  }, [directorySearch])
 
   async function handleReview(requestId: number, status: 'approved' | 'declined') {
     if (actioningRequestId !== null) {
@@ -343,49 +376,69 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
     }
   }
 
+  async function loadDirectory(search: string) {
+    setIsDirectoryLoading(true)
+    try {
+      const result = await fetchAdminUsers({ search })
+      setDirectoryUsers(result.users)
+      setDirectoryTotal(result.total)
+    } catch (error) {
+      setFeedbackMessage(error instanceof Error ? error.message : 'Unable to load users.')
+    } finally {
+      setIsDirectoryLoading(false)
+    }
+  }
+
   function resetRestrictionDialog() {
-    setRestrictionTargetPlayer(null)
+    setRestrictionSubject(null)
     setRestrictionDuration('1_day')
     setRestrictionReason('')
     setRestrictionErrorMessage(null)
   }
 
-  async function handleRestrictPlayer() {
-    if (!restrictionTargetPlayer?.user_id || isApplyingRestriction) return
+  function openRestrictionDialog(userId: number, label: string) {
+    setRestrictionErrorMessage(null)
+    setRestrictionReason('')
+    setRestrictionDuration('1_day')
+    setRestrictionSubject({ userId, label })
+  }
+
+  /** Reflect an updated restriction in both the leaderboard rows and the directory rows. */
+  function syncRestriction(userId: number, restriction: AdminUserRestriction) {
+    setPlayers((current) =>
+      current.map((p) => (p.user_id === userId ? applyRestrictionToPlayer(p, restriction) : p)),
+    )
+    setDirectoryUsers((current) =>
+      current.map((u) => (u.id === userId ? applyRestrictionToUser(u, restriction) : u)),
+    )
+  }
+
+  async function handleRestrictSubject() {
+    if (!restrictionSubject || isApplyingRestriction) return
 
     setIsApplyingRestriction(true)
     setRestrictionErrorMessage(null)
 
     try {
       const restriction = await restrictAdminPlayer(
-        restrictionTargetPlayer.user_id,
+        restrictionSubject.userId,
         restrictionDuration,
         restrictionReason || undefined,
       )
-      setPlayers((current) =>
-        current.map((p) =>
-          p.id === restrictionTargetPlayer.id
-            ? applyRestrictionToPlayer(p, restriction)
-            : p,
-        ),
-      )
+      syncRestriction(restrictionSubject.userId, restriction)
       resetRestrictionDialog()
     } catch (error) {
-      setRestrictionErrorMessage(error instanceof Error ? error.message : 'Unable to restrict player.')
+      setRestrictionErrorMessage(error instanceof Error ? error.message : 'Unable to restrict account.')
     } finally {
       setIsApplyingRestriction(false)
     }
   }
 
-  async function handleLiftPlayerRestriction(player: PlayerItem) {
-    if (!player.user_id) return
+  async function handleLiftRestriction(userId: number) {
+    if (!userId) return
     try {
-      const restriction = await liftAdminPlayerRestriction(player.user_id)
-      setPlayers((current) =>
-        current.map((p) =>
-          p.id === player.id ? applyRestrictionToPlayer(p, restriction) : p,
-        ),
-      )
+      const restriction = await liftAdminPlayerRestriction(userId)
+      syncRestriction(userId, restriction)
     } catch (error) {
       setFeedbackMessage(error instanceof Error ? error.message : 'Unable to lift restriction.')
     }
@@ -980,6 +1033,124 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                           </div>
                         </div>
 
+                        {/* User directory (PRD-19): every user, manageable regardless of ranking score */}
+                        <div className="flex flex-col gap-2 border-b border-white/8 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                          <div className="flex items-center gap-2">
+                            <Users className="size-4 text-bleyd-accent" aria-hidden="true" />
+                            <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/80">
+                              User Directory
+                            </span>
+                            <span className="rounded-sm border border-white/12 bg-white/5 px-1.5 py-0.5 text-[11px] font-semibold text-white/60">
+                              {directoryTotal.toLocaleString()} total
+                            </span>
+                          </div>
+                          <label className="flex h-9 w-full items-center gap-2 rounded-sm border border-white/10 bg-black/20 px-3 text-white/70 sm:w-72">
+                            <Search className="size-4 text-bleyd-accent/80" aria-hidden="true" />
+                            <input
+                              type="search"
+                              name="admin-user-search"
+                              autoComplete="off"
+                              aria-label="Search users by blader name, email, or id"
+                              placeholder="Search name, email, or id…"
+                              value={directorySearch}
+                              onChange={(event) => setDirectorySearch(event.target.value)}
+                              className="w-full bg-transparent text-sm text-white placeholder:text-white/35 focus:outline-none"
+                            />
+                          </label>
+                        </div>
+
+                        {isLoading || isDirectoryLoading ? (
+                          <div className="px-4 py-5 text-sm text-white/72">Loading users…</div>
+                        ) : directoryUsers.length === 0 ? (
+                          <div className="px-4 py-5 text-sm text-white/66">
+                            {directorySearch.trim()
+                              ? `No users match "${directorySearch.trim()}".`
+                              : 'No users found.'}
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="min-w-full divide-y divide-white/8">
+                              <thead>
+                                <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
+                                  <th className="px-3 py-2.5 sm:px-4">Player</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Email</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Role</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Status</th>
+                                  <th className="px-3 py-2.5 text-right sm:px-4">Actions</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-white/6">
+                                {directoryUsers.map((user) => {
+                                  const isStaff = user.roles.includes('admin') || user.roles.includes('moderator')
+                                  const label = user.blader_name || user.email || `User #${user.id}`
+                                  return (
+                                    <tr key={user.id}>
+                                      <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
+                                        <div className="flex items-center gap-2">
+                                          <Users className="size-4 shrink-0 text-white/55" aria-hidden="true" />
+                                          <span>{user.blader_name || `User #${user.id}`}</span>
+                                        </div>
+                                      </td>
+                                      <td className="whitespace-nowrap px-3 py-3 text-sm text-white/65 sm:px-4">
+                                        {user.email ?? '—'}
+                                      </td>
+                                      <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
+                                        <span className="capitalize">{user.role ?? '—'}</span>
+                                      </td>
+                                      <td className="px-3 py-3 text-sm sm:px-4">
+                                        {user.is_suspended ? (
+                                          <span className="inline-flex items-center gap-1 rounded-sm border border-red-500/40 bg-red-500/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-red-400">
+                                            <CalendarClock className="size-3 shrink-0" aria-hidden="true" />
+                                            {user.suspension_ends_at
+                                              ? `Until ${formatDateTime(user.suspension_ends_at)}`
+                                              : 'Permanent'}
+                                          </span>
+                                        ) : (
+                                          <span className="text-[11px] uppercase tracking-[0.08em] text-white/45">Active</span>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-3 sm:px-4">
+                                        <div className="flex items-center justify-end gap-1.5">
+                                          {user.is_suspended ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => void handleLiftRestriction(user.id)}
+                                              className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-bleyd-accent/30 bg-bleyd-accent/10 text-bleyd-accent transition hover:border-bleyd-accent/60 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50"
+                                              aria-label={`Lift restriction for ${label}`}
+                                              title="Lift restriction"
+                                            >
+                                              <ShieldCheck className="size-3.5" aria-hidden="true" />
+                                            </button>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              disabled={isStaff}
+                                              onClick={() => openRestrictionDialog(user.id, label)}
+                                              className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-40"
+                                              aria-label={`Suspend ${label}`}
+                                              title={isStaff ? 'Staff accounts cannot be suspended here' : 'Suspend account'}
+                                            >
+                                              <Ban className="size-3.5" aria-hidden="true" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        {/* Ranking scores (leaderboard) — distinct from the directory above */}
+                        <div className="flex items-center gap-2 border-b border-t border-white/8 px-3 py-2.5 sm:px-4">
+                          <Trophy className="size-4 text-bleyd-accent" aria-hidden="true" />
+                          <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/80">
+                            Ranking Scores
+                          </span>
+                        </div>
+
                         {rankingBoards.length > 1 ? (
                           <div className="flex items-center gap-2 border-b border-white/8 px-3 py-2 sm:px-4">
                             <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/50">Board:</span>
@@ -1076,7 +1247,7 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                         {isPlayerRestricted(player) ? (
                                           <button
                                             type="button"
-                                            onClick={() => void handleLiftPlayerRestriction(player)}
+                                            onClick={() => void handleLiftRestriction(player.user_id)}
                                             className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-bleyd-accent/30 bg-bleyd-accent/10 text-bleyd-accent transition hover:border-bleyd-accent/60 hover:bg-bleyd-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50"
                                             aria-label="Lift restriction"
                                             title="Lift restriction"
@@ -1086,12 +1257,10 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                         ) : (
                                           <button
                                             type="button"
-                                            onClick={() => {
-                                              setRestrictionErrorMessage(null)
-                                              setRestrictionReason('')
-                                              setRestrictionDuration('1_day')
-                                              setRestrictionTargetPlayer(player)
-                                            }}
+                                            onClick={() => openRestrictionDialog(
+                                              player.user_id,
+                                              player.user?.blader_name ?? `Player #${player.user_id}`,
+                                            )}
                                             className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
                                             aria-label="Restrict player"
                                             title="Restrict account"
@@ -1175,24 +1344,25 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                             </DialogContent>
                           </Dialog>
 
-                          <AdminPlayerRestrictionDialog
-                            open={restrictionTargetPlayer !== null}
-                            player={restrictionTargetPlayer}
-                            duration={restrictionDuration}
-                            reason={restrictionReason}
-                            errorMessage={restrictionErrorMessage}
-                            isSubmitting={isApplyingRestriction}
-                            onOpenChange={(open) => {
-                              if (!open && !isApplyingRestriction) {
-                                resetRestrictionDialog()
-                              }
-                            }}
-                            onReasonChange={setRestrictionReason}
-                            onDurationChange={setRestrictionDuration}
-                            onSubmit={() => void handleRestrictPlayer()}
-                          />
                           </>
                         )}
+
+                        <AdminPlayerRestrictionDialog
+                          open={restrictionSubject !== null}
+                          subjectLabel={restrictionSubject?.label ?? null}
+                          duration={restrictionDuration}
+                          reason={restrictionReason}
+                          errorMessage={restrictionErrorMessage}
+                          isSubmitting={isApplyingRestriction}
+                          onOpenChange={(open) => {
+                            if (!open && !isApplyingRestriction) {
+                              resetRestrictionDialog()
+                            }
+                          }}
+                          onReasonChange={setRestrictionReason}
+                          onDurationChange={setRestrictionDuration}
+                          onSubmit={() => void handleRestrictSubject()}
+                        />
                       </CardInset>
                     ) : (
                       <CardInset className="border-white/10 bg-black/25 p-0">

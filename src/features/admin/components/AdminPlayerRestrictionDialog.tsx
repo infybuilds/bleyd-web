@@ -5,12 +5,11 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import {
   adminRestrictionDurationOptions,
   type AdminRestrictionDuration,
-  type PlayerItem,
 } from '../services/adminService'
 
 type AdminPlayerRestrictionDialogProps = {
   open: boolean
-  player: PlayerItem | null
+  subjectLabel: string | null
   reason: string
   duration: AdminRestrictionDuration
   errorMessage: string | null
@@ -23,7 +22,7 @@ type AdminPlayerRestrictionDialogProps = {
 
 export function AdminPlayerRestrictionDialog({
   open,
-  player,
+  subjectLabel,
   reason,
   duration,
   errorMessage,
@@ -53,7 +52,7 @@ export function AdminPlayerRestrictionDialog({
           <p className="text-sm text-white/75">
             Restrict{' '}
             <span className="font-semibold text-white">
-              {player?.user?.blader_name ?? `Player #${player?.id}`}
+              {subjectLabel ?? 'this account'}
             </span>
             . Temporary restrictions expire automatically. Permanent restrictions remain active until an admin lifts them.
           </p>

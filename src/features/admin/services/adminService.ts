@@ -137,6 +137,33 @@ export type PlayerItem = {
   } | null
 }
 
+export type AdminUserItem = {
+  id: number
+  blader_name: string | null
+  email: string | null
+  role: string | null
+  roles: string[]
+  is_suspended: boolean
+  suspended_at: string | null
+  suspension_ends_at: string | null
+  suspension_reason: string | null
+  created_at: string | null
+}
+
+export type FetchAdminUsersParams = {
+  search?: string
+  role?: string
+  suspended?: boolean
+  sortBy?: string
+  sortDir?: 'asc' | 'desc'
+  perPage?: number
+}
+
+export type AdminUsersResult = {
+  users: AdminUserItem[]
+  total: number
+}
+
 export type OrganizerGrantItem = {
   id: number
   user_id: number
@@ -355,6 +382,49 @@ export async function liftAdminPlayerRestriction(userId: number) {
     return response.data.data
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to lift restriction.'))
+  }
+}
+
+type AdminUsersCollectionResponse = {
+  data: AdminUserItem[]
+  meta?: {
+    total?: number
+  } | null
+}
+
+export async function fetchAdminUsers(params: FetchAdminUsersParams = {}): Promise<AdminUsersResult> {
+  try {
+    const response = await apiAxios.get<AdminUsersCollectionResponse>('/admin/users', {
+      params: {
+        search: params.search?.trim() || undefined,
+        role: params.role || undefined,
+        suspended:
+          params.suspended === undefined ? undefined : params.suspended ? 1 : 0,
+        sort_by: params.sortBy || undefined,
+        sort_dir: params.sortDir || undefined,
+        per_page: params.perPage ?? 100,
+      },
+    })
+
+    const users = (response.data.data ?? []).map((user) => ({
+      id: Number(user.id),
+      blader_name: user.blader_name ?? null,
+      email: user.email ?? null,
+      role: user.role ?? null,
+      roles: Array.isArray(user.roles) ? user.roles : [],
+      is_suspended: user.is_suspended === true,
+      suspended_at: user.suspended_at ?? null,
+      suspension_ends_at: user.suspension_ends_at ?? null,
+      suspension_reason: user.suspension_reason ?? null,
+      created_at: user.created_at ?? null,
+    }))
+
+    return {
+      users,
+      total: typeof response.data.meta?.total === 'number' ? response.data.meta.total : users.length,
+    }
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load users.'))
   }
 }
 

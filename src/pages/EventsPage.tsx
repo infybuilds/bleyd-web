@@ -25,6 +25,7 @@ import {
   refreshAuthProfile,
 } from '../features/auth/services/authService'
 import { TournamentBanner } from '../features/tournaments/components/TournamentBanner'
+import { formatPlayerCap } from '../features/tournaments/utils/playerCap'
 import { routePaths } from '../routes/route-paths'
 import { apiRequest } from '../services/http/client'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
@@ -41,6 +42,8 @@ type TournamentRow = {
   timeLabel: string
   formatLabel: string
   bannerUrl: string | null
+  playersCount: number
+  maxPlayers: number | null
   startsAt: string | null
   organizer: string
   organizerUserId: number | null
@@ -84,6 +87,8 @@ type TournamentResource = {
   status?: string | null
   starts_at?: string | null
   banner_url?: string | null
+  players_count?: number | null
+  max_players?: number | null
   format?: { name?: string | null } | null
   type?: { name?: string | null } | null
   organizer_user_id?: number | null
@@ -174,6 +179,8 @@ function toTournamentRow(resource: TournamentResource): TournamentRow {
     timeLabel: formatTimeLabel(resource.starts_at),
     formatLabel: formatTournamentLabel(resource.format?.name ?? resource.type?.name),
     bannerUrl: resolveApiAssetUrl(resource.banner_url ?? null),
+    playersCount: resource.players_count ?? 0,
+    maxPlayers: resource.max_players ?? null,
     startsAt: resource.starts_at ?? null,
     organizerUserId:
       typeof resource.organizer_user_id === 'number' ? resource.organizer_user_id : null,
@@ -256,6 +263,9 @@ function TournamentCard({
               </p>
               <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-bleyd-accent/80">
                 {item.formatLabel}
+              </p>
+              <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-white/55">
+                Bladers: {formatPlayerCap(item.playersCount, item.maxPlayers)}
               </p>
               <div className="mt-2 grid gap-1.5 text-xs text-white/58 md:hidden">
                 <span className="inline-flex items-center gap-1.5">

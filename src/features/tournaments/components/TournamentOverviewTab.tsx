@@ -13,6 +13,7 @@ import {
 import { Badge } from '../../../components/ui/badge'
 import { CardInset } from '../../../components/ui/card'
 import { TournamentBanner } from './TournamentBanner'
+import { formatPlayerCap } from '../utils/playerCap'
 
 type TournamentOverviewTabProps = {
   title: string
@@ -24,6 +25,7 @@ type TournamentOverviewTabProps = {
   typeLabel: string | null
   scheduleLabel: string
   playersCount: number
+  maxPlayers: number | null
   categoryLabel: string | null
   groupStageLabel: string | null
   cityLabel: string | null
@@ -52,6 +54,7 @@ export function TournamentOverviewTab({
   typeLabel,
   scheduleLabel,
   playersCount,
+  maxPlayers,
   categoryLabel,
   groupStageLabel,
   cityLabel,
@@ -68,7 +71,7 @@ export function TournamentOverviewTab({
   const facts: OverviewFact[] = [
     { label: 'Format', value: formatLabel, icon: Trophy },
     { label: 'Schedule', value: scheduleLabel, icon: CalendarRange },
-    { label: 'Bladers', value: String(playersCount), icon: UserRound },
+    { label: 'Bladers', value: formatPlayerCap(playersCount, maxPlayers), icon: UserRound },
     { label: 'Check-In', value: checkInModeLabel, icon: ShieldCheck },
   ]
 

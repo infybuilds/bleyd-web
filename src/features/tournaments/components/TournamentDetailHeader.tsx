@@ -3,11 +3,13 @@ import { ArrowLeft, CalendarDays, Play, SquarePen, Trash2, Trophy, UserRound } f
 
 import { Badge } from '../../../components/ui/badge'
 import { routePaths } from '../../../routes/route-paths'
+import { formatPlayerCap } from '../utils/playerCap'
 
 type TournamentDetailHeaderProps = {
   idOrSlug: string | null
   title: string
   playersCount: number
+  maxPlayers: number | null
   typeLabel: string
   statusLabel: string
   scheduleLabel: string
@@ -29,6 +31,7 @@ export function TournamentDetailHeader({
   idOrSlug,
   title,
   playersCount,
+  maxPlayers,
   typeLabel,
   statusLabel,
   scheduleLabel,
@@ -63,7 +66,7 @@ export function TournamentDetailHeader({
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5 text-sm text-white/78">
           <span className="inline-flex items-start gap-1.5">
             <UserRound className="mt-0.5 size-3.5 shrink-0 text-bleyd-accent/80" aria-hidden="true" />
-            Bladers: {playersCount}
+            Bladers: {formatPlayerCap(playersCount, maxPlayers)}
           </span>
           <span className="hidden text-white/35 sm:inline">•</span>
           <span className="inline-flex items-start gap-1.5">

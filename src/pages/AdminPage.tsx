@@ -15,8 +15,10 @@ import {
   fetchPendingOrganizerRequests,
   fetchReportComments,
   liftAdminPlayerRestriction,
+  reactivateOrganizerGrant,
   resolveIncidentReport,
   restrictAdminPlayer,
+  revokeOrganizerGrant,
   reviewOrganizerRequest,
   updateAdminPlayer,
   type AdminOverview,
@@ -97,6 +99,7 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
   const [requests, setRequests] = useState<OrganizerRequestItem[]>([])
   const [reports, setReports] = useState<IncidentReportItem[]>([])
   const [organizerGrants, setOrganizerGrants] = useState<OrganizerGrantItem[]>([])
+  const [actioningGrantId, setActioningGrantId] = useState<number | null>(null)
   const [rankingBoards, setRankingBoards] = useState<RankingBoardItem[]>([])
   const [selectedBoardId, setSelectedBoardId] = useState<number | null>(null)
   const [players, setPlayers] = useState<PlayerItem[]>([])
@@ -236,6 +239,37 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
       }
     } finally {
       setActioningRequestId(null)
+    }
+  }
+
+  async function handleGrantAction(grantId: number, action: 'revoke' | 'reactivate') {
+    if (actioningGrantId !== null) {
+      return
+    }
+
+    setActioningGrantId(grantId)
+    setFeedbackMessage(null)
+
+    try {
+      const updated =
+        action === 'revoke'
+          ? await revokeOrganizerGrant(grantId)
+          : await reactivateOrganizerGrant(grantId)
+
+      setOrganizerGrants((current) =>
+        current.map((grant) => (grant.id === updated.id ? updated : grant)),
+      )
+      setFeedbackMessage(
+        action === 'revoke'
+          ? 'Organizer grant revoked.'
+          : 'Organizer grant reactivated.',
+      )
+    } catch (error) {
+      setFeedbackMessage(
+        error instanceof Error ? error.message : 'Unable to update organizer grant.',
+      )
+    } finally {
+      setActioningGrantId(null)
     }
   }
 
@@ -1380,7 +1414,7 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                         ) : errorMessage ? (
                           <div className="px-4 py-5 text-sm text-[#f2b36f]">{errorMessage}</div>
                         ) : organizerGrants.length === 0 ? (
-                          <div className="px-4 py-5 text-sm text-white/66">No active organizer grants.</div>
+                          <div className="px-4 py-5 text-sm text-white/66">No organizer grants.</div>
                         ) : (
                           <div className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-white/8">
@@ -1391,6 +1425,8 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                   <th className="px-3 py-2.5 sm:px-4">Status</th>
                                   <th className="px-3 py-2.5 sm:px-4">Valid Until</th>
                                   <th className="px-3 py-2.5 sm:px-4">Last Renewed</th>
+                                  <th className="px-3 py-2.5 sm:px-4">Free Creations</th>
+                                  <th className="px-3 py-2.5 text-right sm:px-4">Actions</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-white/6">
@@ -1417,6 +1453,30 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                     </td>
                                     <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
                                       {formatDateTime(grant.last_renewed_at)}
+                                    </td>
+                                    <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
+                                      {grant.free_tournament_creations_remaining}
+                                    </td>
+                                    <td className="px-3 py-3 text-right sm:px-4">
+                                      {grant.status === 'active' ? (
+                                        <button
+                                          type="button"
+                                          disabled={actioningGrantId !== null}
+                                          onClick={() => void handleGrantAction(grant.id, 'revoke')}
+                                          className="inline-flex items-center rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 disabled:opacity-50"
+                                        >
+                                          {actioningGrantId === grant.id ? 'Working…' : 'Revoke'}
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={actioningGrantId !== null}
+                                          onClick={() => void handleGrantAction(grant.id, 'reactivate')}
+                                          className="inline-flex items-center rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/12 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:bg-bleyd-accent/20 disabled:opacity-50"
+                                        >
+                                          {actioningGrantId === grant.id ? 'Working…' : 'Reactivate'}
+                                        </button>
+                                      )}
                                     </td>
                                   </tr>
                                 ))}

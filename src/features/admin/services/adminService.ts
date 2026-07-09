@@ -328,21 +328,64 @@ export async function fetchReportComments(reportId: number): Promise<IncidentRep
   }
 }
 
-export async function fetchOrganizerGrantAccounts() {
+export async function fetchOrganizerGrantAccounts(
+  params?: { status?: OrganizerGrantItem['status']; activeOnly?: boolean },
+) {
   try {
+    const query: Record<string, unknown> = { per_page: 100 }
+    if (params?.status) {
+      query.status = params.status
+    }
+    if (params?.activeOnly) {
+      query.active_only = 1
+    }
+
     const response = await apiAxios.get<OrganizerGrantCollectionResponse>(
       '/admin/organizer-grants',
-      {
-        params: {
-          active_only: 1,
-          per_page: 100,
-        },
-      },
+      { params: query },
     )
 
     return response.data.data ?? []
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load organizer grants.'))
+  }
+}
+
+export async function revokeOrganizerGrant(grantId: number) {
+  try {
+    const response = await apiAxios.post<DataEnvelope<OrganizerGrantItem>>(
+      `/admin/organizer-grants/${grantId}/revoke`,
+    )
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to revoke organizer grant.'))
+  }
+}
+
+export async function reactivateOrganizerGrant(grantId: number, validUntil?: string | null) {
+  try {
+    const response = await apiAxios.post<DataEnvelope<OrganizerGrantItem>>(
+      `/admin/organizer-grants/${grantId}/reactivate`,
+      validUntil ? { valid_until: validUntil } : {},
+    )
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to reactivate organizer grant.'))
+  }
+}
+
+export async function adjustOrganizerGrant(
+  grantId: number,
+  payload: { valid_until?: string | null; free_tournament_creations_remaining?: number },
+) {
+  try {
+    const response = await apiAxios.patch<DataEnvelope<OrganizerGrantItem>>(
+      `/admin/organizer-grants/${grantId}`,
+      payload,
+    )
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to update organizer grant.'))
   }
 }
 

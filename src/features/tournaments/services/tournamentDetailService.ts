@@ -341,3 +341,30 @@ export async function deleteTournamentPlayer(
     token,
   })
 }
+
+// PRD-17: organizer approves (charging the fee) or declines a pending join request.
+export async function approveTournamentPlayer(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/players/${playerId}/approve`,
+    { method: 'POST', token, body: {} },
+  )
+
+  return response.data
+}
+
+export async function declineTournamentPlayer(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/players/${playerId}/decline`,
+    { method: 'POST', token, body: {} },
+  )
+
+  return response.data
+}

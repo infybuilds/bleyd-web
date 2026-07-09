@@ -12,6 +12,8 @@ import {
   createTournamentStation,
   deleteTournament,
   deleteTournamentStation,
+  approveTournamentPlayer,
+  declineTournamentPlayer,
   deleteTournamentPlayer,
   fetchTournamentDetailBundle,
   fetchTournamentMatches,
@@ -78,6 +80,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [confirmingPlayerId, setConfirmingPlayerId] = useState<number | null>(null)
   const [deleteTargetPlayer, setDeleteTargetPlayer] = useState<TournamentPlayerResource | null>(null)
   const [isDeletingPlayer, setIsDeletingPlayer] = useState(false)
+  const [actioningPlayerId, setActioningPlayerId] = useState<number | null>(null)
   const [deleteErrorMessage, setDeleteErrorMessage] = useState<string | null>(null)
   const [isTournamentDeleteDialogOpen, setIsTournamentDeleteDialogOpen] = useState(false)
   const [isDeletingTournament, setIsDeletingTournament] = useState(false)
@@ -1115,6 +1118,40 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setDeleteErrorMessage(null)
   }
 
+  async function handleApprovePlayer(player: TournamentPlayerResource) {
+    if (!idOrSlug || !authSession.token || actioningPlayerId !== null) {
+      return
+    }
+
+    setActioningPlayerId(player.id)
+    try {
+      const updated = await (player.status === 'pending'
+        ? approveTournamentPlayer(idOrSlug, player.id, authSession.token)
+        : Promise.reject(new Error('Only pending players can be approved.')))
+      setPlayers((current) => current.map((row) => (row.id === updated.id ? updated : row)))
+    } catch (error) {
+      setDeleteErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setActioningPlayerId(null)
+    }
+  }
+
+  async function handleDeclinePlayer(player: TournamentPlayerResource) {
+    if (!idOrSlug || !authSession.token || actioningPlayerId !== null) {
+      return
+    }
+
+    setActioningPlayerId(player.id)
+    try {
+      const updated = await declineTournamentPlayer(idOrSlug, player.id, authSession.token)
+      setPlayers((current) => current.map((row) => (row.id === updated.id ? updated : row)))
+    } catch (error) {
+      setDeleteErrorMessage(resolveApiErrorMessage(error))
+    } finally {
+      setActioningPlayerId(null)
+    }
+  }
+
   async function handleDeletePlayer() {
     if (!idOrSlug || !authSession.token || !deleteTargetPlayer || isDeletingPlayer) {
       return
@@ -1331,6 +1368,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       onOpenDeletePlayerDialog: openDeletePlayerDialog,
       onCloseDeletePlayerDialog: closeDeletePlayerDialog,
       onDeletePlayer: handleDeletePlayer,
+      actioningPlayerId,
+      onApprovePlayer: handleApprovePlayer,
+      onDeclinePlayer: handleDeclinePlayer,
     },
     confirmations: {
       players,

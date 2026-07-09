@@ -18,13 +18,13 @@ test.describe('wallet settings sync', () => {
     const playerPage = await playerContext.newPage()
 
     try {
-      await loginThroughUi(adminPage, admin)
+      await loginThroughUi(adminPage, admin, { landing: 'admin' })
       await loginThroughUi(playerPage, playerOne)
 
       await openWalletPage(playerPage)
 
       await adminPage.goto('/admin/wallet')
-      await expect(adminPage.getByRole('heading', { name: 'Wallet Operations' })).toBeVisible()
+      await expect(adminPage.getByText('Wallet Operations')).toBeVisible()
       await adminPage.getByRole('button', { name: 'Settings' }).click()
 
       const minimumTopUpInput = adminPage

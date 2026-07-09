@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const baseURL = 'http://127.0.0.1:5173'
-const apiURL = 'http://127.0.0.1:8000/api/v1/rankings/types'
+const apiURL = 'http://127.0.0.1:8001/api/v1/rankings/types'
 
 export default defineConfig({
   testDir: './tests/e2e',

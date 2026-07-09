@@ -67,6 +67,7 @@ export type TournamentResource = {
     fee_type?: string | null
     fee_amount?: number | string | null
     require_payment?: boolean
+    require_approval?: boolean
     require_check_in?: boolean
     check_in_admin_only?: boolean
     check_in_duration?: number | null

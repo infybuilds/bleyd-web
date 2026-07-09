@@ -6,6 +6,7 @@ import { routePaths } from '../../../routes/route-paths'
 import { useAppSelector } from '../../../store/hooks'
 import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
 import {
+  acceptTournamentInvite,
   assignMatchToStation,
   checkInTournamentPlayer,
   confirmTournamentPlayer,
@@ -74,6 +75,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [isLoadingStandings, setIsLoadingStandings] = useState(false)
   const [isStartingTournament, setIsStartingTournament] = useState(false)
   const [isRegisteringTournament, setIsRegisteringTournament] = useState(false)
+  const [isAcceptingInvite, setIsAcceptingInvite] = useState(false)
   const [isCheckingInTournament, setIsCheckingInTournament] = useState(false)
   const [confirmingPlayerId, setConfirmingPlayerId] = useState<number | null>(null)
   const [deleteTargetPlayer, setDeleteTargetPlayer] = useState<TournamentPlayerResource | null>(null)
@@ -345,10 +347,21 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     viewerPlayerStatusKey,
     registrationFeeLabel,
   ])
+  // PRD-11-B: an organizer-created invite is a pending, paid, non-approval, non-check-in
+  // entry the viewer owns — unambiguously awaiting the invitee's accept/decline.
+  const canAcceptInvite = Boolean(
+    tournament?.viewer_player?.id &&
+      viewerPlayerStatusKey === 'pending' &&
+      tournament?.registration?.require_payment === true &&
+      tournament?.registration?.require_approval !== true &&
+      tournament?.registration?.require_check_in !== true,
+  )
+
   const showViewerAccessCard = Boolean(
     viewerAccessMessage ||
       canSelfCheckIn ||
       canRegisterToTournament ||
+      canAcceptInvite ||
       (authSession.capabilities.can_access_admin_panel && !isOrganizerOwner && !tournament?.viewer_player?.id),
   )
 
@@ -954,6 +967,48 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
   }
 
+  // PRD-11-B: invited user accepts (charges self) or declines (self-withdraw) an
+  // organizer-created invite of their own profile.
+  async function handleAcceptInvite() {
+    const playerId = tournament?.viewer_player?.id
+    if (!idOrSlug || !authSession.token || !playerId || isAcceptingInvite) {
+      return false
+    }
+
+    setIsAcceptingInvite(true)
+    setRegisterErrorMessage(null)
+    try {
+      await acceptTournamentInvite(idOrSlug, playerId, authSession.token)
+      setReloadKey((current) => current + 1)
+      return true
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+      return false
+    } finally {
+      setIsAcceptingInvite(false)
+    }
+  }
+
+  async function handleDeclineInvite() {
+    const playerId = tournament?.viewer_player?.id
+    if (!idOrSlug || !authSession.token || !playerId || isAcceptingInvite) {
+      return false
+    }
+
+    setIsAcceptingInvite(true)
+    setRegisterErrorMessage(null)
+    try {
+      await deleteTournamentPlayer(idOrSlug, playerId, authSession.token)
+      setReloadKey((current) => current + 1)
+      return true
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+      return false
+    } finally {
+      setIsAcceptingInvite(false)
+    }
+  }
+
   async function handleRegisterTournament() {
     if (!idOrSlug || !authSession.token || !canRegisterToTournament || isRegisteringTournament) {
       return false
@@ -1236,6 +1291,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       isRegisteringTournament,
       registerErrorMessage,
       onRegisterTournament: handleRegisterTournament,
+      canAcceptInvite,
+      isAcceptingInvite,
+      onAcceptInvite: handleAcceptInvite,
+      onDeclineInvite: handleDeclineInvite,
     },
     overview: {
       title: tournament?.title || 'Tournament',

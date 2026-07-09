@@ -293,6 +293,20 @@ export async function registerTournament(idOrSlug: string, token?: string | null
   return response.data
 }
 
+// PRD-11-B: invited user accepts an organizer-created invite (charges their own wallet).
+export async function acceptTournamentInvite(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/players/${playerId}/accept`,
+    { method: 'POST', token, body: {} },
+  )
+
+  return response.data
+}
+
 export async function checkInTournamentPlayer(
   idOrSlug: string,
   playerId: number,

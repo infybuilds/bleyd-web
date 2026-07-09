@@ -9,6 +9,7 @@ export type WalletSummary = {
   available_bz: string
   reserved_bz: string
   minimum_top_up_php: string
+  minimum_withdrawal_bz: string
   currency: 'BZ'
   conversion_rate: {
     php: string
@@ -97,6 +98,8 @@ export type AdminWalletOverview = {
 export type WalletSettings = {
   withdrawal_fee_rate_percent: string
   minimum_top_up_php: string
+  tournament_creation_fee_bz: string
+  minimum_withdrawal_bz: string
 }
 
 type DataEnvelope<T> = {
@@ -108,6 +111,8 @@ type CollectionEnvelope<T> = {
 }
 
 const DEFAULT_MINIMUM_TOP_UP_PHP = '50.00'
+const DEFAULT_TOURNAMENT_CREATION_FEE_BZ = '25.00'
+const DEFAULT_MINIMUM_WITHDRAWAL_BZ = '50.00'
 export const WALLET_SETTINGS_UPDATED_EVENT = 'bleyd:wallet-settings-updated'
 const WALLET_SETTINGS_CHANNEL_NAME = 'bleyd:wallet-settings-sync'
 
@@ -117,6 +122,12 @@ let walletSettingsBroadcastChannel: BroadcastChannel | null = null
 function normalizeMinimumTopUpPhp(value: string | null | undefined) {
   const parsed = Number.parseFloat(value ?? '')
   if (Number.isNaN(parsed) || parsed <= 0) return DEFAULT_MINIMUM_TOP_UP_PHP
+  return parsed.toFixed(2)
+}
+
+function normalizeMoneyDisplay(value: string | null | undefined, fallback: string) {
+  const parsed = Number.parseFloat(value ?? '')
+  if (Number.isNaN(parsed) || parsed < 0) return fallback
   return parsed.toFixed(2)
 }
 
@@ -139,6 +150,7 @@ function normalizeWalletSummary(summary: WalletSummary): WalletSummary {
   return {
     ...summary,
     minimum_top_up_php: normalizeMinimumTopUpPhp(summary.minimum_top_up_php),
+    minimum_withdrawal_bz: normalizeMoneyDisplay(summary.minimum_withdrawal_bz, DEFAULT_MINIMUM_WITHDRAWAL_BZ),
   }
 }
 
@@ -146,6 +158,11 @@ function normalizeWalletSettings(settings: WalletSettings): WalletSettings {
   return {
     ...settings,
     minimum_top_up_php: normalizeMinimumTopUpPhp(settings.minimum_top_up_php),
+    tournament_creation_fee_bz: normalizeMoneyDisplay(
+      settings.tournament_creation_fee_bz,
+      DEFAULT_TOURNAMENT_CREATION_FEE_BZ,
+    ),
+    minimum_withdrawal_bz: normalizeMoneyDisplay(settings.minimum_withdrawal_bz, DEFAULT_MINIMUM_WITHDRAWAL_BZ),
   }
 }
 

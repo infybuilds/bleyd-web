@@ -103,6 +103,8 @@ export function AdminWalletPage() {
   const [topUps, setTopUps] = useState<WalletTopUp[]>([])
   const [feeRate, setFeeRate] = useState('0.00')
   const [minimumTopUpPhp, setMinimumTopUpPhp] = useState(sharedMinimumTopUpPhp)
+  const [creationFeeBz, setCreationFeeBz] = useState('25.00')
+  const [minimumWithdrawalBz, setMinimumWithdrawalBz] = useState('50.00')
   const [withdrawalFilter, setWithdrawalFilter] = useState<WalletWithdrawal['status'] | 'all'>('pending')
   const [isLoading, setIsLoading] = useState(true)
   const [actioningId, setActioningId] = useState<number | null>(null)
@@ -132,6 +134,8 @@ export function AdminWalletPage() {
       setTopUps(topUpData)
       setFeeRate(formatFeeRateDisplay(settingsData.withdrawal_fee_rate_percent))
       setMinimumTopUpPhp(settingsData.minimum_top_up_php)
+      setCreationFeeBz(settingsData.tournament_creation_fee_bz)
+      setMinimumWithdrawalBz(settingsData.minimum_withdrawal_bz)
       dispatch(setWalletSettings(settingsData))
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to load wallet data.')
@@ -264,9 +268,13 @@ export function AdminWalletPage() {
       const settings = await updateWalletSettings({
         withdrawal_fee_rate_percent: feeRate,
         minimum_top_up_php: minimumTopUpPhp,
+        tournament_creation_fee_bz: creationFeeBz,
+        minimum_withdrawal_bz: minimumWithdrawalBz,
       })
       setFeeRate(formatFeeRateDisplay(settings.withdrawal_fee_rate_percent))
       setMinimumTopUpPhp(submittedMinimumTopUpPhp)
+      setCreationFeeBz(settings.tournament_creation_fee_bz)
+      setMinimumWithdrawalBz(settings.minimum_withdrawal_bz)
       dispatch(setWalletSettings({
         withdrawal_fee_rate_percent: settings.withdrawal_fee_rate_percent,
         minimum_top_up_php: submittedMinimumTopUpPhp,
@@ -493,6 +501,14 @@ export function AdminWalletPage() {
                 <div className="min-w-[18rem] flex-1 space-y-1.5">
                   <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Minimum top-up PHP</label>
                   <input type="number" inputMode="decimal" min="0.01" step="0.01" value={minimumTopUpPhp} onChange={(event) => setMinimumTopUpPhp(event.target.value)} onBlur={() => setMinimumTopUpPhp((current) => formatMoneyDisplay(current))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none" />
+                </div>
+                <div className="min-w-[18rem] flex-1 space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Tournament creation price BZ</label>
+                  <input type="number" inputMode="decimal" min="0" step="0.01" value={creationFeeBz} onChange={(event) => setCreationFeeBz(event.target.value)} onBlur={() => setCreationFeeBz((current) => formatMoneyDisplay(current))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none" />
+                </div>
+                <div className="min-w-[18rem] flex-1 space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Minimum withdrawal BZ</label>
+                  <input type="number" inputMode="decimal" min="0.01" step="0.01" value={minimumWithdrawalBz} onChange={(event) => setMinimumWithdrawalBz(event.target.value)} onBlur={() => setMinimumWithdrawalBz((current) => formatMoneyDisplay(current))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none" />
                 </div>
                 <button type="button" onClick={() => void handleSaveSettings()} disabled={isSavingSettings} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-[#7bd7d3] disabled:cursor-wait disabled:opacity-60">
                   <Save className="size-3.5" aria-hidden="true" />

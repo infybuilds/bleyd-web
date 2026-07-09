@@ -175,6 +175,8 @@ export type OrganizerGrantItem = {
   created_at: string | null
   updated_at: string | null
   is_active_now: boolean
+  id_front_image_url?: string | null
+  id_back_image_url?: string | null
   user?: {
     id: number
     blader_name?: string | null

@@ -572,7 +572,6 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
 
           <div>
                     {activeSection === 'requests' ? (
-                      <>
                       <CardInset className="border-white/10 bg-black/25 p-0">
                         <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">
                           <div className="flex items-center gap-2">
@@ -696,33 +695,6 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                           </div>
                         )}
                       </CardInset>
-                      {idPreview.errorMessage ? (
-                        <p className="mt-2 text-xs text-[#f2b36f]">{idPreview.errorMessage}</p>
-                      ) : null}
-                      <Dialog
-                        open={idPreview.proofModal !== null}
-                        onOpenChange={(open) => {
-                          if (!open) {
-                            idPreview.closeProofModal()
-                          }
-                        }}
-                      >
-                        <DialogContent className="max-w-3xl" aria-describedby={undefined}>
-                          <DialogHeader>
-                            <DialogTitle>{idPreview.proofModal?.label ?? 'ID Image'}</DialogTitle>
-                          </DialogHeader>
-                          {idPreview.proofModal ? (
-                            <div className="flex items-center justify-center overflow-hidden rounded-md bg-black/40">
-                              <img
-                                src={idPreview.proofModal.blobUrl}
-                                alt={idPreview.proofModal.label}
-                                className="max-h-[70vh] w-auto object-contain"
-                              />
-                            </div>
-                          ) : null}
-                        </DialogContent>
-                      </Dialog>
-                      </>
                     ) : activeSection === 'reports' ? (
                       <CardInset className="border-white/10 bg-black/25 p-0">
                         <div className="border-b border-white/8 px-3 py-2.5 sm:px-4">
@@ -1533,25 +1505,53 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                       {grant.free_tournament_creations_remaining}
                                     </td>
                                     <td className="px-3 py-3 text-right sm:px-4">
-                                      {grant.status === 'active' ? (
-                                        <button
-                                          type="button"
-                                          disabled={actioningGrantId !== null}
-                                          onClick={() => void handleGrantAction(grant.id, 'revoke')}
-                                          className="inline-flex items-center rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 disabled:opacity-50"
-                                        >
-                                          {actioningGrantId === grant.id ? 'Working…' : 'Revoke'}
-                                        </button>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          disabled={actioningGrantId !== null}
-                                          onClick={() => void handleGrantAction(grant.id, 'reactivate')}
-                                          className="inline-flex items-center rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/12 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:bg-bleyd-accent/20 disabled:opacity-50"
-                                        >
-                                          {actioningGrantId === grant.id ? 'Working…' : 'Reactivate'}
-                                        </button>
-                                      )}
+                                      <div className="flex items-center justify-end gap-1.5">
+                                        {grant.id_front_image_url ? (
+                                          <button
+                                            type="button"
+                                            disabled={idPreview.loadingUrl === grant.id_front_image_url}
+                                            onClick={() => void idPreview.viewImage(
+                                              grant.id_front_image_url as string,
+                                              `Organizer ID front · Grant #${grant.id}`,
+                                            )}
+                                            className="inline-flex items-center rounded-sm border border-white/20 bg-black/20 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/85 transition hover:bg-white/8 disabled:opacity-50"
+                                          >
+                                            {idPreview.loadingUrl === grant.id_front_image_url ? 'Loading…' : 'ID Front'}
+                                          </button>
+                                        ) : null}
+                                        {grant.id_back_image_url ? (
+                                          <button
+                                            type="button"
+                                            disabled={idPreview.loadingUrl === grant.id_back_image_url}
+                                            onClick={() => void idPreview.viewImage(
+                                              grant.id_back_image_url as string,
+                                              `Organizer ID back · Grant #${grant.id}`,
+                                            )}
+                                            className="inline-flex items-center rounded-sm border border-white/20 bg-black/20 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/85 transition hover:bg-white/8 disabled:opacity-50"
+                                          >
+                                            {idPreview.loadingUrl === grant.id_back_image_url ? 'Loading…' : 'ID Back'}
+                                          </button>
+                                        ) : null}
+                                        {grant.status === 'active' ? (
+                                          <button
+                                            type="button"
+                                            disabled={actioningGrantId !== null}
+                                            onClick={() => void handleGrantAction(grant.id, 'revoke')}
+                                            className="inline-flex items-center rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 disabled:opacity-50"
+                                          >
+                                            {actioningGrantId === grant.id ? 'Working…' : 'Revoke'}
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            disabled={actioningGrantId !== null}
+                                            onClick={() => void handleGrantAction(grant.id, 'reactivate')}
+                                            className="inline-flex items-center rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/12 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:bg-bleyd-accent/20 disabled:opacity-50"
+                                          >
+                                            {actioningGrantId === grant.id ? 'Working…' : 'Reactivate'}
+                                          </button>
+                                        )}
+                                      </div>
                                     </td>
                                   </tr>
                                 ))}
@@ -1564,6 +1564,32 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                     <p className="mt-2 text-xs text-white/55">
                       Need deeper audit data? Use the related admin API endpoints.
                     </p>
+                    {idPreview.errorMessage ? (
+                      <p className="mt-2 text-xs text-[#f2b36f]">{idPreview.errorMessage}</p>
+                    ) : null}
+                    <Dialog
+                      open={idPreview.proofModal !== null}
+                      onOpenChange={(open) => {
+                        if (!open) {
+                          idPreview.closeProofModal()
+                        }
+                      }}
+                    >
+                      <DialogContent className="max-w-3xl" aria-describedby={undefined}>
+                        <DialogHeader>
+                          <DialogTitle>{idPreview.proofModal?.label ?? 'ID Image'}</DialogTitle>
+                        </DialogHeader>
+                        {idPreview.proofModal ? (
+                          <div className="flex items-center justify-center overflow-hidden rounded-md bg-black/40">
+                            <img
+                              src={idPreview.proofModal.blobUrl}
+                              alt={idPreview.proofModal.label}
+                              className="max-h-[70vh] w-auto object-contain"
+                            />
+                          </div>
+                        ) : null}
+                      </DialogContent>
+                    </Dialog>
           </div>
 
           {feedbackMessage ? (

@@ -7,6 +7,7 @@ import { Badge } from '../../../components/ui/badge'
 import { CardInset } from '../../../components/ui/card'
 import { FeatureInProgressBadge } from '../../../components/ui/feature-in-progress-badge'
 import { routePaths } from '../../../routes/route-paths'
+import { TournamentBanner } from '../../tournaments/components/TournamentBanner'
 import { SectionShell } from './SectionShell'
 
 type TournamentSectionProps = {
@@ -88,13 +89,17 @@ export function TournamentSection({
                 <div>
                   <div className="flex items-start gap-3">
                     <div className="hidden h-14 w-24 shrink-0 overflow-hidden rounded-sm border border-white/10 bg-black/25 md:block">
-                      {item.bannerUrl ? (
-                        <img src={item.bannerUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
-                          No Banner
-                        </div>
-                      )}
+                      <TournamentBanner
+                        url={item.bannerUrl}
+                        alt=""
+                        imgClassName="h-full w-full object-cover"
+                        loading="lazy"
+                        placeholder={
+                          <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
+                            No Banner
+                          </div>
+                        }
+                      />
                     </div>
                     <div className="min-w-0">
                       <div className="truncate font-display text-sm uppercase tracking-[0.06em] text-white">

@@ -24,6 +24,7 @@ import {
   fetchAuthProfile,
   refreshAuthProfile,
 } from '../features/auth/services/authService'
+import { TournamentBanner } from '../features/tournaments/components/TournamentBanner'
 import { routePaths } from '../routes/route-paths'
 import { apiRequest } from '../services/http/client'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
@@ -235,20 +236,19 @@ function TournamentCard({
         <div>
           <div className="flex items-start gap-3">
             <div className="hidden h-14 w-24 shrink-0 overflow-hidden rounded-sm border border-white/10 bg-black/30 md:block">
-              {item.bannerUrl ? (
-                <img
-                  src={item.bannerUrl}
-                  alt=""
-                  width={192}
-                  height={112}
-                  className="h-full w-full object-cover"
-                  loading="lazy"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
-                  No Banner
-                </div>
-              )}
+              <TournamentBanner
+                url={item.bannerUrl}
+                alt=""
+                width={192}
+                height={112}
+                imgClassName="h-full w-full object-cover"
+                loading="lazy"
+                placeholder={
+                  <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
+                    No Banner
+                  </div>
+                }
+              />
             </div>
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-white/92">

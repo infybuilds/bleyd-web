@@ -12,6 +12,7 @@ import {
 
 import { Badge } from '../../../components/ui/badge'
 import { CardInset } from '../../../components/ui/card'
+import { TournamentBanner } from './TournamentBanner'
 
 type TournamentOverviewTabProps = {
   title: string
@@ -109,19 +110,18 @@ export function TournamentOverviewTab({
     <div className="space-y-4">
       <CardInset className="overflow-hidden border-bleyd-accent/20 p-0">
         <div className="relative min-h-[250px]">
-          {bannerUrl ? (
-            <img
-              src={bannerUrl}
-              alt={`${title} banner`}
-              width={1600}
-              height={600}
-              className="absolute inset-0 h-full w-full object-cover"
-              fetchPriority="high"
-              loading="eager"
-            />
-          ) : (
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(18,226,204,0.3),transparent_38%),linear-gradient(135deg,rgba(7,9,13,0.98),rgba(10,23,28,0.94),rgba(35,16,6,0.92))]" />
-          )}
+          <TournamentBanner
+            url={bannerUrl}
+            alt={`${title} banner`}
+            width={1600}
+            height={600}
+            imgClassName="absolute inset-0 h-full w-full object-cover"
+            fetchPriority="high"
+            loading="eager"
+            placeholder={
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(18,226,204,0.3),transparent_38%),linear-gradient(135deg,rgba(7,9,13,0.98),rgba(10,23,28,0.94),rgba(35,16,6,0.92))]" />
+            }
+          />
 
           <div className="absolute inset-0 bg-[linear-gradient(120deg,transparent_0%,rgba(255,255,255,0.05)_42%,transparent_100%)]" />
           <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-black/45 to-[#07090d]/95" />

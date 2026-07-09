@@ -14,6 +14,8 @@ export default [
     route('reports', './routes/admin/admin-reports.route.tsx'),
     route('organizers', './routes/admin/admin-organizers.route.tsx'),
     route('players', './routes/admin/admin-players.route.tsx'),
+    route('players/:userId', './routes/admin/admin-player-detail.route.tsx'),
+    route('parents', './routes/admin/admin-parents.route.tsx'),
     route('wallet', './routes/admin/admin-wallet.route.tsx'),
     route('news', './routes/admin/admin-news.route.tsx'),
     route('announcements', './routes/admin/admin-announcements.route.tsx'),

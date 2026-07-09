@@ -502,3 +502,112 @@ export async function resolveIncidentReport(
     throw new Error(resolveApiErrorMessage(error, 'Unable to decide incident report.'))
   }
 }
+
+// PRD-18: per-player admin activity logs (payments, battles, tournaments).
+export type AdminUserPayment = {
+  id: number
+  type: 'credit' | 'debit'
+  category: string
+  amount_bz: string
+  reference: string
+  description: string | null
+  tournament: { id: number; title: string } | null
+  created_at: string | null
+}
+
+export type AdminUserBattle = {
+  id: number
+  duel_code: string | null
+  status: string | null
+  duel_mode: string | null
+  started_at: string | null
+  ended_at: string | null
+  user?: { id: number; blader_name?: string | null } | null
+  challenger?: { id: number; blader_name?: string | null } | null
+}
+
+export type AdminUserTournament = {
+  id: number
+  tournament_id: number | null
+  status: string | null
+  final_rank: number | null
+  wins: number | null
+  losses: number | null
+  tournament: { id: number; title: string; slug?: string | null; status?: string | null } | null
+  created_at: string | null
+}
+
+type CollectionResponse<T> = { data: T[] }
+
+export async function fetchAdminUserPayments(userId: number) {
+  try {
+    const response = await apiAxios.get<CollectionResponse<AdminUserPayment>>(
+      `/admin/users/${userId}/payments`,
+      { params: { per_page: 50 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load player payments.'))
+  }
+}
+
+export async function fetchAdminUserBattles(userId: number) {
+  try {
+    const response = await apiAxios.get<CollectionResponse<AdminUserBattle>>(
+      `/admin/users/${userId}/battles`,
+      { params: { per_page: 50 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load player battles.'))
+  }
+}
+
+export async function fetchAdminUserTournaments(userId: number) {
+  try {
+    const response = await apiAxios.get<CollectionResponse<AdminUserTournament>>(
+      `/admin/users/${userId}/tournaments`,
+      { params: { per_page: 50 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load player tournaments.'))
+  }
+}
+
+// PRD-09: admin parent directory (read-only; destructive ops pending backend).
+export type AdminParentChild = {
+  id: number
+  blader_name: string | null
+  graduated_at: string | null
+  is_graduated: boolean
+}
+
+export type AdminParent = {
+  id: number
+  blader_name: string | null
+  email: string | null
+  children_count: number
+  children?: AdminParentChild[]
+  created_at: string | null
+}
+
+export async function fetchAdminParents(search?: string) {
+  try {
+    const response = await apiAxios.get<CollectionResponse<AdminParent>>('/admin/parents', {
+      params: { search: search?.trim() || undefined, per_page: 50 },
+    })
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load parents.'))
+  }
+}
+
+export async function fetchAdminParent(parentId: number) {
+  try {
+    const response = await apiAxios.get<DataEnvelope<AdminParent>>(`/admin/parents/${parentId}`)
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load parent details.'))
+  }
+}

@@ -21,6 +21,9 @@ type TournamentViewerAccessCardProps = {
   isRegisteringTournament: boolean
   registerErrorMessage: string | null
   onRegisterTournament: () => Promise<boolean>
+  canWithdrawFromTournament: boolean
+  isWithdrawing: boolean
+  onWithdrawTournament: () => Promise<boolean>
 }
 
 export function TournamentViewerAccessCard({
@@ -40,6 +43,9 @@ export function TournamentViewerAccessCard({
   isRegisteringTournament,
   registerErrorMessage,
   onRegisterTournament,
+  canWithdrawFromTournament,
+  isWithdrawing,
+  onWithdrawTournament,
 }: TournamentViewerAccessCardProps) {
   const [isRegistrationDialogOpen, setIsRegistrationDialogOpen] = useState(false)
   const parsedFeeAmount = Number(feeAmountBz ?? 0)
@@ -115,6 +121,18 @@ export function TournamentViewerAccessCard({
                     )
                     : 'Register & Pay'
                   : 'Register'}
+            </button>
+          ) : null}
+          {canWithdrawFromTournament ? (
+            <button
+              type="button"
+              onClick={() => {
+                void onWithdrawTournament()
+              }}
+              disabled={isWithdrawing}
+              className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f2b36f]/60 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            >
+              {isWithdrawing ? 'Withdrawing…' : 'Withdraw'}
             </button>
           ) : null}
         </div>

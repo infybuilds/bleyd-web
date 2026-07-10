@@ -42,34 +42,22 @@ type TournamentStationsTabProps = {
   onAssignMatchToStation: (stationId: number, matchId: number) => void
 }
 
-function getMatchLabel(match: TournamentMatchResource, playerNameById: Map<number, string>) {
-  const participant1 = resolveMatchParticipantName(match, playerNameById, 1)
-  const participant2 = resolveMatchParticipantName(match, playerNameById, 2)
-  const matchReference = match.match_number ?? match.id
-
-  return `Match ${matchReference}: ${participant1} vs ${participant2}`
-}
-
 export function TournamentStationsTab({
   stations,
   matches,
   playerNameById,
   isOrganizerOwner,
-  isTournamentOngoing,
   isStationDialogOpen,
   stationDialogMode,
   editingStation,
   isSavingStation,
   isDeletingStation,
   stationDialogErrorMessage,
-  assigningMatchToStation,
-  stationAssignErrors,
   onOpenCreateStationDialog,
   onOpenEditStationDialog,
   onStationDialogOpenChange,
   onSubmitStationDialog,
   onDeleteStation,
-  onAssignMatchToStation,
 }: TournamentStationsTabProps) {
   const stationMatchGroups = useMemo(() => {
     const next = new Map<number, TournamentMatchResource[]>()

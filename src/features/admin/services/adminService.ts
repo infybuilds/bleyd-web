@@ -654,6 +654,8 @@ export type AdminParent = {
   roles?: string[] | null
   children_count: number
   children?: AdminParentChild[]
+  id_front_image_url?: string | null
+  id_back_image_url?: string | null
   created_at: string | null
 }
 

@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Search, Trash2, UserMinus, UserPlus, Users } from 'lucide-react'
+import { ChevronDown, ChevronRight, IdCard, Search, Trash2, UserMinus, UserPlus, Users } from 'lucide-react'
 
 import { Badge } from '../../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
+import { useRequestImagePreview } from '../../features/admin/hooks/useRequestImagePreview'
 import { cn } from '../../utils/cn'
 import {
   fetchAdminParents,
@@ -25,6 +26,8 @@ const dangerButton =
   'inline-flex h-7 items-center gap-1 rounded-sm border border-red-500/35 bg-red-500/10 px-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40'
 const accentButton =
   'inline-flex h-7 items-center gap-1 rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/10 px-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:border-bleyd-accent/70 hover:bg-bleyd-accent/20 disabled:cursor-not-allowed disabled:opacity-40'
+const neutralButton =
+  'inline-flex h-7 items-center gap-1 rounded-sm border border-white/15 bg-white/5 px-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/70 transition hover:border-bleyd-accent/50 hover:text-bleyd-accent disabled:cursor-not-allowed disabled:opacity-40'
 
 export function AdminParentsPage() {
   const [parents, setParents] = useState<AdminParent[]>([])
@@ -40,6 +43,7 @@ export function AdminParentsPage() {
   const [migrateTarget, setMigrateTarget] = useState<AdminParentChild | null>(null)
   const [migrateEmail, setMigrateEmail] = useState('')
   const [dialogError, setDialogError] = useState<string | null>(null)
+  const idPreview = useRequestImagePreview()
 
   const load = useCallback(async (term: string) => {
     setIsLoading(true)
@@ -192,7 +196,29 @@ export function AdminParentsPage() {
                             </td>
                             <td className="px-3 py-3 text-sm text-white/60">{formatDate(parent.created_at)}</td>
                             <td className="px-3 py-3">
-                              <div className="flex items-center justify-end">
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                {parent.id_front_image_url ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void idPreview.viewImage(parent.id_front_image_url as string, `${parent.blader_name ?? 'Parent'} — ID Front`)}
+                                    disabled={idPreview.loadingUrl === parent.id_front_image_url}
+                                    className={neutralButton}
+                                  >
+                                    <IdCard className="size-3.5" aria-hidden="true" />
+                                    {idPreview.loadingUrl === parent.id_front_image_url ? 'Loading…' : 'ID Front'}
+                                  </button>
+                                ) : null}
+                                {parent.id_back_image_url ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void idPreview.viewImage(parent.id_back_image_url as string, `${parent.blader_name ?? 'Parent'} — ID Back`)}
+                                    disabled={idPreview.loadingUrl === parent.id_back_image_url}
+                                    className={neutralButton}
+                                  >
+                                    <IdCard className="size-3.5" aria-hidden="true" />
+                                    {idPreview.loadingUrl === parent.id_back_image_url ? 'Loading…' : 'ID Back'}
+                                  </button>
+                                ) : null}
                                 <button
                                   type="button"
                                   onClick={() => { setDialogError(null); setRemoveParentTarget(parent) }}
@@ -320,6 +346,23 @@ export function AdminParentsPage() {
               {isSubmitting ? 'Sending…' : 'Send migration link'}
             </button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* PRD-03: durable ID re-review modal */}
+      <Dialog open={idPreview.proofModal !== null} onOpenChange={(open) => { if (!open) idPreview.closeProofModal() }}>
+        <DialogContent className="max-w-3xl" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>{idPreview.proofModal?.label ?? 'ID Image'}</DialogTitle>
+          </DialogHeader>
+          {idPreview.errorMessage ? (
+            <p className="text-xs text-[#f2b36f]">{idPreview.errorMessage}</p>
+          ) : null}
+          {idPreview.proofModal ? (
+            <div className="flex items-center justify-center overflow-hidden rounded-md bg-black/40">
+              <img src={idPreview.proofModal.blobUrl} alt={idPreview.proofModal.label} className="max-h-[70vh] w-auto object-contain" />
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </section>

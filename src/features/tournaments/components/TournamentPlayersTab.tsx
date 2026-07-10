@@ -1,4 +1,4 @@
-import { AlertTriangle, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, Trash2, X } from 'lucide-react'
 
 import { CardInset } from '../../../components/ui/card'
 import {
@@ -24,6 +24,10 @@ type TournamentPlayersTabProps = {
   onOpenDeletePlayerDialog: (player: TournamentPlayerResource) => void
   onCloseDeletePlayerDialog: () => void
   onDeletePlayer: () => void
+  // PRD-17: organizer approve/decline for pending (requested) players.
+  actioningPlayerId?: number | null
+  onApprovePlayer?: (player: TournamentPlayerResource) => void
+  onDeclinePlayer?: (player: TournamentPlayerResource) => void
 }
 
 export function TournamentPlayersTab({
@@ -39,6 +43,9 @@ export function TournamentPlayersTab({
   onOpenDeletePlayerDialog,
   onCloseDeletePlayerDialog,
   onDeletePlayer,
+  actioningPlayerId = null,
+  onApprovePlayer,
+  onDeclinePlayer,
 }: TournamentPlayersTabProps) {
   if (players.length === 0) {
     return (
@@ -123,14 +130,40 @@ export function TournamentPlayersTab({
                   </td>
                   {isOrganizerOwner ? (
                     <td className="whitespace-nowrap px-2.5 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onOpenDeletePlayerDialog(player)}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-                        aria-label={`Remove ${player.user?.blader_name ?? 'blader'}`}
-                      >
-                        <Trash2 className="size-3.5" aria-hidden="true" />
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        {player.status === 'pending' && onApprovePlayer ? (
+                          <button
+                            type="button"
+                            onClick={() => onApprovePlayer(player)}
+                            disabled={actioningPlayerId === player.id}
+                            className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/12 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:bg-bleyd-accent/20 disabled:opacity-50"
+                            aria-label={`Approve ${player.user?.blader_name ?? 'blader'}`}
+                          >
+                            <Check className="size-3.5" aria-hidden="true" />
+                            {actioningPlayerId === player.id ? '…' : 'Approve'}
+                          </button>
+                        ) : null}
+                        {player.status === 'pending' && onDeclinePlayer ? (
+                          <button
+                            type="button"
+                            onClick={() => onDeclinePlayer(player)}
+                            disabled={actioningPlayerId === player.id}
+                            className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 disabled:opacity-50"
+                            aria-label={`Decline ${player.user?.blader_name ?? 'blader'}`}
+                          >
+                            <X className="size-3.5" aria-hidden="true" />
+                            Decline
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => onOpenDeletePlayerDialog(player)}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
+                          aria-label={`Remove ${player.user?.blader_name ?? 'blader'}`}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </td>
                   ) : null}
                 </tr>

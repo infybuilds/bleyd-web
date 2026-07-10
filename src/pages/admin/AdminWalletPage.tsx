@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, CreditCard, Landmark, Save, Settings, Upload, Wallet, X } from 'lucide-react'
+import { Check, CreditCard, Landmark, ListOrdered, Save, Settings, Trophy, Upload, Wallet, X } from 'lucide-react'
 
 import { BleydzAmount } from '../../components/branding/BleydzCoin'
 import { Badge } from '../../components/ui/badge'
@@ -12,17 +12,28 @@ import {
   approveAdminWalletWithdrawal,
   fetchAdminWalletOverview,
   fetchAdminWalletTopUps,
+  fetchAdminWalletTransactions,
   fetchAdminWalletWithdrawals,
   fetchWalletSettings,
   rejectAdminWalletWithdrawal,
   updateWalletSettings,
   type AdminWalletOverview,
+  type AdminWalletTransaction,
   type WalletTopUp,
   type WalletWithdrawal,
 } from '../../features/wallet/services/walletService'
 import { cn } from '../../utils/cn'
 
-type WalletTab = 'withdrawals' | 'topups' | 'settings'
+type WalletTab = 'withdrawals' | 'topups' | 'ledger' | 'creations' | 'settings'
+
+const LEDGER_CATEGORIES = [
+  { value: 'all', label: 'All' },
+  { value: 'tournament_registration', label: 'Registration' },
+  { value: 'tournament_creation', label: 'Creation' },
+  { value: 'tournament_registration_refund', label: 'Refund' },
+  { value: 'top_up', label: 'Top-up' },
+  { value: 'withdrawal', label: 'Withdrawal' },
+] as const
 
 const defaultOverview: AdminWalletOverview = {
   wallets_total: 0,
@@ -33,9 +44,18 @@ const defaultOverview: AdminWalletOverview = {
   withdrawal_fees_earned_bz: '0.00',
   paid_topups_php: '0.00',
   paid_topups_bz: '0.00',
+  tournament_creation_collected_bz: '0.00',
+  tournament_registration_collected_bz: '0.00',
   treasury_cash_in_php: '0.00',
   treasury_cash_out_php: '0.00',
   treasury_balance_php: '0.00',
+}
+
+function formatCategoryLabel(category: string) {
+  return category
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
 }
 
 function formatFeeRateDisplay(value: string) {
@@ -103,6 +123,12 @@ export function AdminWalletPage() {
   const [topUps, setTopUps] = useState<WalletTopUp[]>([])
   const [feeRate, setFeeRate] = useState('0.00')
   const [minimumTopUpPhp, setMinimumTopUpPhp] = useState(sharedMinimumTopUpPhp)
+  const [creationFeeBz, setCreationFeeBz] = useState('25.00')
+  const [minimumWithdrawalBz, setMinimumWithdrawalBz] = useState('50.00')
+  const [ledgerRows, setLedgerRows] = useState<AdminWalletTransaction[]>([])
+  const [ledgerCategory, setLedgerCategory] = useState<string>('all')
+  const [creationRows, setCreationRows] = useState<AdminWalletTransaction[]>([])
+  const [isLoadingLedger, setIsLoadingLedger] = useState(false)
   const [withdrawalFilter, setWithdrawalFilter] = useState<WalletWithdrawal['status'] | 'all'>('pending')
   const [isLoading, setIsLoading] = useState(true)
   const [actioningId, setActioningId] = useState<number | null>(null)
@@ -132,6 +158,8 @@ export function AdminWalletPage() {
       setTopUps(topUpData)
       setFeeRate(formatFeeRateDisplay(settingsData.withdrawal_fee_rate_percent))
       setMinimumTopUpPhp(settingsData.minimum_top_up_php)
+      setCreationFeeBz(settingsData.tournament_creation_fee_bz)
+      setMinimumWithdrawalBz(settingsData.minimum_withdrawal_bz)
       dispatch(setWalletSettings(settingsData))
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to load wallet data.')
@@ -143,6 +171,40 @@ export function AdminWalletPage() {
   useEffect(() => {
     void loadWalletAdminData(withdrawalFilter)
   }, [loadWalletAdminData, withdrawalFilter])
+
+  const loadLedger = useCallback(async (category: string) => {
+    setIsLoadingLedger(true)
+    try {
+      const rows = await fetchAdminWalletTransactions(
+        category === 'all' ? {} : { category },
+      )
+      setLedgerRows(rows)
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to load wallet ledger.')
+    } finally {
+      setIsLoadingLedger(false)
+    }
+  }, [])
+
+  const loadCreations = useCallback(async () => {
+    setIsLoadingLedger(true)
+    try {
+      const rows = await fetchAdminWalletTransactions({ category: 'tournament_creation' })
+      setCreationRows(rows)
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to load creation log.')
+    } finally {
+      setIsLoadingLedger(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === 'ledger') {
+      void loadLedger(ledgerCategory)
+    } else if (activeTab === 'creations') {
+      void loadCreations()
+    }
+  }, [activeTab, ledgerCategory, loadLedger, loadCreations])
 
   function handleFilterChange(nextFilter: WalletWithdrawal['status'] | 'all') {
     setWithdrawalFilter(nextFilter)
@@ -264,9 +326,13 @@ export function AdminWalletPage() {
       const settings = await updateWalletSettings({
         withdrawal_fee_rate_percent: feeRate,
         minimum_top_up_php: minimumTopUpPhp,
+        tournament_creation_fee_bz: creationFeeBz,
+        minimum_withdrawal_bz: minimumWithdrawalBz,
       })
       setFeeRate(formatFeeRateDisplay(settings.withdrawal_fee_rate_percent))
       setMinimumTopUpPhp(submittedMinimumTopUpPhp)
+      setCreationFeeBz(settings.tournament_creation_fee_bz)
+      setMinimumWithdrawalBz(settings.minimum_withdrawal_bz)
       dispatch(setWalletSettings({
         withdrawal_fee_rate_percent: settings.withdrawal_fee_rate_percent,
         minimum_top_up_php: submittedMinimumTopUpPhp,
@@ -292,6 +358,8 @@ export function AdminWalletPage() {
               {([
                 ['withdrawals', 'Withdrawals', Landmark],
                 ['topups', 'Top-ups', CreditCard],
+                ['ledger', 'Ledger', ListOrdered],
+                ['creations', 'Creations', Trophy],
                 ['settings', 'Settings', Settings],
               ] as const).map(([key, label, Icon]) => (
                 <button
@@ -325,6 +393,30 @@ export function AdminWalletPage() {
             <CardInset className="bg-black/30 px-3 py-3">
               <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Cash Out</p>
               <p className="mt-1 font-display text-xl text-white">{overview.treasury_cash_out_php} PHP</p>
+            </CardInset>
+            <CardInset className="bg-black/30 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Creation Collected</p>
+              <div className="mt-1">
+                <BleydzAmount
+                  value={overview.tournament_creation_collected_bz}
+                  className="font-display text-xl text-bleyd-accent"
+                  valueClassName="leading-none"
+                  iconClassName="size-4"
+                  suffixClassName="tracking-[0.14em]"
+                />
+              </div>
+            </CardInset>
+            <CardInset className="bg-black/30 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Registration Collected</p>
+              <div className="mt-1">
+                <BleydzAmount
+                  value={overview.tournament_registration_collected_bz}
+                  className="font-display text-xl text-bleyd-accent"
+                  valueClassName="leading-none"
+                  iconClassName="size-4"
+                  suffixClassName="tracking-[0.14em]"
+                />
+              </div>
             </CardInset>
             <CardInset className="bg-black/30 px-3 py-3">
               <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Fees Earned</p>
@@ -483,6 +575,100 @@ export function AdminWalletPage() {
                 </div>
               )}
             </CardInset>
+          ) : activeTab === 'ledger' ? (
+            <div className="flex flex-1 flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {LEDGER_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.value}
+                    type="button"
+                    onClick={() => setLedgerCategory(cat.value)}
+                    className={cn(
+                      'rounded-sm border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]',
+                      ledgerCategory === cat.value
+                        ? 'border-bleyd-accent/55 bg-bleyd-accent/12 text-bleyd-accent'
+                        : 'border-white/10 bg-white/5 text-white/60',
+                    )}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+              <CardInset className="min-h-[24rem] flex-1 p-0">
+                {isLoadingLedger ? (
+                  <div className="flex min-h-[24rem] items-center justify-center px-4 py-5 text-sm text-white/60">Loading ledger...</div>
+                ) : ledgerRows.length === 0 ? (
+                  <div className="flex min-h-[24rem] items-center justify-center px-4 py-5 text-sm text-white/60">No transactions found.</div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-white/8">
+                      <thead>
+                        <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
+                          <th className="px-3 py-2.5">Category</th>
+                          <th className="px-3 py-2.5">Owner</th>
+                          <th className="px-3 py-2.5">Tournament</th>
+                          <th className="px-3 py-2.5">Amount</th>
+                          <th className="px-3 py-2.5">Reference</th>
+                          <th className="px-3 py-2.5">Created</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/6">
+                        {ledgerRows.map((row) => (
+                          <tr key={row.id}>
+                            <td className="px-3 py-3 text-xs text-white/70">{formatCategoryLabel(row.category)}</td>
+                            <td className="px-3 py-3 text-sm text-white">{row.counterparty_name ?? `User #${row.user_id}`}</td>
+                            <td className="px-3 py-3 text-sm text-white/70">{row.tournament?.title ?? '—'}</td>
+                            <td className={cn('px-3 py-3 text-sm', row.type === 'credit' ? 'text-bleyd-accent' : 'text-[#f2b36f]')}>
+                              {row.type === 'credit' ? '+' : '−'}{row.amount_bz} BZ
+                            </td>
+                            <td className="px-3 py-3 text-xs text-white/55">{row.reference}</td>
+                            <td className="px-3 py-3 text-sm text-white/60">{formatDateTime(row.created_at)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardInset>
+            </div>
+          ) : activeTab === 'creations' ? (
+            <CardInset className="min-h-[24rem] flex-1 p-0">
+              {isLoadingLedger ? (
+                <div className="flex min-h-[24rem] items-center justify-center px-4 py-5 text-sm text-white/60">Loading creation log...</div>
+              ) : creationRows.length === 0 ? (
+                <div className="flex min-h-[24rem] items-center justify-center px-4 py-5 text-sm text-white/60">No tournament creations logged yet.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-white/8">
+                    <thead>
+                      <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
+                        <th className="px-3 py-2.5">Tournament</th>
+                        <th className="px-3 py-2.5">Organizer</th>
+                        <th className="px-3 py-2.5">Fee</th>
+                        <th className="px-3 py-2.5">Paid / Free</th>
+                        <th className="px-3 py-2.5">Created</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/6">
+                      {creationRows.map((row) => {
+                        const isFree = Number(row.amount_bz) === 0
+                        return (
+                          <tr key={row.id}>
+                            <td className="px-3 py-3 text-sm text-white">{row.tournament?.title ?? '—'}</td>
+                            <td className="px-3 py-3 text-sm text-white/70">{row.counterparty_name ?? `User #${row.user_id}`}</td>
+                            <td className="px-3 py-3 text-sm text-white">{row.amount_bz} BZ</td>
+                            <td className="px-3 py-3">
+                              <Badge tone={isFree ? 'muted' : 'accent'}>{isFree ? 'Free' : 'Paid'}</Badge>
+                            </td>
+                            <td className="px-3 py-3 text-sm text-white/60">{formatDateTime(row.created_at)}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardInset>
           ) : (
             <CardInset className="min-h-[24rem] flex-1 p-4">
               <div className="flex flex-wrap items-end gap-3 border-b border-white/8 pb-4">
@@ -493,6 +679,14 @@ export function AdminWalletPage() {
                 <div className="min-w-[18rem] flex-1 space-y-1.5">
                   <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Minimum top-up PHP</label>
                   <input type="number" inputMode="decimal" min="0.01" step="0.01" value={minimumTopUpPhp} onChange={(event) => setMinimumTopUpPhp(event.target.value)} onBlur={() => setMinimumTopUpPhp((current) => formatMoneyDisplay(current))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none" />
+                </div>
+                <div className="min-w-[18rem] flex-1 space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Tournament creation price BZ</label>
+                  <input type="number" inputMode="decimal" min="0" step="0.01" value={creationFeeBz} onChange={(event) => setCreationFeeBz(event.target.value)} onBlur={() => setCreationFeeBz((current) => formatMoneyDisplay(current))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none" />
+                </div>
+                <div className="min-w-[18rem] flex-1 space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Minimum withdrawal BZ</label>
+                  <input type="number" inputMode="decimal" min="0.01" step="0.01" value={minimumWithdrawalBz} onChange={(event) => setMinimumWithdrawalBz(event.target.value)} onBlur={() => setMinimumWithdrawalBz((current) => formatMoneyDisplay(current))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none" />
                 </div>
                 <button type="button" onClick={() => void handleSaveSettings()} disabled={isSavingSettings} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/90 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-[#7bd7d3] disabled:cursor-wait disabled:opacity-60">
                   <Save className="size-3.5" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Ban, CalendarClock, Check, MessageSquare, Pencil, Search, Shield, ShieldCheck, Swords, Trophy, UserCog, Users, X } from 'lucide-react'
+import { Link } from 'react-router'
+import { AlertTriangle, Ban, CalendarClock, Check, Eye, MessageSquare, Pencil, Search, Shield, ShieldCheck, Swords, Trophy, UserCog, Users, X } from 'lucide-react'
 
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
@@ -39,6 +40,7 @@ import {
   isPlayerRestricted,
 } from '../features/admin/utils/playerRestriction'
 import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
+import { routePaths } from '../routes/route-paths'
 import { AppealChatModal } from '../features/home/components/AppealChatModal'
 import { useAppSelector } from '../store/hooks'
 import { cn } from '../utils/cn'
@@ -1192,6 +1194,14 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                       </td>
                                       <td className="px-3 py-3 sm:px-4">
                                         <div className="flex items-center justify-end gap-1.5">
+                                          <Link
+                                            to={routePaths.adminPlayerDetail(user.id)}
+                                            className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-white/15 bg-white/5 text-white/70 transition hover:border-bleyd-accent/50 hover:text-bleyd-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50"
+                                            aria-label={`View activity for ${label}`}
+                                            title="View activity logs"
+                                          >
+                                            <Eye className="size-3.5" aria-hidden="true" />
+                                          </Link>
                                           {user.is_suspended ? (
                                             <button
                                               type="button"

@@ -9,6 +9,7 @@ export type WalletSummary = {
   available_bz: string
   reserved_bz: string
   minimum_top_up_php: string
+  minimum_withdrawal_bz: string
   currency: 'BZ'
   conversion_rate: {
     php: string
@@ -89,14 +90,46 @@ export type AdminWalletOverview = {
   withdrawal_fees_earned_bz: string
   paid_topups_php: string
   paid_topups_bz: string
+  tournament_creation_collected_bz: string
+  tournament_registration_collected_bz: string
   treasury_cash_in_php: string
   treasury_cash_out_php: string
   treasury_balance_php: string
 }
 
+export type AdminWalletTransaction = {
+  id: number
+  user_id: number
+  actor_user_id: number | null
+  type: 'credit' | 'debit'
+  category: string
+  amount_bz: string
+  balance_before_bz: string
+  balance_after_bz: string
+  reference: string
+  notes: string | null
+  actor_name: string | null
+  counterparty_name: string | null
+  tournament: { id: number; title: string } | null
+  description: string | null
+  created_at: string | null
+}
+
+export type AdminWalletTransactionFilters = {
+  category?: string
+  type?: 'credit' | 'debit'
+  user_id?: number
+  reference?: string
+  from?: string
+  to?: string
+  per_page?: number
+}
+
 export type WalletSettings = {
   withdrawal_fee_rate_percent: string
   minimum_top_up_php: string
+  tournament_creation_fee_bz: string
+  minimum_withdrawal_bz: string
 }
 
 type DataEnvelope<T> = {
@@ -108,6 +141,8 @@ type CollectionEnvelope<T> = {
 }
 
 const DEFAULT_MINIMUM_TOP_UP_PHP = '50.00'
+const DEFAULT_TOURNAMENT_CREATION_FEE_BZ = '25.00'
+const DEFAULT_MINIMUM_WITHDRAWAL_BZ = '50.00'
 export const WALLET_SETTINGS_UPDATED_EVENT = 'bleyd:wallet-settings-updated'
 const WALLET_SETTINGS_CHANNEL_NAME = 'bleyd:wallet-settings-sync'
 
@@ -117,6 +152,12 @@ let walletSettingsBroadcastChannel: BroadcastChannel | null = null
 function normalizeMinimumTopUpPhp(value: string | null | undefined) {
   const parsed = Number.parseFloat(value ?? '')
   if (Number.isNaN(parsed) || parsed <= 0) return DEFAULT_MINIMUM_TOP_UP_PHP
+  return parsed.toFixed(2)
+}
+
+function normalizeMoneyDisplay(value: string | null | undefined, fallback: string) {
+  const parsed = Number.parseFloat(value ?? '')
+  if (Number.isNaN(parsed) || parsed < 0) return fallback
   return parsed.toFixed(2)
 }
 
@@ -139,6 +180,7 @@ function normalizeWalletSummary(summary: WalletSummary): WalletSummary {
   return {
     ...summary,
     minimum_top_up_php: normalizeMinimumTopUpPhp(summary.minimum_top_up_php),
+    minimum_withdrawal_bz: normalizeMoneyDisplay(summary.minimum_withdrawal_bz, DEFAULT_MINIMUM_WITHDRAWAL_BZ),
   }
 }
 
@@ -146,6 +188,11 @@ function normalizeWalletSettings(settings: WalletSettings): WalletSettings {
   return {
     ...settings,
     minimum_top_up_php: normalizeMinimumTopUpPhp(settings.minimum_top_up_php),
+    tournament_creation_fee_bz: normalizeMoneyDisplay(
+      settings.tournament_creation_fee_bz,
+      DEFAULT_TOURNAMENT_CREATION_FEE_BZ,
+    ),
+    minimum_withdrawal_bz: normalizeMoneyDisplay(settings.minimum_withdrawal_bz, DEFAULT_MINIMUM_WITHDRAWAL_BZ),
   }
 }
 
@@ -259,6 +306,26 @@ export async function fetchAdminWalletOverview() {
     return response.data.data
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet overview.'))
+  }
+}
+
+export async function fetchAdminWalletTransactions(filters: AdminWalletTransactionFilters = {}) {
+  try {
+    const params: Record<string, string | number> = { per_page: filters.per_page ?? 50 }
+    if (filters.category) params.category = filters.category
+    if (filters.type) params.type = filters.type
+    if (filters.user_id) params.user_id = filters.user_id
+    if (filters.reference) params.reference = filters.reference
+    if (filters.from) params.from = filters.from
+    if (filters.to) params.to = filters.to
+
+    const response = await apiAxios.get<CollectionEnvelope<AdminWalletTransaction>>(
+      '/admin/wallet/transactions',
+      { params },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load wallet ledger.'))
   }
 }
 

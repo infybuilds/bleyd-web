@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Users,
   UserCog,
+  Baby,
   Newspaper,
   Megaphone,
   Heart,
@@ -41,6 +42,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: 'Organizers', to: routePaths.adminOrganizers, icon: UserCog },
       { label: 'Players', to: routePaths.adminPlayers, icon: Users },
+      { label: 'Parents', to: routePaths.adminParents, icon: Baby },
       { label: 'Wallet', to: routePaths.adminWallet, icon: Wallet },
     ],
   },

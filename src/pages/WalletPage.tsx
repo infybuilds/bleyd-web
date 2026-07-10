@@ -121,8 +121,11 @@ export function WalletPage() {
     validate(values) {
       const errors: Partial<Record<keyof WithdrawalFormValues, string>> = {}
 
+      const minimumWithdrawalBz = Number(wallet?.minimum_withdrawal_bz ?? 0)
       if (!values.amount_bz || Number(values.amount_bz) <= 0) {
         errors.amount_bz = 'Enter a withdrawal amount greater than zero.'
+      } else if (minimumWithdrawalBz > 0 && Number(values.amount_bz) < minimumWithdrawalBz) {
+        errors.amount_bz = `Minimum withdrawal is ${minimumWithdrawalBz.toFixed(2)} BZ.`
       }
 
       if (!values.gcash_account_name.trim()) {
@@ -471,6 +474,8 @@ export function WalletPage() {
                     />
                     {(withdrawalFormik.touched.amount_bz || showWithdrawalErrors) && withdrawalFormik.errors.amount_bz ? (
                       <p className="text-[11px] text-red-300">{withdrawalFormik.errors.amount_bz}</p>
+                    ) : Number(wallet?.minimum_withdrawal_bz ?? 0) > 0 ? (
+                      <p className="text-[11px] text-white/40">Minimum {Number(wallet?.minimum_withdrawal_bz).toFixed(2)} BZ</p>
                     ) : null}
                   </div>
                   <div className="space-y-1.5">

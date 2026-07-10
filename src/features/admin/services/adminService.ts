@@ -651,6 +651,7 @@ export type AdminParent = {
   id: number
   blader_name: string | null
   email: string | null
+  roles?: string[] | null
   children_count: number
   children?: AdminParentChild[]
   created_at: string | null
@@ -673,5 +674,32 @@ export async function fetchAdminParent(parentId: number) {
     return response.data.data
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load parent details.'))
+  }
+}
+
+// PRD-09 destructive management: remove parent (revoke parent role), remove child (hard delete),
+// migrate child (admin-initiated claim-link upgrade to a standalone player account).
+export async function removeAdminParent(parentId: number) {
+  try {
+    const response = await apiAxios.delete<DataEnvelope<AdminParent>>(`/admin/parents/${parentId}`)
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to remove parent.'))
+  }
+}
+
+export async function removeAdminChild(childId: number) {
+  try {
+    await apiAxios.delete(`/admin/children/${childId}`)
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to remove child profile.'))
+  }
+}
+
+export async function migrateAdminChild(childId: number, email: string) {
+  try {
+    await apiAxios.post(`/admin/children/${childId}/migrate`, { email })
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to migrate child profile.'))
   }
 }

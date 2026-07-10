@@ -76,6 +76,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [isLoadingStandings, setIsLoadingStandings] = useState(false)
   const [isStartingTournament, setIsStartingTournament] = useState(false)
   const [isRegisteringTournament, setIsRegisteringTournament] = useState(false)
+  const [isWithdrawing, setIsWithdrawing] = useState(false)
   const [isCheckingInTournament, setIsCheckingInTournament] = useState(false)
   const [confirmingPlayerId, setConfirmingPlayerId] = useState<number | null>(null)
   const [deleteTargetPlayer, setDeleteTargetPlayer] = useState<TournamentPlayerResource | null>(null)
@@ -958,6 +959,29 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
   }
 
+  // PRD-14: player directly withdraws from their own entry; a paid entry is auto-refunded
+  // server-side (PRD-13). Allowed before start and before check-in.
+  async function handleWithdrawTournament() {
+    const playerId = tournament?.viewer_player?.id
+    if (!idOrSlug || !authSession.token || !playerId || isWithdrawing) {
+      return false
+    }
+
+    setIsWithdrawing(true)
+    setRegisterErrorMessage(null)
+
+    try {
+      await deleteTournamentPlayer(idOrSlug, playerId, authSession.token)
+      setReloadKey((current) => current + 1)
+      return true
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+      return false
+    } finally {
+      setIsWithdrawing(false)
+    }
+  }
+
   async function handleRegisterTournament() {
     if (!idOrSlug || !authSession.token || !canRegisterToTournament || isRegisteringTournament) {
       return false
@@ -1275,6 +1299,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       isRegisteringTournament,
       registerErrorMessage,
       onRegisterTournament: handleRegisterTournament,
+      canWithdrawFromTournament:
+        !!tournament?.viewer_player?.id && !viewerPlayerCheckedInAt && !isTournamentStarted,
+      isWithdrawing,
+      onWithdrawTournament: handleWithdrawTournament,
     },
     overview: {
       title: tournament?.title || 'Tournament',

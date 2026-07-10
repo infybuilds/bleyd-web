@@ -24,6 +24,10 @@ type TournamentViewerAccessCardProps = {
   canWithdrawFromTournament: boolean
   isWithdrawing: boolean
   onWithdrawTournament: () => Promise<boolean>
+  canAcceptInvite: boolean
+  isAcceptingInvite: boolean
+  onAcceptInvite: () => Promise<boolean>
+  onDeclineInvite: () => Promise<boolean>
 }
 
 export function TournamentViewerAccessCard({
@@ -46,6 +50,10 @@ export function TournamentViewerAccessCard({
   canWithdrawFromTournament,
   isWithdrawing,
   onWithdrawTournament,
+  canAcceptInvite,
+  isAcceptingInvite,
+  onAcceptInvite,
+  onDeclineInvite,
 }: TournamentViewerAccessCardProps) {
   const [isRegistrationDialogOpen, setIsRegistrationDialogOpen] = useState(false)
   const parsedFeeAmount = Number(feeAmountBz ?? 0)
@@ -134,6 +142,37 @@ export function TournamentViewerAccessCard({
             >
               {isWithdrawing ? 'Withdrawing…' : 'Withdraw'}
             </button>
+          ) : null}
+          {canAcceptInvite ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  void onAcceptInvite()
+                }}
+                disabled={isAcceptingInvite}
+                className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent/12 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/90 hover:bg-bleyd-accent/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                {isAcceptingInvite ? 'Accepting…' : feeLabel
+                  ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>Accept &amp; Pay</span>
+                      <BleydzAmount value={feeLabel} className="text-xs" valueClassName="leading-none" iconClassName="size-3.5" suffixClassName="tracking-[0.14em]" />
+                    </span>
+                  )
+                  : 'Accept & Pay'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void onDeclineInvite()
+                }}
+                disabled={isAcceptingInvite}
+                className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                Decline
+              </button>
+            </>
           ) : null}
         </div>
       </CardContent>

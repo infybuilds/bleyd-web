@@ -39,6 +39,7 @@ export type TournamentResource = {
   starts_at?: string | null
   ends_at?: string | null
   players_count?: number | null
+  max_players?: number | null
   auto_assign_stations?: boolean | null
   organizer_user?: {
     id?: number | null

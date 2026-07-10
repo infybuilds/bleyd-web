@@ -414,6 +414,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   )
 
   const playersCount = tournament?.players_count ?? players.length
+  const maxPlayers = tournament?.max_players ?? null
   const formatLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
   const tournamentTypeLabel = tournament?.type?.name
     ? formatLabelFromKey(tournament.type.name)
@@ -1191,6 +1192,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       idOrSlug,
       title: tournament?.title || 'Tournament',
       playersCount,
+      maxPlayers,
       typeLabel: formatLabel,
       statusLabel,
       scheduleLabel,
@@ -1247,6 +1249,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       typeLabel: tournamentTypeLabel,
       scheduleLabel,
       playersCount,
+      maxPlayers,
       categoryLabel,
       groupStageLabel,
       cityLabel,

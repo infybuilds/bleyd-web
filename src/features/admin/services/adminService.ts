@@ -271,20 +271,25 @@ export async function fetchPendingParentRequests() {
 
 export async function fetchRequestImageBlob(imageUrl: string): Promise<Blob> {
   try {
-    // The API emits absolute image URLs via route(). Fetch same-origin (path only) so the
-    // request goes through the app origin/proxy and the Sanctum session cookie is sent —
-    // a direct cross-origin call to the API host is unauthenticated and 401s.
-    let requestUrl = imageUrl
+    // The API emits absolute image URLs via route() (e.g. https://api-host/api/v1/request-images/…).
+    // Fetch through apiAxios so the request uses the configured API base URL AND carries the
+    // Sanctum credentials (withCredentials). Reduce the absolute URL to a path relative to that
+    // base by stripping the /api/vN prefix.
+    //
+    // Do NOT force the frontend origin: when the API lives on a separate host (staging/prod), the
+    // frontend origin has no such route and returns index.html (200 text/html), producing a broken
+    // 0×0 image. Cross-origin credentialed requests to the API host are authorized just like every
+    // other apiAxios call.
+    let relativePath = imageUrl
     try {
       const parsed = new URL(imageUrl, window.location.origin)
-      requestUrl = `${parsed.pathname}${parsed.search}`
+      relativePath = `${parsed.pathname.replace(/^\/api\/v\d+/, '')}${parsed.search}`
     } catch {
       // Not a parseable URL — fall back to the value as given.
     }
 
-    const response = await apiAxios.get<Blob>(requestUrl, {
+    const response = await apiAxios.get<Blob>(relativePath, {
       responseType: 'blob',
-      baseURL: '',
     })
     return response.data
   } catch (error) {

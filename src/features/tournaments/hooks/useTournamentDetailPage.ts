@@ -20,6 +20,7 @@ import {
   cancelTournamentWithdrawalRequest,
   approveTournamentWithdrawal,
   declineTournamentWithdrawal,
+  refundTournamentPlayer,
   fetchTournamentDetailBundle,
   fetchTournamentMatches,
   fetchTournamentStandings,
@@ -1048,6 +1049,21 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
   }
 
+  // PRD-34: organizer refunds a blader's fee while keeping them registered.
+  async function handleRefundPlayer(playerId: number) {
+    if (!idOrSlug || !authSession.token) {
+      return false
+    }
+    try {
+      await refundTournamentPlayer(idOrSlug, playerId, authSession.token)
+      setReloadKey((current) => current + 1)
+      return true
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+      return false
+    }
+  }
+
   // PRD-11-B: invited user accepts (charges self) or declines (self-withdraw) an
   // organizer-created invite of their own profile.
   async function handleAcceptInvite() {
@@ -1524,6 +1540,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       onDeclineWithdrawal: (player: TournamentPlayerResource) => {
         setActioningPlayerId(player.id)
         void handleDeclineWithdrawal(player.id).finally(() => setActioningPlayerId(null))
+      },
+      onRefundPlayer: (player: TournamentPlayerResource) => {
+        setActioningPlayerId(player.id)
+        void handleRefundPlayer(player.id).finally(() => setActioningPlayerId(null))
       },
     },
     confirmations: {

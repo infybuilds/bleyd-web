@@ -1,4 +1,5 @@
-import { AlertTriangle, Check, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
+import { AlertTriangle, Check, Coins, Trash2, X } from 'lucide-react'
 
 import { CardInset } from '../../../components/ui/card'
 import {
@@ -30,6 +31,7 @@ type TournamentPlayersTabProps = {
   onDeclinePlayer?: (player: TournamentPlayerResource) => void
   onApproveWithdrawal?: (player: TournamentPlayerResource) => void
   onDeclineWithdrawal?: (player: TournamentPlayerResource) => void
+  onRefundPlayer?: (player: TournamentPlayerResource) => void
 }
 
 export function TournamentPlayersTab({
@@ -50,7 +52,10 @@ export function TournamentPlayersTab({
   onDeclinePlayer,
   onApproveWithdrawal,
   onDeclineWithdrawal,
+  onRefundPlayer,
 }: TournamentPlayersTabProps) {
+  // PRD-34: confirm before refunding a still-registered blader.
+  const [refundTarget, setRefundTarget] = useState<TournamentPlayerResource | null>(null)
   if (players.length === 0) {
     return (
       <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
@@ -188,6 +193,24 @@ export function TournamentPlayersTab({
                             Decline WD
                           </button>
                         ) : null}
+                        {player.paid_registration && onRefundPlayer ? (
+                          player.is_registration_refunded ? (
+                            <span className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-white/12 bg-white/5 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
+                              Refunded
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setRefundTarget(player)}
+                              disabled={actioningPlayerId === player.id}
+                              className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/10 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:bg-bleyd-accent/20 disabled:opacity-50"
+                              aria-label={`Refund ${player.user?.blader_name ?? 'blader'}`}
+                            >
+                              <Coins className="size-3.5" aria-hidden="true" />
+                              Refund
+                            </button>
+                          )
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => onOpenDeletePlayerDialog(player)}
@@ -251,6 +274,42 @@ export function TournamentPlayersTab({
             >
               <Trash2 className="size-3.5" aria-hidden="true" />
               {isDeletingPlayer ? 'Removing…' : 'Remove Blader'}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={refundTarget !== null} onOpenChange={(open) => { if (!open) setRefundTarget(null) }}>
+        <DialogContent className="border-white/10 bg-[#050909] text-white sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Refund this blader?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-white/70">
+            Are you sure you want to give{' '}
+            <span className="text-white">{refundTarget?.user?.blader_name ?? 'this blader'}</span> a refund?
+            The blader will remain in the tournament once confirmed.
+          </p>
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setRefundTarget(null)}
+              className="inline-flex h-9 items-center justify-center rounded-sm border border-white/20 bg-black/20 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:border-white/35 hover:bg-white/8"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={refundTarget != null && actioningPlayerId === refundTarget.id}
+              onClick={() => {
+                if (refundTarget && onRefundPlayer) {
+                  onRefundPlayer(refundTarget)
+                }
+                setRefundTarget(null)
+              }}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/85 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-bleyd-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Coins className="size-3.5" aria-hidden="true" />
+              Confirm Refund
             </button>
           </DialogFooter>
         </DialogContent>

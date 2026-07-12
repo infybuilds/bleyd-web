@@ -408,6 +408,20 @@ export async function declineTournamentWithdrawal(
   return response.data
 }
 
+// PRD-34: organizer refunds a blader's fee while keeping them registered.
+export async function refundTournamentPlayer(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/players/${playerId}/refund`,
+    { method: 'POST', token, body: {} },
+  )
+
+  return response.data
+}
+
 // PRD-17: organizer approves (charging the fee) or declines a pending join request.
 export async function approveTournamentPlayer(
   idOrSlug: string,

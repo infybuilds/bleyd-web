@@ -173,6 +173,8 @@ export type TournamentPlayerResource = {
   withdrawal_requested_at?: string | null
   withdrawal_reason?: string | null
   withdrawal_reviewed_at?: string | null
+  paid_registration?: boolean | null
+  is_registration_refunded?: boolean | null
   payment_proof_path?: string | null
   payment_proof_url?: string | null
   user?: {

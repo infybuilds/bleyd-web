@@ -169,6 +169,18 @@ export function WalletPage() {
   })
 
   const showWithdrawalErrors = withdrawalFormik.submitCount > 0
+  // PRD-40: preview the processing fee and net payout, mirroring the server's minor-unit rounding.
+  const withdrawalFeeRatePercent = Number(wallet?.withdrawal_fee_rate_percent ?? 0)
+  const withdrawalAmountValue = Number(withdrawalFormik.values.amount_bz)
+  const withdrawalNetPreview =
+    Number.isFinite(withdrawalAmountValue) && withdrawalAmountValue > 0
+      ? (() => {
+          const amountMinor = Math.round(withdrawalAmountValue * 100)
+          const feeMinor = Math.round((amountMinor * withdrawalFeeRatePercent) / 100)
+          const netMinor = Math.max(0, amountMinor - feeMinor)
+          return { fee: (feeMinor / 100).toFixed(2), net: (netMinor / 100).toFixed(2) }
+        })()
+      : null
   const transactionPageCount = Math.max(1, Math.ceil(transactions.length / HISTORY_PAGE_SIZE))
   const paginatedTransactions = transactions.slice((transactionPage - 1) * HISTORY_PAGE_SIZE, transactionPage * HISTORY_PAGE_SIZE)
   const displayMinimumTopUpPhp = minimumTopUpPhpSetting ?? defaultMinimumTopUpPhp
@@ -536,6 +548,18 @@ export function WalletPage() {
                     className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none"
                   />
                 </div>
+                {withdrawalNetPreview ? (
+                  <div className="grid gap-1 rounded-sm border border-white/10 bg-white/5 p-3 text-xs text-white/70">
+                    <div className="flex items-center justify-between">
+                      <span className="text-white/45">Processing fee ({withdrawalFeeRatePercent.toFixed(2)}%)</span>
+                      <span>-{withdrawalNetPreview.fee} BZ</span>
+                    </div>
+                    <div className="flex items-center justify-between font-semibold text-white">
+                      <span>You&apos;ll receive</span>
+                      <span>{withdrawalNetPreview.net} BZ</span>
+                    </div>
+                  </div>
+                ) : null}
                 <button
                   type="submit"
                   disabled={withdrawalFormik.isSubmitting}

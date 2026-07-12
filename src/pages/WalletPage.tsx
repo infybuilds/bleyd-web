@@ -618,8 +618,8 @@ export function WalletPage() {
                   <div className="divide-y divide-white/6">
                     {paginatedTransactions.map((item) => (
                       <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                        <div>
-                          <p className="text-sm text-white">{formatWalletTransactionCategory(item.category)}</p>
+                        <div className="min-w-0">
+                          <p className="text-sm text-white">{item.description ?? formatWalletTransactionCategory(item.category)}</p>
                           <p className="text-xs text-white/45">{item.reference}</p>
                           <p className="text-xs text-white/55">{formatDateTime(item.created_at)}</p>
                         </div>
@@ -731,6 +731,9 @@ export function WalletPage() {
                   <CardInset className="bg-white/5">
                     <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Transaction</p>
                     <p className="mt-1 font-display text-xl text-bleyd-accent">{formatWalletTransactionCategory(transactionReceiptTarget.category)}</p>
+                    {transactionReceiptTarget.description ? (
+                      <p className="mt-1 text-xs text-white/60">{transactionReceiptTarget.description}</p>
+                    ) : null}
                   </CardInset>
                   <CardInset className="bg-white/5">
                     <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Reference</p>
@@ -759,6 +762,9 @@ export function WalletPage() {
                   </CardInset>
                 </div>
                 <div className="grid gap-2 rounded-sm border border-white/10 bg-white/5 p-3 text-sm text-white/75">
+                  {transactionReceiptTarget.tournament ? (
+                    <p><span className="text-white/45">Tournament:</span> {transactionReceiptTarget.tournament.title}</p>
+                  ) : null}
                   <p><span className="text-white/45">Before:</span> {transactionReceiptTarget.balance_before_bz} BZ</p>
                   <p><span className="text-white/45">After:</span> {transactionReceiptTarget.balance_after_bz} BZ</p>
                   <p><span className="text-white/45">Notes:</span> {transactionReceiptTarget.notes ?? 'N/A'}</p>

@@ -28,6 +28,10 @@ export type WalletTransaction = {
   source_id: number | null
   reference: string
   notes: string | null
+  actor_name: string | null
+  counterparty_name: string | null
+  tournament: { id: number; title: string } | null
+  description: string | null
   created_at: string | null
 }
 

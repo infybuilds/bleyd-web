@@ -10,7 +10,7 @@ import {
   fetchRegions,
   type AuthLocationOption,
 } from '../features/auth/services/authService'
-import { getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
+import { canSuperviseTournaments, getAccountOwnerUserId } from '../features/auth/policies/authPolicy'
 import { apiAxios } from '../services/http/axiosClient'
 import { apiRequest } from '../services/http/client'
 import { routePaths } from '../routes/route-paths'
@@ -97,6 +97,7 @@ export function EditTournamentPage() {
   const navigate = useNavigate()
   const authSession = useAppSelector((state) => state.auth)
   const accountOwnerUserId = getAccountOwnerUserId(authSession, { requireAccountProfile: true })
+  const canSupervise = canSuperviseTournaments(authSession)
 
   const [isLoadingTournament, setIsLoadingTournament] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -174,7 +175,7 @@ export function EditTournamentPage() {
         const data = response.data
         setTournament(data)
 
-        // Guard: redirect non-organizer to detail page
+        // Guard: only the organizer owner or a supervisor (PRD-36) may edit settings.
         const organizerId = data?.organizer_user_id ?? null
         const isOrganizer = Boolean(
           authSession.isAuthenticated &&
@@ -183,7 +184,7 @@ export function EditTournamentPage() {
             accountOwnerUserId === organizerId,
         )
 
-        if (!isOrganizer) {
+        if (!isOrganizer && !canSupervise) {
           navigate(routePaths.tournamentDetail(idOrSlug), { replace: true })
           return
         }
@@ -237,7 +238,7 @@ export function EditTournamentPage() {
     })()
 
     return () => { controller.abort() }
-  }, [accountOwnerUserId, authSession.isAuthenticated, authSession.token, idOrSlug, navigate])
+  }, [accountOwnerUserId, authSession.isAuthenticated, authSession.token, canSupervise, idOrSlug, navigate])
 
   // Load regions
   useEffect(() => {

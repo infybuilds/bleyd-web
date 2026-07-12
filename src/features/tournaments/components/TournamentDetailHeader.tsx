@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Play, SquarePen, Trash2, Trophy, UserRound } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Play, ShieldCheck, SquarePen, Trash2, Trophy, UserRound } from 'lucide-react'
 
 import { Badge } from '../../../components/ui/badge'
 import { routePaths } from '../../../routes/route-paths'
@@ -14,6 +14,7 @@ type TournamentDetailHeaderProps = {
   statusLabel: string
   scheduleLabel: string
   isOrganizerOwner: boolean
+  isSupervising?: boolean
   canDeleteTournament: boolean
   isDeletingTournament: boolean
   showEditButton: boolean
@@ -36,6 +37,7 @@ export function TournamentDetailHeader({
   statusLabel,
   scheduleLabel,
   isOrganizerOwner,
+  isSupervising = false,
   canDeleteTournament,
   isDeletingTournament,
   showEditButton,
@@ -81,6 +83,15 @@ export function TournamentDetailHeader({
         </div>
       </div>
       <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+        {isSupervising ? (
+          <span
+            className="inline-flex h-8 items-center gap-1 rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/12 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent"
+            title="You are managing this tournament as an admin/moderator. Money actions stay with the organizer."
+          >
+            <ShieldCheck className="size-3.5" aria-hidden="true" />
+            Supervisory mode
+          </span>
+        ) : null}
         <Badge tone="muted">{statusLabel}</Badge>
         {showEditButton && idOrSlug ? (
           <Link

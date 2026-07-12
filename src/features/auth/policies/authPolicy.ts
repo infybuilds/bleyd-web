@@ -50,3 +50,13 @@ export function canReviewParentRequests(auth: AuthState): boolean {
 
   return auth.capabilities.can_review_parent_requests === true && !isChildProfileActive(auth)
 }
+
+// PRD-36: admins + moderators may supervise (view + manage) any tournament. This does NOT grant
+// the money-moving owner-only actions (refund, paid-player removal, withdrawal approve/decline).
+export function canSuperviseTournaments(auth: AuthState): boolean {
+  if (!auth.isAuthenticated) {
+    return false
+  }
+
+  return auth.capabilities.can_supervise_tournaments === true && !isChildProfileActive(auth)
+}

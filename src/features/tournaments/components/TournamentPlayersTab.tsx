@@ -28,6 +28,8 @@ type TournamentPlayersTabProps = {
   actioningPlayerId?: number | null
   onApprovePlayer?: (player: TournamentPlayerResource) => void
   onDeclinePlayer?: (player: TournamentPlayerResource) => void
+  onApproveWithdrawal?: (player: TournamentPlayerResource) => void
+  onDeclineWithdrawal?: (player: TournamentPlayerResource) => void
 }
 
 export function TournamentPlayersTab({
@@ -46,6 +48,8 @@ export function TournamentPlayersTab({
   actioningPlayerId = null,
   onApprovePlayer,
   onDeclinePlayer,
+  onApproveWithdrawal,
+  onDeclineWithdrawal,
 }: TournamentPlayersTabProps) {
   if (players.length === 0) {
     return (
@@ -117,6 +121,11 @@ export function TournamentPlayersTab({
                   </td>
                   <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
                     {formatLabelFromKey(player.status)}
+                    {player.withdrawal_status === 'requested' ? (
+                      <span className="ml-1.5 rounded-sm border border-[#f2b36f]/40 bg-[#f2b36f]/12 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-[#f2b36f]">
+                        Withdrawal requested
+                      </span>
+                    ) : null}
                   </td>
                   <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
                     {player.seed ?? '-'}
@@ -153,6 +162,30 @@ export function TournamentPlayersTab({
                           >
                             <X className="size-3.5" aria-hidden="true" />
                             Decline
+                          </button>
+                        ) : null}
+                        {player.withdrawal_status === 'requested' && onApproveWithdrawal ? (
+                          <button
+                            type="button"
+                            onClick={() => onApproveWithdrawal(player)}
+                            disabled={actioningPlayerId === player.id}
+                            className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/12 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:bg-bleyd-accent/20 disabled:opacity-50"
+                            aria-label={`Approve withdrawal for ${player.user?.blader_name ?? 'blader'}`}
+                          >
+                            <Check className="size-3.5" aria-hidden="true" />
+                            Approve WD
+                          </button>
+                        ) : null}
+                        {player.withdrawal_status === 'requested' && onDeclineWithdrawal ? (
+                          <button
+                            type="button"
+                            onClick={() => onDeclineWithdrawal(player)}
+                            disabled={actioningPlayerId === player.id}
+                            className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 disabled:opacity-50"
+                            aria-label={`Decline withdrawal for ${player.user?.blader_name ?? 'blader'}`}
+                          >
+                            <X className="size-3.5" aria-hidden="true" />
+                            Decline WD
                           </button>
                         ) : null}
                         <button

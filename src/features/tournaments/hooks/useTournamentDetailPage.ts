@@ -16,6 +16,10 @@ import {
   approveTournamentPlayer,
   declineTournamentPlayer,
   deleteTournamentPlayer,
+  requestTournamentWithdrawal,
+  cancelTournamentWithdrawalRequest,
+  approveTournamentWithdrawal,
+  declineTournamentWithdrawal,
   fetchTournamentDetailBundle,
   fetchTournamentMatches,
   fetchTournamentStandings,
@@ -972,8 +976,8 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
   }
 
-  // PRD-14: player directly withdraws from their own entry; a paid entry is auto-refunded
-  // server-side (PRD-13). Allowed before start and before check-in.
+  // PRD-28: player REQUESTS withdrawal (organizer approves); no instant removal. Allowed before
+  // start and before check-in. A paid entry is refunded on approval (PRD-13).
   async function handleWithdrawTournament() {
     const playerId = tournament?.viewer_player?.id
     if (!idOrSlug || !authSession.token || !playerId || isWithdrawing) {
@@ -983,7 +987,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setIsWithdrawing(true)
     setRegisterErrorMessage(null)
     try {
-      await deleteTournamentPlayer(idOrSlug, playerId, authSession.token)
+      await requestTournamentWithdrawal(idOrSlug, playerId, authSession.token)
       setReloadKey((current) => current + 1)
       return true
     } catch (error) {
@@ -991,6 +995,56 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       return false
     } finally {
       setIsWithdrawing(false)
+    }
+  }
+
+  // PRD-28: player cancels their own still-pending withdrawal request.
+  async function handleCancelWithdrawalRequest() {
+    const playerId = tournament?.viewer_player?.id
+    if (!idOrSlug || !authSession.token || !playerId || isWithdrawing) {
+      return false
+    }
+
+    setIsWithdrawing(true)
+    setRegisterErrorMessage(null)
+    try {
+      await cancelTournamentWithdrawalRequest(idOrSlug, playerId, authSession.token)
+      setReloadKey((current) => current + 1)
+      return true
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+      return false
+    } finally {
+      setIsWithdrawing(false)
+    }
+  }
+
+  // PRD-28: organizer approves/declines a player's pending withdrawal request.
+  async function handleApproveWithdrawal(playerId: number) {
+    if (!idOrSlug || !authSession.token) {
+      return false
+    }
+    try {
+      await approveTournamentWithdrawal(idOrSlug, playerId, authSession.token)
+      setReloadKey((current) => current + 1)
+      return true
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+      return false
+    }
+  }
+
+  async function handleDeclineWithdrawal(playerId: number) {
+    if (!idOrSlug || !authSession.token) {
+      return false
+    }
+    try {
+      await declineTournamentWithdrawal(idOrSlug, playerId, authSession.token)
+      setReloadKey((current) => current + 1)
+      return true
+    } catch (error) {
+      setRegisterErrorMessage(resolveApiErrorMessage(error))
+      return false
     }
   }
 
@@ -1025,7 +1079,8 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setIsAcceptingInvite(true)
     setRegisterErrorMessage(null)
     try {
-      await deleteTournamentPlayer(idOrSlug, playerId, authSession.token)
+      // PRD-28: declining routes through the withdrawal-request flow (self-delete removed).
+      await requestTournamentWithdrawal(idOrSlug, playerId, authSession.token)
       setReloadKey((current) => current + 1)
       return true
     } catch (error) {
@@ -1357,6 +1412,8 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
         !!tournament?.viewer_player?.id && !viewerPlayerCheckedInAt && !isTournamentStarted,
       isWithdrawing,
       onWithdrawTournament: handleWithdrawTournament,
+      onCancelWithdrawalRequest: handleCancelWithdrawalRequest,
+      withdrawalStatus: tournament?.viewer_player?.withdrawal_status ?? 'none',
       canAcceptInvite,
       isAcceptingInvite,
       onAcceptInvite: handleAcceptInvite,
@@ -1460,6 +1517,14 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       actioningPlayerId,
       onApprovePlayer: handleApprovePlayer,
       onDeclinePlayer: handleDeclinePlayer,
+      onApproveWithdrawal: (player: TournamentPlayerResource) => {
+        setActioningPlayerId(player.id)
+        void handleApproveWithdrawal(player.id).finally(() => setActioningPlayerId(null))
+      },
+      onDeclineWithdrawal: (player: TournamentPlayerResource) => {
+        setActioningPlayerId(player.id)
+        void handleDeclineWithdrawal(player.id).finally(() => setActioningPlayerId(null))
+      },
     },
     confirmations: {
       players,

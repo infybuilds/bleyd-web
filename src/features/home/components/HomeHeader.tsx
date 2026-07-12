@@ -442,6 +442,26 @@ export function HomeHeader({
                       isProfileSwitching={isProfileSwitching}
                       mobile
                     />
+                    {walletBalanceBz !== undefined ? (
+                      <SheetClose asChild>
+                        <Link
+                          to={routePaths.wallet}
+                          aria-label={`Wallet balance ${walletBalanceBz} BZ`}
+                          className="inline-flex h-10 w-full items-center justify-between rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/6 px-3 font-display text-sm font-semibold uppercase tracking-[0.1em] text-bleyd-accent"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Wallet className="size-4 shrink-0" aria-hidden="true" />
+                            Wallet
+                          </span>
+                          <BleydzAmount
+                            value={walletBalanceBz}
+                            valueClassName="leading-none"
+                            iconClassName="size-3.5"
+                            suffixClassName="tracking-[0.14em]"
+                          />
+                        </Link>
+                      </SheetClose>
+                    ) : null}
                     <SheetClose asChild>
                       <Link
                         to={routePaths.profile}
@@ -538,7 +558,7 @@ export function HomeHeader({
             <Link
               to={routePaths.wallet}
               aria-label={`Wallet balance ${walletBalanceBz} BZ`}
-              className="hidden h-8 items-center gap-1.5 rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/6 px-2.5 text-bleyd-accent transition hover:border-bleyd-accent/55 hover:bg-bleyd-accent/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 md:inline-flex"
+              className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/6 px-2.5 text-bleyd-accent transition hover:border-bleyd-accent/55 hover:bg-bleyd-accent/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
             >
               <Wallet className="size-3.5 shrink-0" aria-hidden="true" />
               <BleydzAmount

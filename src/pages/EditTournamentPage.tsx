@@ -32,6 +32,8 @@ type TournamentResource = {
   type?: { name?: string | null } | null
   registration?: {
     fee_type?: string | null
+    fee_amount?: string | null
+    require_payment?: boolean | null
     require_check_in?: boolean
     check_in_duration?: number | null
     check_in_admin_only?: boolean
@@ -120,6 +122,9 @@ export function EditTournamentPage() {
   const [endDate, setEndDate] = useState('')
   const [endTime, setEndTime] = useState('')
   const [isTentative, setIsTentative] = useState(false)
+  // PRD-27: the registration fee is now editable while the tournament is in its registration period.
+  const [feeType, setFeeType] = useState<'free' | 'paid'>('free')
+  const [feeAmount, setFeeAmount] = useState('')
   const [requireCheckIn, setRequireCheckIn] = useState(false)
   const [checkInDuration, setCheckInDuration] = useState('')
   const [checkInAdminOnly, setCheckInAdminOnly] = useState(true)
@@ -144,11 +149,6 @@ export function EditTournamentPage() {
 
     return formatDictionaryLabel(formatName ?? typeName)
   }, [tournament])
-  const registrationFeeLabel = useMemo(
-    () => formatDictionaryLabel(tournament?.registration?.fee_type ?? null),
-    [tournament],
-  )
-
   const statusKey = normalizeStatusKey(tournament?.status)
   const isEditable = EDITABLE_STATUSES.includes(statusKey)
 
@@ -193,6 +193,10 @@ export function EditTournamentPage() {
         setUrlSegment(data.slug?.trim() ?? '')
         setDescription(data.description?.trim() ?? '')
 
+        setFeeType(data.registration?.fee_type === 'paid' ? 'paid' : 'free')
+        setFeeAmount(
+          data.registration?.fee_amount != null ? String(Number(data.registration.fee_amount)) : '',
+        )
         setRequireCheckIn(data.registration?.require_check_in === true)
         setCheckInAdminOnly(data.registration?.check_in_admin_only !== false)
         setIsTentative(data.registration?.is_tentative === true)
@@ -454,6 +458,18 @@ export function EditTournamentPage() {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Manila',
       }
 
+      // PRD-27: send the full fee triplet so the backend consistency check passes; applies to
+      // FUTURE registrations only (already-paid players keep their recorded amount).
+      if (feeType === 'paid') {
+        registrationPayload.fee_type = 'paid'
+        registrationPayload.fee_amount = Number(feeAmount)
+        registrationPayload.require_payment = true
+      } else {
+        registrationPayload.fee_type = 'free'
+        registrationPayload.fee_amount = 0
+        registrationPayload.require_payment = false
+      }
+
       if (requireCheckIn) {
         const parsedDuration = Number.parseInt(checkInDuration, 10)
         if (Number.isFinite(parsedDuration) && parsedDuration > 0) {
@@ -694,21 +710,45 @@ export function EditTournamentPage() {
 
                   <div className="space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
                     <div>
-                      <div className="mb-2 flex items-center justify-between gap-3">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                          Registration Fee
-                        </p>
-                        <span
-                          className="inline-flex size-7 items-center justify-center rounded-full border border-white/12 bg-black/20 text-white/58"
-                          title="Locked after creation"
-                        >
-                          <Lock className="size-3.5" aria-hidden="true" />
-                          <span className="sr-only">Locked after creation</span>
-                        </span>
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                        Registration Fee
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(['free', 'paid'] as const).map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setFeeType(value)}
+                            className={`inline-flex h-9 items-center justify-center rounded-sm border text-xs font-semibold uppercase tracking-[0.1em] transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                              feeType === value
+                                ? 'border-bleyd-accent/60 bg-bleyd-accent/15 text-bleyd-accent'
+                                : 'border-white/12 bg-white/5 text-white/60 hover:text-white/85'
+                            }`}
+                          >
+                            {value === 'free' ? 'Free' : 'Paid'}
+                          </button>
+                        ))}
                       </div>
-                      <div className="rounded-sm border border-white/12 bg-black/20 px-3 py-2 text-sm text-white/88">
-                        {registrationFeeLabel}
-                      </div>
+                      {feeType === 'paid' ? (
+                        <label className="mt-2 block">
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/75">
+                            Fee amount (BZ)
+                          </span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            value={feeAmount}
+                            onChange={(event) => setFeeAmount(event.target.value)}
+                            placeholder="0.00"
+                            className={inputClass}
+                          />
+                        </label>
+                      ) : null}
+                      <p className="mt-2 text-[11px] text-white/50">
+                        Changing the fee applies to new registrations only; players who already paid keep their original fee.
+                      </p>
                     </div>
                   </div>
                 </div>

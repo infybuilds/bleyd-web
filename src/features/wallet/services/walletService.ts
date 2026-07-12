@@ -10,6 +10,7 @@ export type WalletSummary = {
   reserved_bz: string
   minimum_top_up_php: string
   minimum_withdrawal_bz: string
+  withdrawal_fee_rate_percent: string
   currency: 'BZ'
   conversion_rate: {
     php: string

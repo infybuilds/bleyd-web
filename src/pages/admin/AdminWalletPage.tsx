@@ -224,10 +224,21 @@ export function AdminWalletPage() {
   async function handleApproveWithdrawal() {
     if (!approvalTarget || actioningId !== null) return
 
-    if (!isValidPhMobile(approvalForm.payout_sender_mobile)) {
+    // PRD-39: sender mobile is optional now — only validate the format when one is entered.
+    if (approvalForm.payout_sender_mobile && !isValidPhMobile(approvalForm.payout_sender_mobile)) {
       toast({
         title: 'Invalid sender mobile number',
         description: 'Enter a Philippine mobile number in the format +639XXXXXXXXX.',
+        variant: 'destructive',
+        duration: 6000,
+      })
+      return
+    }
+
+    if (!approvalForm.payout_reference.trim()) {
+      toast({
+        title: 'Reference required',
+        description: 'Enter the GCash reference number for this payout.',
         variant: 'destructive',
         duration: 6000,
       })
@@ -249,9 +260,11 @@ export function AdminWalletPage() {
 
     try {
       await approveAdminWalletWithdrawal(approvalTarget.id, {
-        payout_sender_name: approvalForm.payout_sender_name,
-        payout_sender_mobile: toApiPhMobile(approvalForm.payout_sender_mobile),
-        payout_reference: approvalForm.payout_reference.trim() || null,
+        payout_sender_name: approvalForm.payout_sender_name.trim() || null,
+        payout_sender_mobile: approvalForm.payout_sender_mobile
+          ? toApiPhMobile(approvalForm.payout_sender_mobile)
+          : null,
+        payout_reference: approvalForm.payout_reference.trim(),
         admin_notes: approvalForm.admin_notes.trim() || null,
         payout_receipt: approvalReceipt,
       })
@@ -729,11 +742,11 @@ export function AdminWalletPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Sender name</label>
+                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Sender name <span className="text-white/35">(optional)</span></label>
                 <input value={approvalForm.payout_sender_name} onChange={(event) => setApprovalForm((current) => ({ ...current, payout_sender_name: event.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Sender mobile</label>
+                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Sender mobile <span className="text-white/35">(optional)</span></label>
                 <div className="flex overflow-hidden rounded-sm border border-white/15 bg-black/30 focus-within:border-bleyd-accent/50">
                   <span className="inline-flex items-center border-r border-white/10 bg-white/5 px-3 text-sm font-semibold text-white/75">+63</span>
                   <input inputMode="numeric" value={approvalForm.payout_sender_mobile} onChange={(event) => setApprovalForm((current) => ({ ...current, payout_sender_mobile: normalizePhMobileLocal(event.target.value) }))} placeholder="9XXXXXXXXX" maxLength={10} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none" />
@@ -742,7 +755,7 @@ export function AdminWalletPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">GCash reference</label>
+                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">GCash reference <span className="text-bleyd-accent">*</span></label>
                 <input value={approvalForm.payout_reference} onChange={(event) => setApprovalForm((current) => ({ ...current, payout_reference: event.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none" />
               </div>
               <div className="space-y-1.5">

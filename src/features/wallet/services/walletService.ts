@@ -368,19 +368,22 @@ export async function fetchAdminWalletWithdrawals(status?: WalletWithdrawal['sta
 }
 
 export async function approveAdminWalletWithdrawal(id: number, payload: {
-  payout_sender_name: string
-  payout_sender_mobile: string
-  payout_reference?: string | null
+  // PRD-39: sender name/mobile optional; GCash reference required.
+  payout_sender_name?: string | null
+  payout_sender_mobile?: string | null
+  payout_reference: string
   admin_notes?: string | null
   payout_receipt: File
 }) {
   try {
     const formData = new FormData()
-    formData.append('payout_sender_name', payload.payout_sender_name)
-    formData.append('payout_sender_mobile', payload.payout_sender_mobile)
-    if (payload.payout_reference) {
-      formData.append('payout_reference', payload.payout_reference)
+    if (payload.payout_sender_name) {
+      formData.append('payout_sender_name', payload.payout_sender_name)
     }
+    if (payload.payout_sender_mobile) {
+      formData.append('payout_sender_mobile', payload.payout_sender_mobile)
+    }
+    formData.append('payout_reference', payload.payout_reference)
     if (payload.admin_notes) {
       formData.append('admin_notes', payload.admin_notes)
     }

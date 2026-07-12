@@ -639,6 +639,26 @@ export async function fetchAdminUserTournaments(userId: number) {
   }
 }
 
+// PRD-30: admin manually credits/debits a player's wallet. Attribution + audit handled server-side.
+export type WalletAdjustmentDirection = 'credit' | 'debit'
+
+export async function adjustAdminUserBalance(
+  userId: number,
+  direction: WalletAdjustmentDirection,
+  amountBz: string,
+  reason: string,
+): Promise<AdminUserPayment> {
+  try {
+    const response = await apiAxios.post<DataEnvelope<AdminUserPayment>>(
+      `/admin/wallet/users/${userId}/adjust`,
+      { direction, amount_bz: amountBz, reason },
+    )
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to adjust the wallet balance.'))
+  }
+}
+
 // PRD-09: admin parent directory (read-only; destructive ops pending backend).
 export type AdminParentChild = {
   id: number

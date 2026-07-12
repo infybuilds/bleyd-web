@@ -151,7 +151,7 @@ export function WalletPage() {
 
         toast({
           title: 'Withdrawal request submitted',
-          description: 'An admin will review your GCash payout request.',
+          description: 'This amount is now on hold and deducted from your balance. It will be refunded if the request is declined.',
           variant: 'success',
         })
 
@@ -396,7 +396,7 @@ export function WalletPage() {
                       </div>
                     </CardInset>
                     <CardInset>
-                      <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">Reserved</p>
+                      <p className="text-[11px] uppercase tracking-[0.12em] text-white/45">On hold</p>
                       <div className="mt-1">
                         <BleydzAmount
                           value={wallet?.reserved_bz ?? '0.00'}
@@ -457,6 +457,9 @@ export function WalletPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-3 pt-3">
+              <p className="text-xs text-white/55">
+                Submitting places the amount on hold and deducts it from your balance right away. If the request is declined, the funds are refunded.
+              </p>
               <form onSubmit={withdrawalFormik.handleSubmit} className="space-y-3">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { AlertTriangle, Ban, CalendarClock, Check, Eye, MessageSquare, Pencil, Search, Shield, ShieldCheck, Swords, Trophy, UserCog, Users, X } from 'lucide-react'
+import { AlertTriangle, Baby, Ban, CalendarClock, Check, Eye, MessageSquare, Pencil, Search, Shield, ShieldCheck, Swords, Trophy, UserCog, Users, X } from 'lucide-react'
 
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../components/ui/card'
@@ -1164,21 +1164,39 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                               </thead>
                               <tbody className="divide-y divide-white/6">
                                 {directoryUsers.map((user) => {
+                                  const isChild = user.account_type === 'child'
                                   const isStaff = user.roles.includes('admin') || user.roles.includes('moderator')
                                   const label = user.blader_name || user.email || `User #${user.id}`
                                   return (
-                                    <tr key={user.id}>
+                                    <tr key={`${user.account_type}-${user.id}`}>
                                       <td className="px-3 py-3 text-sm text-white/90 sm:px-4">
                                         <div className="flex items-center gap-2">
-                                          <Users className="size-4 shrink-0 text-white/55" aria-hidden="true" />
-                                          <span>{user.blader_name || `User #${user.id}`}</span>
+                                          {isChild ? (
+                                            <Baby className="size-4 shrink-0 text-bleyd-accent/80" aria-hidden="true" />
+                                          ) : (
+                                            <Users className="size-4 shrink-0 text-white/55" aria-hidden="true" />
+                                          )}
+                                          <span>{user.blader_name || (isChild ? `Child #${user.id}` : `User #${user.id}`)}</span>
+                                          {isChild ? (
+                                            <span className="rounded-sm border border-bleyd-accent/40 bg-bleyd-accent/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent">Child</span>
+                                          ) : null}
                                         </div>
                                       </td>
                                       <td className="whitespace-nowrap px-3 py-3 text-sm text-white/65 sm:px-4">
                                         {user.email ?? '—'}
                                       </td>
                                       <td className="px-3 py-3 text-sm text-white/70 sm:px-4">
-                                        <span className="capitalize">{user.role ?? '—'}</span>
+                                        {isChild ? (
+                                          user.parent ? (
+                                            <Link to={routePaths.adminPlayerDetail(user.parent.id)} className="text-bleyd-accent hover:underline">
+                                              Child of {user.parent.blader_name ?? `User #${user.parent.id}`}
+                                            </Link>
+                                          ) : (
+                                            <span className="text-white/45">Child</span>
+                                          )
+                                        ) : (
+                                          <span className="capitalize">{user.role ?? '—'}</span>
+                                        )}
                                       </td>
                                       <td className="px-3 py-3 text-sm sm:px-4">
                                         {user.is_suspended ? (
@@ -1195,14 +1213,14 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                                       <td className="px-3 py-3 sm:px-4">
                                         <div className="flex items-center justify-end gap-1.5">
                                           <Link
-                                            to={routePaths.adminPlayerDetail(user.id)}
+                                            to={isChild ? routePaths.adminChildDetail(user.id) : routePaths.adminPlayerDetail(user.id)}
                                             className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-white/15 bg-white/5 text-white/70 transition hover:border-bleyd-accent/50 hover:text-bleyd-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50"
                                             aria-label={`View activity for ${label}`}
                                             title="View activity logs"
                                           >
                                             <Eye className="size-3.5" aria-hidden="true" />
                                           </Link>
-                                          {user.is_suspended ? (
+                                          {isChild ? null : user.is_suspended ? (
                                             <button
                                               type="button"
                                               onClick={() => void handleLiftRestriction(user.id)}

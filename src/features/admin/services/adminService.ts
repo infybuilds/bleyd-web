@@ -139,6 +139,7 @@ export type PlayerItem = {
 
 export type AdminUserItem = {
   id: number
+  account_type: 'user' | 'child'
   blader_name: string | null
   email: string | null
   role: string | null
@@ -147,6 +148,7 @@ export type AdminUserItem = {
   suspended_at: string | null
   suspension_ends_at: string | null
   suspension_reason: string | null
+  parent: { id: number; blader_name: string | null } | null
   created_at: string | null
 }
 
@@ -472,6 +474,7 @@ export async function fetchAdminUsers(params: FetchAdminUsersParams = {}): Promi
 
     const users = (response.data.data ?? []).map((user) => ({
       id: Number(user.id),
+      account_type: user.account_type === 'child' ? ('child' as const) : ('user' as const),
       blader_name: user.blader_name ?? null,
       email: user.email ?? null,
       role: user.role ?? null,
@@ -480,6 +483,7 @@ export async function fetchAdminUsers(params: FetchAdminUsersParams = {}): Promi
       suspended_at: user.suspended_at ?? null,
       suspension_ends_at: user.suspension_ends_at ?? null,
       suspension_reason: user.suspension_reason ?? null,
+      parent: user.parent ? { id: Number(user.parent.id), blader_name: user.parent.blader_name ?? null } : null,
       created_at: user.created_at ?? null,
     }))
 
@@ -639,6 +643,60 @@ export async function fetchAdminUserTournaments(userId: number) {
     return response.data.data ?? []
   } catch (error) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to load player tournaments.'))
+  }
+}
+
+// PRD-33: child accounts get their own directory detail + independent activity views.
+export type AdminChild = {
+  id: number
+  blader_name: string | null
+  account_type: 'child'
+  parent: { id: number; blader_name: string | null } | null
+  created_at: string | null
+}
+
+export async function fetchAdminChild(childId: number): Promise<AdminChild> {
+  try {
+    const response = await apiAxios.get<DataEnvelope<AdminChild>>(`/admin/children/${childId}`)
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load child account.'))
+  }
+}
+
+export async function fetchAdminChildPayments(childId: number) {
+  try {
+    const response = await apiAxios.get<CollectionResponse<AdminUserPayment>>(
+      `/admin/children/${childId}/payments`,
+      { params: { per_page: 50 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load child payments.'))
+  }
+}
+
+export async function fetchAdminChildBattles(childId: number) {
+  try {
+    const response = await apiAxios.get<CollectionResponse<AdminUserBattle>>(
+      `/admin/children/${childId}/battles`,
+      { params: { per_page: 50 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load child battles.'))
+  }
+}
+
+export async function fetchAdminChildTournaments(childId: number) {
+  try {
+    const response = await apiAxios.get<CollectionResponse<AdminUserTournament>>(
+      `/admin/children/${childId}/tournaments`,
+      { params: { per_page: 50 } },
+    )
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load child tournaments.'))
   }
 }
 

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { ArrowLeft, CreditCard, Swords, Trophy, Wallet } from 'lucide-react'
 
 import { Badge } from '../../components/ui/badge'
+import { BleydzAmount } from '../../components/branding/BleydzCoin'
 import { Card, CardContent, CardHeader, CardInset, CardTitle } from '../../components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { toast } from '../../components/ui/toast'
@@ -15,9 +16,11 @@ import {
   fetchAdminUserBattles,
   fetchAdminUserPayments,
   fetchAdminUserTournaments,
+  fetchAdminUserWallet,
   type AdminUserBattle,
   type AdminUserPayment,
   type AdminUserTournament,
+  type AdminUserWallet,
   type WalletAdjustmentDirection,
 } from '../../features/admin/services/adminService'
 
@@ -49,6 +52,7 @@ export function AdminPlayerDetailPage() {
 
   const canAdjust = useAppSelector((state) => canAccessAdminPanel(state.auth))
 
+  const [wallet, setWallet] = useState<AdminUserWallet | null>(null)
   const [activeTab, setActiveTab] = useState<DetailTab>('payments')
   const [payments, setPayments] = useState<AdminUserPayment[]>([])
   const [battles, setBattles] = useState<AdminUserBattle[]>([])
@@ -89,6 +93,21 @@ export function AdminPlayerDetailPage() {
     void load(activeTab)
   }, [load, activeTab])
 
+  const loadWallet = useCallback(async () => {
+    if (!Number.isFinite(userId) || userId <= 0) {
+      return
+    }
+    try {
+      setWallet(await fetchAdminUserWallet(userId))
+    } catch {
+      setWallet(null)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    void loadWallet()
+  }, [loadWallet])
+
   const resetAdjustForm = useCallback(() => {
     setAdjustDirection('credit')
     setAdjustAmount('')
@@ -124,13 +143,13 @@ export function AdminPlayerDetailPage() {
       setAdjustOpen(false)
       resetAdjustForm()
       setActiveTab('payments')
-      await load('payments')
+      await Promise.all([load('payments'), loadWallet()])
     } catch (error) {
       setAdjustError(error instanceof Error ? error.message : 'Unable to adjust the wallet balance.')
     } finally {
       setIsAdjusting(false)
     }
-  }, [adjustAmount, adjustReason, adjustDirection, userId, resetAdjustForm, load])
+  }, [adjustAmount, adjustReason, adjustDirection, userId, resetAdjustForm, load, loadWallet])
 
   return (
     <section className="rounded-xl border border-bleyd-accent/20 bg-black/45 p-2 sm:p-3">
@@ -183,6 +202,20 @@ export function AdminPlayerDetailPage() {
               ))}
             </div>
           </div>
+          {wallet ? (
+            <div className="mt-3 flex flex-wrap items-center gap-4 rounded-md border border-white/8 bg-black/20 px-3 py-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/50">Balance</span>
+                <BleydzAmount value={wallet.balance_bz} valueClassName="text-sm font-semibold text-white" iconClassName="size-3.5" />
+              </div>
+              {wallet.reserved_bz !== '0.00' ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/50">On hold</span>
+                  <BleydzAmount value={wallet.reserved_bz} valueClassName="text-sm text-[#f2b36f]" iconClassName="size-3.5" />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </CardHeader>
         <CardContent className="flex flex-1 flex-col gap-3 pt-3">
           {isLoading ? (

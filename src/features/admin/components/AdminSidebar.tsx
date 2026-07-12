@@ -10,6 +10,7 @@ import {
   Megaphone,
   Heart,
   Wallet,
+  ScrollText,
   Menu,
   X,
 } from 'lucide-react'
@@ -35,6 +36,7 @@ const navGroups: NavGroup[] = [
       { label: 'Requests', to: routePaths.adminRequests, icon: ClipboardList },
       { label: 'Parent Requests', to: routePaths.adminParentRequests, icon: Users },
       { label: 'Reports', to: routePaths.adminReports, icon: AlertTriangle },
+      { label: 'Logs', to: routePaths.adminLogs, icon: ScrollText },
     ],
   },
   {

@@ -14,6 +14,7 @@ export const routePaths = {
   adminPlayerDetail: (userId: number | string) => `/admin/players/${userId}`,
   adminParents: '/admin/parents',
   adminWallet: '/admin/wallet',
+  adminLogs: '/admin/logs',
   adminNews: '/admin/news',
   adminAnnouncements: '/admin/announcements',
   adminSponsors: '/admin/sponsors',

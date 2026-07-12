@@ -15,6 +15,7 @@ export type AuthCapabilities = {
   pending_additional_child_slot_request_id: number | null
   child_profile_slot_limit: number
   can_review_parent_requests: boolean
+  can_supervise_tournaments: boolean
   is_parent: boolean
   can_view_children: boolean
 }
@@ -38,6 +39,7 @@ export const defaultAuthCapabilities: AuthCapabilities = {
   pending_additional_child_slot_request_id: null,
   child_profile_slot_limit: 0,
   can_review_parent_requests: false,
+  can_supervise_tournaments: false,
   is_parent: false,
   can_view_children: false,
 }
@@ -63,6 +65,7 @@ export function deriveAuthCapabilitiesFromRole(role: AuthCapabilityRole): AuthCa
     pending_additional_child_slot_request_id: null,
     child_profile_slot_limit: role === 'parent' ? 1 : 0,
     can_review_parent_requests: role === 'admin' || role === 'moderator',
+    can_supervise_tournaments: role === 'admin' || role === 'moderator',
     is_parent: role === 'parent',
     can_view_children: role === 'parent',
   }
@@ -118,6 +121,8 @@ export function normalizeAuthCapabilities(
         : fallback.child_profile_slot_limit,
     can_review_parent_requests:
       raw.can_review_parent_requests === true || fallback.can_review_parent_requests,
+    can_supervise_tournaments:
+      raw.can_supervise_tournaments === true || fallback.can_supervise_tournaments,
     is_parent: raw.is_parent === true,
     can_view_children: raw.can_view_children === true,
   }

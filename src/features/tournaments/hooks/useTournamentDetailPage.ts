@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
-import { getAccountOwnerUserId } from '../../auth/policies/authPolicy'
+import { canSuperviseTournaments, getAccountOwnerUserId } from '../../auth/policies/authPolicy'
 import { routePaths } from '../../../routes/route-paths'
 import { useAppSelector } from '../../../store/hooks'
 import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
@@ -252,6 +252,12 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       tournament?.organizer_user_id &&
       accountOwnerUserId === tournament.organizer_user_id,
   )
+  // PRD-36: supervisors (admins + moderators) can manage tournaments they don't own —
+  // edit settings, approve/decline joins, seed reassignment, and bracket/station/match
+  // management. Money-moving actions (refund, removal, withdrawal approve/decline) stay
+  // owner-only and remain gated on `isOrganizerOwner`.
+  const canManageTournament = isOrganizerOwner || canSuperviseTournaments(authSession)
+  const isSupervisingTournament = canManageTournament && !isOrganizerOwner
   const inferredWaitingForConfirmation =
     !isOrganizerOwner &&
     checkInAdminOnly &&
@@ -488,14 +494,14 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const scheduleLabel = formatScheduleRange(tournament?.starts_at, tournament?.ends_at)
   const isTournamentOngoing = tournamentStatusKey === 'ongoing'
   const canStartTournament = Boolean(
-    isOrganizerOwner &&
+    canManageTournament &&
       authSession.token &&
       !isTournamentOngoing &&
       normalizeFormatKey(tournament?.status) !== 'completed' &&
       normalizeFormatKey(tournament?.status) !== 'cancelled',
   )
   const showEditButton = Boolean(
-    isOrganizerOwner &&
+    canManageTournament &&
       idOrSlug &&
       (normalizeFormatKey(tournament?.status) === 'draft' ||
         normalizeFormatKey(tournament?.status) === 'registration_open'),
@@ -515,12 +521,12 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       { id: 'players', label: 'Bladers' },
     ]
 
-    if (isOrganizerOwner) {
+    if (canManageTournament) {
       nextTabs.push({ id: 'confirmations', label: 'Confirmations' })
     }
 
     return nextTabs
-  }, [isOrganizerOwner])
+  }, [canManageTournament])
 
   useEffect(() => {
     return () => {
@@ -529,14 +535,14 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }, [])
 
   useEffect(() => {
-    if (activeTab === 'confirmations' && !isOrganizerOwner) {
+    if (activeTab === 'confirmations' && !canManageTournament) {
       setSearchParams((current) => {
         const next = new URLSearchParams(current)
         next.delete('tab')
         return next
       }, { replace: true })
     }
-  }, [activeTab, isOrganizerOwner, setSearchParams])
+  }, [activeTab, canManageTournament, setSearchParams])
 
   const latestRoundNumber = rounds.length > 0 ? Math.max(...rounds.map((round) => round.round_number)) : 0
   const latestRoundMatches = matches.filter(
@@ -550,7 +556,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     })
   const configuredSwissTotalRounds = tournament?.swiss_settings?.total_rounds ?? null
   const canAutoGenerateSwissNextRound = Boolean(
-    isOrganizerOwner &&
+    canManageTournament &&
       idOrSlug &&
       authSession.token &&
       formatKey === 'swiss' &&
@@ -587,7 +593,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     !isPureSwiss ||
     (configuredSwissTotalRounds !== null && swissRoundsCount >= configuredSwissTotalRounds)
   const canEndTournament = Boolean(
-    isOrganizerOwner &&
+    canManageTournament &&
       idOrSlug &&
       authSession.token &&
       isTournamentOngoing &&
@@ -596,7 +602,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       (!isDoubleStage || hasDoubleStageFinalsGenerated),
   )
   const canStartDoubleStageFinals = Boolean(
-    isOrganizerOwner &&
+    canManageTournament &&
       idOrSlug &&
       authSession.token &&
       isDoubleStage &&
@@ -832,7 +838,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }
 
   function openCreateStationDialog() {
-    if (!isOrganizerOwner) {
+    if (!canManageTournament) {
       return
     }
 
@@ -843,7 +849,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }
 
   function openEditStationDialog(station: TournamentStationResource) {
-    if (!isOrganizerOwner) {
+    if (!canManageTournament) {
       return
     }
 
@@ -854,7 +860,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }
 
   async function handleSubmitStationDialog(input: TournamentStationDialogInput) {
-    if (!idOrSlug || !authSession.token || !isOrganizerOwner || isSavingStation) {
+    if (!idOrSlug || !authSession.token || !canManageTournament || isSavingStation) {
       return false
     }
 
@@ -919,7 +925,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     if (
       !idOrSlug ||
       !authSession.token ||
-      !isOrganizerOwner ||
+      !canManageTournament ||
       !editingStation ||
       isDeletingStation
     ) {
@@ -1210,7 +1216,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     player: TournamentPlayerResource,
     options?: { checkIn?: boolean },
   ) {
-    if (!idOrSlug || !authSession.token || !isOrganizerOwner || confirmingPlayerId === player.id) {
+    if (!idOrSlug || !authSession.token || !canManageTournament || confirmingPlayerId === player.id) {
       return
     }
 
@@ -1382,7 +1388,8 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       typeLabel: formatLabel,
       statusLabel,
       scheduleLabel,
-      isOrganizerOwner,
+      isOrganizerOwner: canManageTournament,
+      isSupervising: isSupervisingTournament,
       canDeleteTournament,
       isDeletingTournament,
       showEditButton,
@@ -1471,7 +1478,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       isEliminationFormat,
       doubleEliminationLanes,
       eliminationPodium,
-      isOrganizerOwner,
+      isOrganizerOwner: canManageTournament,
       isTournamentOngoing,
       swissSettings: tournament?.swiss_settings ?? null,
       reportingMatchId: matchReport.reportingMatchId,
@@ -1500,7 +1507,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       stations,
       matches,
       playerNameById,
-      isOrganizerOwner,
+      isOrganizerOwner: canManageTournament,
       isTournamentOngoing,
       isStationDialogOpen,
       stationDialogMode,
@@ -1520,6 +1527,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     playersTab: {
       players,
       tournamentStatusKey,
+      // Management actions (approve/decline join, seed reassignment) available to supervisors;
+      // money actions (refund, removal, withdrawal approve/decline) stay owner-only.
+      canManage: canManageTournament,
       isOrganizerOwner,
       isRandomizingSeeds,
       randomizeSeedsError,

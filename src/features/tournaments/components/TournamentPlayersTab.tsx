@@ -15,6 +15,9 @@ import { formatLabelFromKey, normalizeFormatKey } from '../utils/tournamentDetai
 type TournamentPlayersTabProps = {
   players: TournamentPlayerResource[]
   tournamentStatusKey: string
+  // PRD-36: supervisors (admins/moderators) can manage — approve/decline joins + seed reassignment.
+  canManage: boolean
+  // Owner-only: refund, removal, and withdrawal approve/decline stay gated on ownership.
   isOrganizerOwner: boolean
   isRandomizingSeeds: boolean
   randomizeSeedsError: string | null
@@ -37,6 +40,7 @@ type TournamentPlayersTabProps = {
 export function TournamentPlayersTab({
   players,
   tournamentStatusKey,
+  canManage,
   isOrganizerOwner,
   isRandomizingSeeds,
   randomizeSeedsError,
@@ -65,7 +69,7 @@ export function TournamentPlayersTab({
   }
 
   const canRandomizeSeeds =
-    isOrganizerOwner &&
+    canManage &&
     (normalizeFormatKey(tournamentStatusKey) === 'registration_open' ||
       normalizeFormatKey(tournamentStatusKey) === 'registration_closed')
 
@@ -113,7 +117,7 @@ export function TournamentPlayersTab({
                 <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
                   Check-In
                 </th>
-                {isOrganizerOwner ? (
+                {canManage ? (
                   <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]" />
                 ) : null}
               </tr>
@@ -142,7 +146,7 @@ export function TournamentPlayersTab({
                   <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
                     {player.checked_in_at ? 'Checked In' : 'Not Checked In'}
                   </td>
-                  {isOrganizerOwner ? (
+                  {canManage ? (
                     <td className="whitespace-nowrap px-2.5 py-2 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         {player.status === 'pending' && onApprovePlayer ? (
@@ -169,7 +173,7 @@ export function TournamentPlayersTab({
                             Decline
                           </button>
                         ) : null}
-                        {player.withdrawal_status === 'requested' && onApproveWithdrawal ? (
+                        {isOrganizerOwner && player.withdrawal_status === 'requested' && onApproveWithdrawal ? (
                           <button
                             type="button"
                             onClick={() => onApproveWithdrawal(player)}
@@ -181,7 +185,7 @@ export function TournamentPlayersTab({
                             Approve WD
                           </button>
                         ) : null}
-                        {player.withdrawal_status === 'requested' && onDeclineWithdrawal ? (
+                        {isOrganizerOwner && player.withdrawal_status === 'requested' && onDeclineWithdrawal ? (
                           <button
                             type="button"
                             onClick={() => onDeclineWithdrawal(player)}
@@ -193,7 +197,7 @@ export function TournamentPlayersTab({
                             Decline WD
                           </button>
                         ) : null}
-                        {player.paid_registration && onRefundPlayer ? (
+                        {isOrganizerOwner && player.paid_registration && onRefundPlayer ? (
                           player.is_registration_refunded ? (
                             <span className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-white/12 bg-white/5 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
                               Refunded
@@ -211,14 +215,16 @@ export function TournamentPlayersTab({
                             </button>
                           )
                         ) : null}
-                        <button
-                          type="button"
-                          onClick={() => onOpenDeletePlayerDialog(player)}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-                          aria-label={`Remove ${player.user?.blader_name ?? 'blader'}`}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </button>
+                        {isOrganizerOwner ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDeletePlayerDialog(player)}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
+                            aria-label={`Remove ${player.user?.blader_name ?? 'blader'}`}
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   ) : null}

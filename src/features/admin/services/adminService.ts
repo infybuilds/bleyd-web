@@ -575,6 +575,9 @@ export type AdminUserPayment = {
   amount_bz: string
   reference: string
   description: string | null
+  actor_name: string | null
+  actor_kind: 'child' | 'user'
+  funding_account_name: string | null
   tournament: { id: number; title: string } | null
   created_at: string | null
 }

@@ -30,6 +30,8 @@ export type WalletTransaction = {
   reference: string
   notes: string | null
   actor_name: string | null
+  actor_kind: 'child' | 'user'
+  funding_account_name: string | null
   counterparty_name: string | null
   tournament: { id: number; title: string } | null
   description: string | null
@@ -114,6 +116,8 @@ export type AdminWalletTransaction = {
   reference: string
   notes: string | null
   actor_name: string | null
+  actor_kind: 'child' | 'user'
+  funding_account_name: string | null
   counterparty_name: string | null
   tournament: { id: number; title: string } | null
   description: string | null

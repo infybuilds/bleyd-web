@@ -705,3 +705,40 @@ export async function migrateAdminChild(childId: number, email: string) {
     throw new Error(resolveApiErrorMessage(error, 'Unable to migrate child profile.'))
   }
 }
+
+export type AuditLogEntry = {
+  id: number
+  actor_user_id: number | null
+  actor_name: string | null
+  actor_role: string | null
+  is_admin_action: boolean
+  action: string
+  subject_type: string | null
+  subject_id: number | null
+  metadata: Record<string, unknown> | null
+  created_at: string | null
+}
+
+export type FetchAuditLogsParams = {
+  scope?: 'all' | 'admin'
+  action?: string
+  perPage?: number
+}
+
+export async function fetchAuditLogs(
+  params: FetchAuditLogsParams = {},
+): Promise<AuditLogEntry[]> {
+  try {
+    const response = await apiAxios.get<{ data: AuditLogEntry[] }>('/admin/audit-logs', {
+      params: {
+        scope: params.scope && params.scope !== 'all' ? params.scope : undefined,
+        action: params.action?.trim() || undefined,
+        per_page: params.perPage ?? 50,
+      },
+    })
+
+    return response.data.data ?? []
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load audit logs.'))
+  }
+}

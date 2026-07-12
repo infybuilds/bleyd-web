@@ -507,6 +507,11 @@ export function AdminWalletPage() {
                             <td className="px-3 py-3 text-sm text-white">
                               <p>{item.user?.blader_name ?? `User #${item.user_id}`}</p>
                               <p className="text-xs text-white/45">{item.user?.email ?? ''}</p>
+                              {item.user_notes ? (
+                                <p className="mt-1 max-w-[240px] text-xs italic text-white/55" title={item.user_notes}>
+                                  “{item.user_notes}”
+                                </p>
+                              ) : null}
                             </td>
                             <td className="px-3 py-3 text-sm text-white/75">
                               <p>{item.gcash_account_name}</p>
@@ -716,6 +721,11 @@ export function AdminWalletPage() {
                 />
                 <span>to {approvalTarget?.gcash_mobile_number ?? 'N/A'}</span>
               </div>
+              {approvalTarget?.user_notes ? (
+                <p className="mt-1.5 text-xs italic text-white/60">
+                  Player note: “{approvalTarget.user_notes}”
+                </p>
+              ) : null}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">

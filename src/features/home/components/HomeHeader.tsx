@@ -560,7 +560,8 @@ export function HomeHeader({
               aria-label={`Wallet balance ${walletBalanceBz} BZ`}
               className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-bleyd-accent/25 bg-bleyd-accent/6 px-2.5 text-bleyd-accent transition hover:border-bleyd-accent/55 hover:bg-bleyd-accent/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
             >
-              <Wallet className="size-3.5 shrink-0" aria-hidden="true" />
+              {/* BZ coin icon (from BleydzAmount) carries the wallet meaning — a second Wallet
+                  glyph here was redundant; the chip's link + aria-label keep it identifiable. */}
               <BleydzAmount
                 value={walletBalanceBz}
                 className="font-display text-[11px] font-semibold uppercase tracking-[0.1em]"

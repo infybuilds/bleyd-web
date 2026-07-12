@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CalendarDays, Loader2, Lock, MapPin, UserRoundPlus } from 'lucide-react'
+import { Loader2, Lock, MapPin, UserRoundPlus } from 'lucide-react'
 
 import { Button } from '../../../components/ui/button'
 import {
@@ -551,21 +551,18 @@ export function ChildProfileDialog({
                 <label htmlFor="child-profile-birthday" className="text-xs uppercase tracking-[0.14em] text-white/65">
                   Birthday
                 </label>
-                <div className="relative">
-                  <Input
-                    id="child-profile-birthday"
-                    name="birthday"
-                    type="date"
-                    value={form.birthday}
-                    onChange={(event) => updateField('birthday', event.target.value)}
-                    required
-                    max={today}
-                    autoComplete="bday"
-                    aria-invalid={Boolean(fieldErrors.birthday)}
-                    className="border-white/12 bg-white/[0.03] pr-10 text-white"
-                  />
-                  <CalendarDays className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-white/45" aria-hidden="true" />
-                </div>
+                <Input
+                  id="child-profile-birthday"
+                  name="birthday"
+                  type="date"
+                  value={form.birthday}
+                  onChange={(event) => updateField('birthday', event.target.value)}
+                  required
+                  max={today}
+                  autoComplete="bday"
+                  aria-invalid={Boolean(fieldErrors.birthday)}
+                  className="border-white/12 bg-white/[0.03] text-white [color-scheme:dark]"
+                />
                 {fieldErrors.birthday ? (
                   <p className="text-xs text-amber-200" aria-live="polite">{fieldErrors.birthday}</p>
                 ) : null}

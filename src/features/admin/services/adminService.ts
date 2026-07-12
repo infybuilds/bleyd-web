@@ -639,6 +639,22 @@ export async function fetchAdminUserTournaments(userId: number) {
   }
 }
 
+// PRD-35: admin view of a player's wallet balance (spendable + on-hold).
+export type AdminUserWallet = {
+  balance_bz: string
+  available_bz: string
+  reserved_bz: string
+}
+
+export async function fetchAdminUserWallet(userId: number): Promise<AdminUserWallet> {
+  try {
+    const response = await apiAxios.get<DataEnvelope<AdminUserWallet>>(`/admin/users/${userId}/wallet`)
+    return response.data.data
+  } catch (error) {
+    throw new Error(resolveApiErrorMessage(error, 'Unable to load player wallet balance.'))
+  }
+}
+
 // PRD-30: admin manually credits/debits a player's wallet. Attribution + audit handled server-side.
 export type WalletAdjustmentDirection = 'credit' | 'debit'
 

@@ -80,6 +80,7 @@ export type TournamentResource = {
     id?: number | null
     status?: string | null
     checked_in_at?: string | null
+    withdrawal_status?: 'none' | 'requested' | 'approved' | 'declined' | null
   } | null
   viewer_can_open?: boolean | null
   viewer_can_delete?: boolean | null
@@ -168,6 +169,10 @@ export type TournamentPlayerResource = {
   group_number?: number | null
   final_rank?: number | null
   checked_in_at?: string | null
+  withdrawal_status?: 'none' | 'requested' | 'approved' | 'declined' | null
+  withdrawal_requested_at?: string | null
+  withdrawal_reason?: string | null
+  withdrawal_reviewed_at?: string | null
   payment_proof_path?: string | null
   payment_proof_url?: string | null
   user?: {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { BleydzAmount } from '../../../components/branding/BleydzCoin'
 import { Card, CardContent } from '../../../components/ui/card'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../../components/ui/dialog'
 import { TournamentRegistrationDialog } from './TournamentRegistrationDialog'
 
 type TournamentViewerAccessCardProps = {
@@ -56,6 +57,8 @@ export function TournamentViewerAccessCard({
   onDeclineInvite,
 }: TournamentViewerAccessCardProps) {
   const [isRegistrationDialogOpen, setIsRegistrationDialogOpen] = useState(false)
+  // PRD-28: confirm before requesting withdrawal.
+  const [isWithdrawConfirmOpen, setIsWithdrawConfirmOpen] = useState(false)
   const parsedFeeAmount = Number(feeAmountBz ?? 0)
   const feeLabel = Number.isFinite(parsedFeeAmount) && parsedFeeAmount > 0
     ? parsedFeeAmount.toFixed(2)
@@ -134,15 +137,45 @@ export function TournamentViewerAccessCard({
           {canWithdrawFromTournament ? (
             <button
               type="button"
-              onClick={() => {
-                void onWithdrawTournament()
-              }}
+              onClick={() => setIsWithdrawConfirmOpen(true)}
               disabled={isWithdrawing}
               className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f2b36f]/60 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
-              {isWithdrawing ? 'Withdrawing…' : 'Withdraw'}
+              {isWithdrawing ? 'Requesting…' : 'Request Withdrawal'}
             </button>
           ) : null}
+          <Dialog open={isWithdrawConfirmOpen} onOpenChange={setIsWithdrawConfirmOpen}>
+            <DialogContent className="border-white/10 bg-[#050909] text-white sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Request withdrawal?</DialogTitle>
+              </DialogHeader>
+              <p className="text-sm text-white/70">
+                Are you sure you are requesting to withdraw from this tournament? The organizer must
+                approve your request; if you paid, your fee is refunded on approval.
+              </p>
+              <DialogFooter>
+                <button
+                  type="button"
+                  onClick={() => setIsWithdrawConfirmOpen(false)}
+                  className="h-9 rounded-sm border border-white/12 bg-white/5 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-white/70"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isWithdrawing}
+                  onClick={() => {
+                    void onWithdrawTournament().then((ok) => {
+                      if (ok) setIsWithdrawConfirmOpen(false)
+                    })
+                  }}
+                  className="h-9 rounded-sm border border-[#f2b36f]/60 bg-[#f2b36f]/90 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-black disabled:cursor-wait disabled:opacity-60"
+                >
+                  {isWithdrawing ? 'Requesting…' : 'Confirm'}
+                </button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
           {canAcceptInvite ? (
             <>
               <button

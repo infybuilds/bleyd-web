@@ -356,6 +356,58 @@ export async function deleteTournamentPlayer(
   })
 }
 
+// PRD-28: a player requests to withdraw (organizer must approve) instead of instant removal.
+export async function requestTournamentWithdrawal(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/players/${playerId}/withdrawal-request`,
+    { method: 'POST', token, body: {} },
+  )
+
+  return response.data
+}
+
+export async function cancelTournamentWithdrawalRequest(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/players/${playerId}/withdrawal-request`,
+    { method: 'DELETE', token },
+  )
+
+  return response.data
+}
+
+export async function approveTournamentWithdrawal(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  await apiRequest(`/tournaments/${idOrSlug}/players/${playerId}/withdrawal-request/approve`, {
+    method: 'POST',
+    token,
+    body: {},
+  })
+}
+
+export async function declineTournamentWithdrawal(
+  idOrSlug: string,
+  playerId: number,
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/players/${playerId}/withdrawal-request/decline`,
+    { method: 'POST', token, body: {} },
+  )
+
+  return response.data
+}
+
 // PRD-17: organizer approves (charging the fee) or declines a pending join request.
 export async function approveTournamentPlayer(
   idOrSlug: string,

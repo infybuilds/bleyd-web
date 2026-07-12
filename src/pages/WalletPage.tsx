@@ -647,6 +647,12 @@ export function WalletPage() {
                       <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
                         <div className="min-w-0">
                           <p className="text-sm text-white">{item.description ?? formatWalletTransactionCategory(item.category)}</p>
+                          {item.actor_kind === 'child' && item.actor_name ? (
+                            <p className="text-[11px] text-bleyd-accent/80">
+                              {item.actor_name}
+                              {item.funding_account_name ? ` · funded by ${item.funding_account_name}` : ''}
+                            </p>
+                          ) : null}
                           <p className="text-xs text-white/45">{item.reference}</p>
                           <p className="text-xs text-white/55">{formatDateTime(item.created_at)}</p>
                         </div>

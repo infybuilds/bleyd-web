@@ -245,7 +245,15 @@ export function AdminPlayerDetailPage() {
                           <td className={cn('px-3 py-3 text-sm', row.type === 'credit' ? 'text-bleyd-accent' : 'text-[#f2b36f]')}>
                             {row.type === 'credit' ? '+' : '−'}{row.amount_bz} BZ
                           </td>
-                          <td className="px-3 py-3 text-sm text-white/70">{row.tournament?.title ?? row.description ?? '—'}</td>
+                          <td className="px-3 py-3 text-sm text-white/70">
+                            <p>{row.tournament?.title ?? row.description ?? '—'}</p>
+                            {row.actor_kind === 'child' && row.actor_name ? (
+                              <p className="mt-0.5 text-[11px] text-bleyd-accent/80">
+                                {row.actor_name}
+                                {row.funding_account_name ? ` · funded by ${row.funding_account_name}` : ''}
+                              </p>
+                            ) : null}
+                          </td>
                           <td className="px-3 py-3 text-xs text-white/55">{row.reference}</td>
                           <td className="px-3 py-3 text-sm text-white/60">{formatDateTime(row.created_at)}</td>
                         </tr>

@@ -306,6 +306,16 @@ export function CreateTournamentPage() {
       return
     }
 
+    // PRD-26: a banner image and a full region/province/city are required to create a tournament.
+    if (!(bannerFile instanceof File)) {
+      setSubmitError('A banner image is required to create a tournament.')
+      return
+    }
+    if (!regionId || !provinceId || !cityId) {
+      setSubmitError('Select a region, province, and city to create a tournament.')
+      return
+    }
+
     if (isSubmitting) {
       return
     }
@@ -717,7 +727,7 @@ export function CreateTournamentPage() {
 
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                    Tournament Banner
+                    Tournament Banner <span className="text-bleyd-accent">*</span>
                   </span>
                   <input
                     type="file"
@@ -729,7 +739,7 @@ export function CreateTournamentPage() {
                     className="h-10 w-full rounded-sm border border-bleyd-accent/25 bg-[#042426]/70 px-3 text-sm text-white placeholder:text-white/36 outline-none transition focus:border-bleyd-accent/65 focus:ring-2 focus:ring-bleyd-accent/25"
                   />
                   <p className="mt-1 text-[11px] text-white/50">
-                    Optional. PNG/JPG/WebP up to 5MB.
+                    Required. PNG/JPG/WebP up to 5MB.
                   </p>
                   {bannerFile ? (
                     <p className="mt-1 text-[11px] text-white/60">{bannerFile.name}</p>
@@ -738,7 +748,7 @@ export function CreateTournamentPage() {
 
                 <div className="space-y-2 rounded-sm border border-white/10 bg-black/30 p-3">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
-                    Tournament Location
+                    Tournament Location <span className="text-bleyd-accent">*</span>
                   </p>
                   <div className="grid gap-2 lg:grid-cols-3">
                     <label className="block">

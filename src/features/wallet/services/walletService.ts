@@ -65,8 +65,9 @@ export type WalletWithdrawal = {
   fee_rate_percent: string
   fee_bz: string
   net_bz: string
-  gcash_account_name: string
-  gcash_mobile_number: string
+  bank_name: string
+  account_name: string
+  account_number: string
   user_notes: string | null
   admin_notes: string | null
   status: 'pending' | 'approved' | 'rejected' | 'cancelled'
@@ -292,8 +293,9 @@ export async function fetchWalletWithdrawalReceipt(receiptUrl: string) {
 
 export async function submitWalletWithdrawal(payload: {
   amount_bz: string
-  gcash_account_name: string
-  gcash_mobile_number: string
+  bank_name: string
+  account_name: string
+  account_number: string
   user_notes?: string | null
 }) {
   try {

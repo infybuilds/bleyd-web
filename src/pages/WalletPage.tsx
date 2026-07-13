@@ -26,38 +26,13 @@ import { cn } from '../utils/cn'
 
 const emptyWithdrawalForm = {
   amount_bz: '',
-  gcash_account_name: '',
-  gcash_mobile_number: '',
+  bank_name: '',
+  account_name: '',
+  account_number: '',
   user_notes: '',
 }
 
 type WithdrawalFormValues = typeof emptyWithdrawalForm
-
-function normalizePhMobileLocal(value: string) {
-  const digits = value.replace(/\D/g, '')
-
-  if (digits.startsWith('639')) {
-    return digits.slice(2, 12)
-  }
-
-  if (digits.startsWith('09')) {
-    return digits.slice(1, 11)
-  }
-
-  if (digits.startsWith('9')) {
-    return digits.slice(0, 10)
-  }
-
-  return digits.slice(0, 10)
-}
-
-function toApiPhMobile(localMobile: string) {
-  return `+63${normalizePhMobileLocal(localMobile)}`
-}
-
-function isValidPhMobile(localMobile: string) {
-  return /^9\d{9}$/.test(normalizePhMobileLocal(localMobile))
-}
 
 function formatDateTime(value?: string | null) {
   if (!value) return 'N/A'
@@ -128,14 +103,23 @@ export function WalletPage() {
         errors.amount_bz = `Minimum withdrawal is ${minimumWithdrawalBz.toFixed(2)} BZ.`
       }
 
-      if (!values.gcash_account_name.trim()) {
-        errors.gcash_account_name = 'Enter the GCash account name.'
-      } else if (values.gcash_account_name.trim().length < 2) {
-        errors.gcash_account_name = 'GCash account name is too short.'
+      if (!values.bank_name.trim()) {
+        errors.bank_name = 'Enter the exact bank or e-wallet name.'
+      } else if (values.bank_name.trim().length < 2) {
+        errors.bank_name = 'Bank or e-wallet name is too short.'
       }
 
-      if (!isValidPhMobile(values.gcash_mobile_number)) {
-        errors.gcash_mobile_number = 'Enter a valid Philippine mobile number.'
+      if (!values.account_name.trim()) {
+        errors.account_name = 'Enter the account name.'
+      } else if (values.account_name.trim().length < 2) {
+        errors.account_name = 'Account name is too short.'
+      }
+
+      const accountNumber = values.account_number.trim()
+      if (!accountNumber) {
+        errors.account_number = 'Enter the account number.'
+      } else if (accountNumber.length < 5 || accountNumber.length > 34) {
+        errors.account_number = 'Account number must be 5 to 34 characters.'
       }
 
       return errors
@@ -144,8 +128,9 @@ export function WalletPage() {
       try {
         await submitWalletWithdrawal({
           amount_bz: values.amount_bz,
-          gcash_account_name: values.gcash_account_name.trim(),
-          gcash_mobile_number: toApiPhMobile(values.gcash_mobile_number),
+          bank_name: values.bank_name.trim(),
+          account_name: values.account_name.trim(),
+          account_number: values.account_number.trim(),
           user_notes: values.user_notes.trim() || null,
         })
 
@@ -494,48 +479,59 @@ export function WalletPage() {
                     ) : null}
                   </div>
                   <div className="space-y-1.5">
-                    <label htmlFor="withdrawal-gcash-mobile" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">GCash Mobile</label>
-                    <div className="flex overflow-hidden rounded-sm border border-white/15 bg-black/30 focus-within:border-bleyd-accent/50">
-                      <span className="inline-flex items-center border-r border-white/10 bg-white/5 px-3 text-sm font-semibold text-white/75">
-                        +63
-                      </span>
-                      <input
-                        id="withdrawal-gcash-mobile"
-                        name="gcash_mobile_number"
-                        inputMode="numeric"
-                        autoComplete="tel-national"
-                        value={withdrawalFormik.values.gcash_mobile_number}
-                        onChange={(e) => withdrawalFormik.setFieldValue(
-                          'gcash_mobile_number',
-                          normalizePhMobileLocal(e.target.value),
-                        )}
-                        onBlur={withdrawalFormik.handleBlur}
-                        placeholder="9XXXXXXXXX"
-                        maxLength={10}
-                        className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none"
-                      />
-                    </div>
-                    <p className="text-[11px] text-white/45">Use format +639XXXXXXXXX.</p>
-                    {(withdrawalFormik.touched.gcash_mobile_number || showWithdrawalErrors) && withdrawalFormik.errors.gcash_mobile_number ? (
-                      <p className="text-[11px] text-red-300">{withdrawalFormik.errors.gcash_mobile_number}</p>
+                    <label htmlFor="withdrawal-bank-name" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Bank / E-wallet Name</label>
+                    <input
+                      id="withdrawal-bank-name"
+                      name="bank_name"
+                      value={withdrawalFormik.values.bank_name}
+                      onChange={withdrawalFormik.handleChange}
+                      onBlur={withdrawalFormik.handleBlur}
+                      placeholder="e.g. GCash, Maya, BPI"
+                      aria-invalid={withdrawalFormik.touched.bank_name && withdrawalFormik.errors.bank_name ? 'true' : 'false'}
+                      className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none"
+                    />
+                    {(withdrawalFormik.touched.bank_name || showWithdrawalErrors) && withdrawalFormik.errors.bank_name ? (
+                      <p className="text-[11px] text-red-300">{withdrawalFormik.errors.bank_name}</p>
                     ) : null}
                   </div>
                 </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="withdrawal-gcash-name" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">GCash Account Name</label>
-                  <input
-                    id="withdrawal-gcash-name"
-                    name="gcash_account_name"
-                    value={withdrawalFormik.values.gcash_account_name}
-                    onChange={withdrawalFormik.handleChange}
-                    onBlur={withdrawalFormik.handleBlur}
-                    aria-invalid={withdrawalFormik.touched.gcash_account_name && withdrawalFormik.errors.gcash_account_name ? 'true' : 'false'}
-                    className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none"
-                  />
-                  {(withdrawalFormik.touched.gcash_account_name || showWithdrawalErrors) && withdrawalFormik.errors.gcash_account_name ? (
-                    <p className="text-[11px] text-red-300">{withdrawalFormik.errors.gcash_account_name}</p>
-                  ) : null}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label htmlFor="withdrawal-account-name" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Account Name</label>
+                    <input
+                      id="withdrawal-account-name"
+                      name="account_name"
+                      value={withdrawalFormik.values.account_name}
+                      onChange={withdrawalFormik.handleChange}
+                      onBlur={withdrawalFormik.handleBlur}
+                      aria-invalid={withdrawalFormik.touched.account_name && withdrawalFormik.errors.account_name ? 'true' : 'false'}
+                      className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none"
+                    />
+                    {(withdrawalFormik.touched.account_name || showWithdrawalErrors) && withdrawalFormik.errors.account_name ? (
+                      <p className="text-[11px] text-red-300">{withdrawalFormik.errors.account_name}</p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="withdrawal-account-number" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Account Number</label>
+                    <input
+                      id="withdrawal-account-number"
+                      name="account_number"
+                      inputMode="numeric"
+                      value={withdrawalFormik.values.account_number}
+                      onChange={withdrawalFormik.handleChange}
+                      onBlur={withdrawalFormik.handleBlur}
+                      placeholder="Bank account or e-wallet number"
+                      aria-invalid={withdrawalFormik.touched.account_number && withdrawalFormik.errors.account_number ? 'true' : 'false'}
+                      className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder-white/30 focus:border-bleyd-accent/50 focus:outline-none"
+                    />
+                    {(withdrawalFormik.touched.account_number || showWithdrawalErrors) && withdrawalFormik.errors.account_number ? (
+                      <p className="text-[11px] text-red-300">{withdrawalFormik.errors.account_number}</p>
+                    ) : null}
+                  </div>
                 </div>
+                <p className="rounded-sm border border-white/10 bg-white/5 px-3 py-2 text-[11px] leading-relaxed text-white/55">
+                  Enter the <span className="font-semibold text-white/75">exact</span> online bank or e-wallet name — including network banks, rural banks, and the like. If the bank or e-wallet name cannot be identified, your request will be rejected immediately.
+                </p>
                 <div className="space-y-1.5">
                   <label htmlFor="withdrawal-notes" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Notes</label>
                   <textarea
@@ -734,7 +730,7 @@ export function WalletPage() {
               <p className="rounded-sm border border-white/10 bg-white/5 p-3 text-sm text-white/60">{receiptImageError}</p>
             ) : receiptImageUrl ? (
               <div className="overflow-hidden rounded-sm border border-white/10 bg-black/40">
-                <img src={receiptImageUrl} alt="GCash payout receipt" className="max-h-[55vh] w-full object-contain" />
+                <img src={receiptImageUrl} alt="Payout receipt" className="max-h-[55vh] w-full object-contain" />
               </div>
             ) : (
               <p className="rounded-sm border border-white/10 bg-white/5 p-3 text-sm text-white/60">Receipt image is not available.</p>

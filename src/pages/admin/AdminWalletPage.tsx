@@ -506,7 +506,7 @@ export function AdminWalletPage() {
                       <thead>
                         <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/90">
                           <th className="px-3 py-2.5">Player</th>
-                          <th className="px-3 py-2.5">GCash</th>
+                          <th className="px-3 py-2.5">Bank / E-wallet</th>
                           <th className="px-3 py-2.5">Amount</th>
                           <th className="px-3 py-2.5">Net</th>
                           <th className="px-3 py-2.5">Status</th>
@@ -527,8 +527,9 @@ export function AdminWalletPage() {
                               ) : null}
                             </td>
                             <td className="px-3 py-3 text-sm text-white/75">
-                              <p>{item.gcash_account_name}</p>
-                              <p className="text-xs text-white/45">{item.gcash_mobile_number}</p>
+                              <p>{item.bank_name}</p>
+                              <p className="text-xs text-white/60">{item.account_name}</p>
+                              <p className="text-xs text-white/45">{item.account_number}</p>
                             </td>
                             <td className="px-3 py-3 text-sm text-white">{item.amount_bz} BZ</td>
                             <td className="px-3 py-3 text-sm text-white/75">
@@ -732,7 +733,7 @@ export function AdminWalletPage() {
                   iconClassName="size-3"
                   suffixClassName="tracking-[0.14em]"
                 />
-                <span>to {approvalTarget?.gcash_mobile_number ?? 'N/A'}</span>
+                <span>to {approvalTarget?.bank_name ?? 'N/A'} · {approvalTarget?.account_number ?? 'N/A'}</span>
               </div>
               {approvalTarget?.user_notes ? (
                 <p className="mt-1.5 text-xs italic text-white/60">

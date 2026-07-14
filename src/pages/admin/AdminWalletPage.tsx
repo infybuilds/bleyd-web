@@ -130,24 +130,6 @@ const defaultApprovalForm = {
   admin_notes: '',
 }
 
-function normalizePhMobileLocal(value: string) {
-  const digits = value.replace(/\D/g, '')
-
-  if (digits.startsWith('639')) return digits.slice(2, 12)
-  if (digits.startsWith('09')) return digits.slice(1, 11)
-  if (digits.startsWith('9')) return digits.slice(0, 10)
-
-  return digits.slice(0, 10)
-}
-
-function toApiPhMobile(localMobile: string) {
-  return `+63${normalizePhMobileLocal(localMobile)}`
-}
-
-function isValidPhMobile(localMobile: string) {
-  return /^9\d{9}$/.test(normalizePhMobileLocal(localMobile))
-}
-
 function formatDateTime(value?: string | null) {
   if (!value) return 'N/A'
   const parsed = new Date(value)
@@ -296,17 +278,6 @@ export function AdminWalletPage() {
   async function handleApproveWithdrawal() {
     if (!approvalTarget || actioningId !== null) return
 
-    // PRD-39: sender mobile is optional now — only validate the format when one is entered.
-    if (approvalForm.payout_sender_mobile && !isValidPhMobile(approvalForm.payout_sender_mobile)) {
-      toast({
-        title: 'Invalid sender mobile number',
-        description: 'Enter a Philippine mobile number in the format +639XXXXXXXXX.',
-        variant: 'destructive',
-        duration: 6000,
-      })
-      return
-    }
-
     if (!approvalForm.payout_reference.trim()) {
       toast({
         title: 'Reference required',
@@ -332,10 +303,10 @@ export function AdminWalletPage() {
 
     try {
       await approveAdminWalletWithdrawal(approvalTarget.id, {
-        payout_sender_name: approvalForm.payout_sender_name.trim() || null,
-        payout_sender_mobile: approvalForm.payout_sender_mobile
-          ? toApiPhMobile(approvalForm.payout_sender_mobile)
-          : null,
+        // PRD-51 (PRD-39): sender name/mobile removed from the payout process —
+        // the GCash reference + receipt + admin notes are the record of record.
+        payout_sender_name: null,
+        payout_sender_mobile: null,
         payout_reference: approvalForm.payout_reference.trim(),
         admin_notes: approvalForm.admin_notes.trim() || null,
         payout_receipt: approvalReceipt,
@@ -845,19 +816,6 @@ export function AdminWalletPage() {
                   Player note: “{approvalTarget.user_notes}”
                 </p>
               ) : null}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Sender name <span className="text-white/35">(optional)</span></label>
-                <input value={approvalForm.payout_sender_name} onChange={(event) => setApprovalForm((current) => ({ ...current, payout_sender_name: event.target.value }))} className="w-full rounded-sm border border-white/15 bg-black/30 px-3 py-2 text-sm text-white focus:border-bleyd-accent/50 focus:outline-none" />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">Sender mobile <span className="text-white/35">(optional)</span></label>
-                <div className="flex overflow-hidden rounded-sm border border-white/15 bg-black/30 focus-within:border-bleyd-accent/50">
-                  <span className="inline-flex items-center border-r border-white/10 bg-white/5 px-3 text-sm font-semibold text-white/75">+63</span>
-                  <input inputMode="numeric" value={approvalForm.payout_sender_mobile} onChange={(event) => setApprovalForm((current) => ({ ...current, payout_sender_mobile: normalizePhMobileLocal(event.target.value) }))} placeholder="9XXXXXXXXX" maxLength={10} className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none" />
-                </div>
-              </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">

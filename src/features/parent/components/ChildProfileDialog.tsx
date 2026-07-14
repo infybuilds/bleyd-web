@@ -561,7 +561,7 @@ export function ChildProfileDialog({
                   max={today}
                   autoComplete="bday"
                   aria-invalid={Boolean(fieldErrors.birthday)}
-                  className="border-white/12 bg-white/[0.03] text-white [color-scheme:dark]"
+                  className="border-white/12 bg-white/[0.03] text-white [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:ml-2 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-80 [&::-webkit-calendar-picker-indicator]:transition hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
                 />
                 {fieldErrors.birthday ? (
                   <p className="text-xs text-amber-200" aria-live="polite">{fieldErrors.birthday}</p>

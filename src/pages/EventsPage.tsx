@@ -51,6 +51,7 @@ type TournamentRow = {
   requireCheckIn: boolean
   checkInDuration: number | null
   checkInAdminOnly: boolean
+  feeLabel: string
   viewerPlayerStatus: string | null
   viewerCheckedInAt: string | null
   viewerCanOpen: boolean | null
@@ -99,6 +100,9 @@ type TournamentResource = {
     require_check_in?: boolean
     check_in_duration?: number | null
     check_in_admin_only?: boolean
+    fee_type?: string | null
+    fee_amount?: number | string | null
+    require_payment?: boolean
   } | null
   viewer_player?: {
     id?: number | null
@@ -167,6 +171,13 @@ function normalizeStatusKey(raw?: string | null) {
 
 const tournamentListCollator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
 
+function resolveFeeLabel(registration: TournamentResource['registration']): string {
+  const amount = Number(registration?.fee_amount ?? 0)
+  const isPaid = registration?.require_payment === true && Number.isFinite(amount) && amount > 0
+
+  return isPaid ? `${amount.toFixed(2)} BZ` : 'Free'
+}
+
 function toTournamentRow(resource: TournamentResource): TournamentRow {
   const statusKey = normalizeStatusKey(resource.status)
 
@@ -191,6 +202,7 @@ function toTournamentRow(resource: TournamentResource): TournamentRow {
         ? resource.registration.check_in_duration
         : null,
     checkInAdminOnly: resource.registration?.check_in_admin_only === true,
+    feeLabel: resolveFeeLabel(resource.registration),
     viewerPlayerStatus: resource.viewer_player?.status?.trim().toLowerCase() || null,
     viewerCheckedInAt: resource.viewer_player?.checked_in_at || null,
     viewerCanOpen: typeof resource.viewer_can_open === 'boolean' ? resource.viewer_can_open : null,
@@ -266,6 +278,13 @@ function TournamentCard({
               </p>
               <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-white/55">
                 Bladers: {formatPlayerCap(item.playersCount, item.maxPlayers)}
+              </p>
+              <p
+                className={`mt-1 text-[11px] font-semibold uppercase tracking-[0.1em] ${
+                  item.feeLabel === 'Free' ? 'text-bleyd-accent/80' : 'text-[#f2b36f]'
+                }`}
+              >
+                {item.feeLabel === 'Free' ? 'Free entry' : `Fee: ${item.feeLabel}`}
               </p>
               <div className="mt-2 grid gap-1.5 text-xs text-white/58 md:hidden">
                 <span className="inline-flex items-center gap-1.5">

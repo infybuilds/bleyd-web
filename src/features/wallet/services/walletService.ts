@@ -130,6 +130,7 @@ export type AdminWalletTransactionFilters = {
   type?: 'credit' | 'debit'
   user_id?: number
   reference?: string
+  search?: string
   from?: string
   to?: string
   per_page?: number
@@ -327,6 +328,7 @@ export async function fetchAdminWalletTransactions(filters: AdminWalletTransacti
     if (filters.type) params.type = filters.type
     if (filters.user_id) params.user_id = filters.user_id
     if (filters.reference) params.reference = filters.reference
+    if (filters.search) params.search = filters.search
     if (filters.from) params.from = filters.from
     if (filters.to) params.to = filters.to
 

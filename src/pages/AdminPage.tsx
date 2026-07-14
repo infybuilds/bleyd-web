@@ -107,6 +107,7 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
   const [rankingBoards, setRankingBoards] = useState<RankingBoardItem[]>([])
   const [selectedBoardId, setSelectedBoardId] = useState<number | null>(null)
   const [players, setPlayers] = useState<PlayerItem[]>([])
+  const [rankingSearch, setRankingSearch] = useState('')
   const [directoryUsers, setDirectoryUsers] = useState<AdminUserItem[]>([])
   const [directoryTotal, setDirectoryTotal] = useState(0)
   const [directorySearch, setDirectorySearch] = useState('')
@@ -209,6 +210,39 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
       window.clearTimeout(handle)
     }
   }, [directorySearch])
+
+  // Debounced ranking-scores search. Skips the first run since the initial
+  // board load already fetches the unfiltered leaderboard on mount. The active
+  // board is read from a ref so board switches (handled by handleBoardChange)
+  // don't re-trigger this effect or force it into the dependency array.
+  const selectedBoardIdRef = useRef(selectedBoardId)
+  selectedBoardIdRef.current = selectedBoardId
+  const didMountRankingSearch = useRef(false)
+  useEffect(() => {
+    if (!didMountRankingSearch.current) {
+      didMountRankingSearch.current = true
+      return
+    }
+
+    const boardId = selectedBoardIdRef.current
+    if (boardId === null) {
+      return
+    }
+
+    const handle = window.setTimeout(() => {
+      setIsBoardLoading(true)
+      fetchAdminPlayers(boardId, rankingSearch)
+        .then((playerData) => setPlayers(playerData))
+        .catch((error) =>
+          setFeedbackMessage(error instanceof Error ? error.message : 'Unable to load players.'),
+        )
+        .finally(() => setIsBoardLoading(false))
+    }, 300)
+
+    return () => {
+      window.clearTimeout(handle)
+    }
+  }, [rankingSearch])
 
   async function handleReview(requestId: number, status: 'approved' | 'declined') {
     if (actioningRequestId !== null) {
@@ -380,7 +414,7 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
     setSelectedBoardId(boardId)
     setIsBoardLoading(true)
     try {
-      const playerData = await fetchAdminPlayers(boardId)
+      const playerData = await fetchAdminPlayers(boardId, rankingSearch)
       setPlayers(playerData)
     } catch (error) {
       setFeedbackMessage(error instanceof Error ? error.message : 'Unable to load players.')
@@ -1253,11 +1287,26 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                         )}
 
                         {/* Ranking scores (leaderboard) — distinct from the directory above */}
-                        <div className="flex items-center gap-2 border-b border-t border-white/8 px-3 py-2.5 sm:px-4">
-                          <Trophy className="size-4 text-bleyd-accent" aria-hidden="true" />
-                          <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/80">
-                            Ranking Scores
-                          </span>
+                        <div className="flex flex-col gap-2 border-b border-t border-white/8 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                          <div className="flex items-center gap-2">
+                            <Trophy className="size-4 text-bleyd-accent" aria-hidden="true" />
+                            <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-white/80">
+                              Ranking Scores
+                            </span>
+                          </div>
+                          <label className="flex h-9 w-full items-center gap-2 rounded-sm border border-white/10 bg-black/20 px-3 text-white/70 sm:w-72">
+                            <Search className="size-4 text-bleyd-accent/80" aria-hidden="true" />
+                            <input
+                              type="search"
+                              name="admin-ranking-search"
+                              autoComplete="off"
+                              aria-label="Search ranking scores by blader name or email"
+                              placeholder="Search player to edit points…"
+                              value={rankingSearch}
+                              onChange={(event) => setRankingSearch(event.target.value)}
+                              className="w-full bg-transparent text-sm text-white placeholder:text-white/35 focus:outline-none"
+                            />
+                          </label>
                         </div>
 
                         {rankingBoards.length > 1 ? (
@@ -1286,7 +1335,11 @@ export function AdminPanelContent({ section: activeSection }: AdminPanelContentP
                         {isLoading || isBoardLoading ? (
                           <div className="px-4 py-5 text-sm text-white/72">Loading players…</div>
                         ) : players.length === 0 ? (
-                          <div className="px-4 py-5 text-sm text-white/66">No ranked players found.</div>
+                          <div className="px-4 py-5 text-sm text-white/66">
+                            {rankingSearch.trim()
+                              ? `No players match "${rankingSearch.trim()}".`
+                              : 'No ranked players found.'}
+                          </div>
                         ) : (
                           <>
                           <div className="overflow-x-auto">

@@ -510,8 +510,9 @@ export async function fetchAdminRankingBoards() {
   }
 }
 
-export async function fetchAdminPlayers(boardId: number) {
+export async function fetchAdminPlayers(boardId: number, search?: string) {
   try {
+    const trimmedSearch = search?.trim()
     const response = await apiAxios.get<DataEnvelope<PlayerItem[]>>(
       `/admin/rankings/boards/${boardId}/scores`,
       {
@@ -519,6 +520,7 @@ export async function fetchAdminPlayers(boardId: number) {
           sort_by: 'rank_position',
           sort_dir: 'asc',
           per_page: 100,
+          ...(trimmedSearch ? { search: trimmedSearch } : {}),
         },
       },
     )

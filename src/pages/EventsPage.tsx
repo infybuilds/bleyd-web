@@ -270,9 +270,16 @@ function TournamentCard({
               />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-white/92">
-                {item.title}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-white/92">
+                  {item.title}
+                </p>
+                {item.viewerPlayerId !== null ? (
+                  <span className="shrink-0 rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-bleyd-accent">
+                    Joined
+                  </span>
+                ) : null}
+              </div>
               <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-bleyd-accent/80">
                 {item.formatLabel}
               </p>

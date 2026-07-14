@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
-import { canSuperviseTournaments, getAccountOwnerUserId } from '../../auth/policies/authPolicy'
+import { canSuperviseTournaments, getAccountOwnerUserId, isChildProfileActive } from '../../auth/policies/authPolicy'
 import { routePaths } from '../../../routes/route-paths'
 import { useAppSelector } from '../../../store/hooks'
 import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
@@ -509,6 +509,8 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const canDeleteTournament = Boolean(
     idOrSlug &&
       authSession.token &&
+      // A child profile is a normal player: never expose organizer delete (PRD-44).
+      !isChildProfileActive(authSession) &&
       tournament?.viewer_can_delete === true,
   )
 

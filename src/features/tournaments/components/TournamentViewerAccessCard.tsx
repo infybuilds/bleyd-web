@@ -25,6 +25,8 @@ type TournamentViewerAccessCardProps = {
   canWithdrawFromTournament: boolean
   isWithdrawing: boolean
   onWithdrawTournament: () => Promise<boolean>
+  withdrawalStatus: string
+  onCancelWithdrawalRequest: () => Promise<boolean | void>
   canAcceptInvite: boolean
   isAcceptingInvite: boolean
   onAcceptInvite: () => Promise<boolean>
@@ -51,6 +53,8 @@ export function TournamentViewerAccessCard({
   canWithdrawFromTournament,
   isWithdrawing,
   onWithdrawTournament,
+  withdrawalStatus,
+  onCancelWithdrawalRequest,
   canAcceptInvite,
   isAcceptingInvite,
   onAcceptInvite,
@@ -143,6 +147,23 @@ export function TournamentViewerAccessCard({
             >
               {isWithdrawing ? 'Requesting…' : 'Request Withdrawal'}
             </button>
+          ) : null}
+          {withdrawalStatus === 'requested' ? (
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#f2b36f]">
+                Withdrawal requested — awaiting organizer approval
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void onCancelWithdrawalRequest()
+                }}
+                disabled={isWithdrawing}
+                className="inline-flex h-9 w-full items-center justify-center rounded-sm border border-white/15 bg-white/5 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white/75 transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              >
+                {isWithdrawing ? 'Cancelling…' : 'Cancel request'}
+              </button>
+            </div>
           ) : null}
           <Dialog open={isWithdrawConfirmOpen} onOpenChange={setIsWithdrawConfirmOpen}>
             <DialogContent className="border-white/10 bg-[#050909] text-white sm:max-w-md">

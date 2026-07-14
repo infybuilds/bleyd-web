@@ -372,11 +372,26 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       tournament?.registration?.require_check_in !== true,
   )
 
+  const hasPendingWithdrawalRequest = tournament?.viewer_player?.withdrawal_status === 'requested'
+
+  // A registered player may back out before the tournament starts. checked_in_at
+  // only blocks this when check-in is actually required; otherwise it's an
+  // auto-stamped bookkeeping value (PRD-45). Hidden once a request is pending
+  // (the cancel affordance shows instead).
+  const canWithdrawFromTournament = Boolean(
+    tournament?.viewer_player?.id &&
+      !isTournamentStarted &&
+      !hasPendingWithdrawalRequest &&
+      (!requiresCheckIn || !viewerPlayerCheckedInAt),
+  )
+
   const showViewerAccessCard = Boolean(
     viewerAccessMessage ||
       canSelfCheckIn ||
       canRegisterToTournament ||
       canAcceptInvite ||
+      canWithdrawFromTournament ||
+      hasPendingWithdrawalRequest ||
       (authSession.capabilities.can_access_admin_panel && !isOrganizerOwner && !tournament?.viewer_player?.id),
   )
 
@@ -1433,8 +1448,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       isRegisteringTournament,
       registerErrorMessage,
       onRegisterTournament: handleRegisterTournament,
-      canWithdrawFromTournament:
-        !!tournament?.viewer_player?.id && !viewerPlayerCheckedInAt && !isTournamentStarted,
+      canWithdrawFromTournament,
       isWithdrawing,
       onWithdrawTournament: handleWithdrawTournament,
       onCancelWithdrawalRequest: handleCancelWithdrawalRequest,

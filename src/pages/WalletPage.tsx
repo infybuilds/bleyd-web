@@ -446,7 +446,7 @@ export function WalletPage() {
         </section>
 
         <section className="grid gap-3 lg:grid-cols-[0.9fr_1.1fr]">
-          <Card>
+          <Card className="min-w-0">
             <CardHeader className="border-b border-white/8">
               <div className="flex items-center gap-2">
                 <Landmark className="size-4 text-bleyd-accent" aria-hidden="true" />
@@ -567,7 +567,7 @@ export function WalletPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="min-w-0">
             <CardHeader className="border-b border-white/8">
               <div className="flex items-center gap-2">
                 <History className="size-4 text-bleyd-accent" aria-hidden="true" />

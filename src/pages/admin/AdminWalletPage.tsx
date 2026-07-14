@@ -88,6 +88,29 @@ function formatCategoryLabel(category: string) {
     .join(' ')
 }
 
+// Owner cell: surface the child initiator when a transaction was initiated by a
+// child profile, noting the parent wallet the funds came from (PRD-49). The API
+// already returns actor_name/actor_kind/funding_account_name.
+function LedgerOwner({ row }: { row: AdminWalletTransaction }) {
+  if (row.actor_kind === 'child' && row.actor_name) {
+    return (
+      <div className="space-y-0.5">
+        <div className="flex items-center gap-1.5">
+          <span>{row.actor_name}</span>
+          <span className="rounded-sm border border-white/15 bg-white/5 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/60">
+            Child
+          </span>
+        </div>
+        {row.funding_account_name ? (
+          <div className="text-[11px] text-white/45">funded by {row.funding_account_name}</div>
+        ) : null}
+      </div>
+    )
+  }
+
+  return <>{row.counterparty_name ?? `User #${row.user_id}`}</>
+}
+
 function formatFeeRateDisplay(value: string) {
   const parsed = Number.parseFloat(value)
   if (Number.isNaN(parsed)) return '0.00'
@@ -717,7 +740,7 @@ export function AdminWalletPage() {
                         {ledgerRows.map((row) => (
                           <tr key={row.id}>
                             <td className="px-3 py-3 text-xs text-white/70">{formatCategoryLabel(row.category)}</td>
-                            <td className="px-3 py-3 text-sm text-white">{row.counterparty_name ?? `User #${row.user_id}`}</td>
+                            <td className="px-3 py-3 text-sm text-white"><LedgerOwner row={row} /></td>
                             <td className="px-3 py-3 text-sm text-white/70">{row.tournament?.title ?? '—'}</td>
                             <td className={cn('px-3 py-3 text-sm', row.type === 'credit' ? 'text-bleyd-accent' : 'text-[#f2b36f]')}>
                               {row.type === 'credit' ? '+' : '−'}{row.amount_bz} BZ
@@ -756,7 +779,7 @@ export function AdminWalletPage() {
                         return (
                           <tr key={row.id}>
                             <td className="px-3 py-3 text-sm text-white">{row.tournament?.title ?? '—'}</td>
-                            <td className="px-3 py-3 text-sm text-white/70">{row.counterparty_name ?? `User #${row.user_id}`}</td>
+                            <td className="px-3 py-3 text-sm text-white/70"><LedgerOwner row={row} /></td>
                             <td className="px-3 py-3 text-sm text-white">{row.amount_bz} BZ</td>
                             <td className="px-3 py-3">
                               <Badge tone={isFree ? 'muted' : 'accent'}>{isFree ? 'Free' : 'Paid'}</Badge>

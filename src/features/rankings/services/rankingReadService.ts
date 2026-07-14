@@ -63,6 +63,9 @@ type RankingScoreFilters = {
   sortBy: string
   sortDir: 'asc' | 'desc'
   includeUnranked: boolean
+  regionId: number | null
+  provinceId: number | null
+  cityId: number | null
 }
 
 export type FetchRankingBoardsOptions = Partial<RankingBoardFilters> & {
@@ -140,6 +143,9 @@ async function requestRankingBoardScores(
     sort_by: filters.sortBy,
     sort_dir: filters.sortDir,
     include_unranked: filters.includeUnranked ? 1 : undefined,
+    region_id: filters.regionId ?? undefined,
+    province_id: filters.provinceId ?? undefined,
+    city_id: filters.cityId ?? undefined,
   })
 
   const response = await apiRequest<ScoresEnvelope>(
@@ -179,6 +185,9 @@ export function getRankingBoardScoresQueryOptions(
     sortBy: options.sortBy?.trim() || 'points',
     sortDir: options.sortDir === 'asc' ? 'asc' : 'desc',
     includeUnranked: options.includeUnranked === true,
+    regionId: options.regionId ?? null,
+    provinceId: options.provinceId ?? null,
+    cityId: options.cityId ?? null,
   }
 
   return queryOptions({

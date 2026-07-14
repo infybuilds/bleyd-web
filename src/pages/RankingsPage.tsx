@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { ChevronDown, Search, Trophy } from 'lucide-react'
 
 import logoOnly from '../assets/branding/logo-only.png'
+import { LocationFilter, type LocationFilterValue } from '../components/filters/LocationFilter'
 import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -184,6 +185,7 @@ export function RankingsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [sortMode, setSortMode] = useState<RankingSortMode>('official_rank')
+  const [locationFilter, setLocationFilter] = useState<LocationFilterValue>({ regionId: null, provinceId: null, cityId: null })
   const [selectedProfile, setSelectedProfile] = useState<BladerProfileData | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
 
@@ -220,6 +222,9 @@ export function RankingsPage() {
           sortDir: 'desc',
           includeUnranked: true,
           perPage: MAX_RANKING_PLAYERS,
+          regionId: locationFilter.regionId,
+          provinceId: locationFilter.provinceId,
+          cityId: locationFilter.cityId,
           signal: controller.signal,
         })
 
@@ -249,7 +254,13 @@ export function RankingsPage() {
     return () => {
       controller.abort()
     }
-  }, [isRankingsRouteActive, reloadKey])
+  }, [
+    isRankingsRouteActive,
+    reloadKey,
+    locationFilter.regionId,
+    locationFilter.provinceId,
+    locationFilter.cityId,
+  ])
 
   const visibleRows = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase()
@@ -368,6 +379,11 @@ export function RankingsPage() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-2 pt-3">
+                <LocationFilter
+                  value={locationFilter}
+                  onChange={setLocationFilter}
+                  className="border-b border-white/8 pb-2"
+                />
                 {isLoading ? (
                   <div className="rounded-sm border border-white/8 bg-black/15 p-2" aria-label="Loading rankings">
                     <div className="max-h-[65vh] min-h-[360px] overflow-y-auto pr-1">

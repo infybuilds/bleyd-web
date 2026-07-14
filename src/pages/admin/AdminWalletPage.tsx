@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, CreditCard, Landmark, ListOrdered, Save, Settings, Trophy, Upload, Wallet, X } from 'lucide-react'
+import { Check, CreditCard, Landmark, ListOrdered, Save, Search, Settings, Trophy, Upload, Wallet, X } from 'lucide-react'
 
 import { BleydzAmount } from '../../components/branding/BleydzCoin'
 import { Badge } from '../../components/ui/badge'
@@ -34,6 +34,36 @@ const LEDGER_CATEGORIES = [
   { value: 'top_up', label: 'Top-up' },
   { value: 'withdrawal', label: 'Withdrawal' },
 ] as const
+
+type LedgerPeriod = 'all' | 'today' | 'month' | 'year'
+
+const LEDGER_PERIODS: ReadonlyArray<{ value: LedgerPeriod; label: string }> = [
+  { value: 'all', label: 'All time' },
+  { value: 'today', label: 'Daily' },
+  { value: 'month', label: 'Monthly' },
+  { value: 'year', label: 'Yearly' },
+]
+
+// Resolve a preset into an inclusive [from, to] date range (YYYY-MM-DD) that the
+// admin wallet endpoint filters on via whereDate. Anchored to the local "now".
+function computeLedgerRange(period: LedgerPeriod): { from?: string; to?: string } {
+  if (period === 'all') {
+    return {}
+  }
+
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const toIso = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  const today = toIso(now)
+
+  if (period === 'today') {
+    return { from: today, to: today }
+  }
+  if (period === 'month') {
+    return { from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`, to: today }
+  }
+  return { from: `${now.getFullYear()}-01-01`, to: today }
+}
 
 const defaultOverview: AdminWalletOverview = {
   wallets_total: 0,
@@ -127,6 +157,8 @@ export function AdminWalletPage() {
   const [minimumWithdrawalBz, setMinimumWithdrawalBz] = useState('50.00')
   const [ledgerRows, setLedgerRows] = useState<AdminWalletTransaction[]>([])
   const [ledgerCategory, setLedgerCategory] = useState<string>('all')
+  const [ledgerSearch, setLedgerSearch] = useState('')
+  const [ledgerPeriod, setLedgerPeriod] = useState<LedgerPeriod>('all')
   const [creationRows, setCreationRows] = useState<AdminWalletTransaction[]>([])
   const [isLoadingLedger, setIsLoadingLedger] = useState(false)
   const [withdrawalFilter, setWithdrawalFilter] = useState<WalletWithdrawal['status'] | 'all'>('pending')
@@ -172,19 +204,24 @@ export function AdminWalletPage() {
     void loadWalletAdminData(withdrawalFilter)
   }, [loadWalletAdminData, withdrawalFilter])
 
-  const loadLedger = useCallback(async (category: string) => {
-    setIsLoadingLedger(true)
-    try {
-      const rows = await fetchAdminWalletTransactions(
-        category === 'all' ? {} : { category },
-      )
-      setLedgerRows(rows)
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to load wallet ledger.')
-    } finally {
-      setIsLoadingLedger(false)
-    }
-  }, [])
+  const loadLedger = useCallback(
+    async (category: string, search: string, period: LedgerPeriod) => {
+      setIsLoadingLedger(true)
+      try {
+        const rows = await fetchAdminWalletTransactions({
+          ...(category === 'all' ? {} : { category }),
+          ...(search.trim() ? { search: search.trim() } : {}),
+          ...computeLedgerRange(period),
+        })
+        setLedgerRows(rows)
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : 'Unable to load wallet ledger.')
+      } finally {
+        setIsLoadingLedger(false)
+      }
+    },
+    [],
+  )
 
   const loadCreations = useCallback(async () => {
     setIsLoadingLedger(true)
@@ -199,12 +236,24 @@ export function AdminWalletPage() {
   }, [])
 
   useEffect(() => {
-    if (activeTab === 'ledger') {
-      void loadLedger(ledgerCategory)
-    } else if (activeTab === 'creations') {
+    if (activeTab === 'creations') {
       void loadCreations()
+      return
     }
-  }, [activeTab, ledgerCategory, loadLedger, loadCreations])
+    if (activeTab !== 'ledger') {
+      return
+    }
+
+    // Debounced so typing in the name search doesn't fire a request per keystroke;
+    // category/period changes are debounced too (harmless, keeps one code path).
+    const handle = window.setTimeout(() => {
+      void loadLedger(ledgerCategory, ledgerSearch, ledgerPeriod)
+    }, 300)
+
+    return () => {
+      window.clearTimeout(handle)
+    }
+  }, [activeTab, ledgerCategory, ledgerSearch, ledgerPeriod, loadLedger, loadCreations])
 
   function handleFilterChange(nextFilter: WalletWithdrawal['status'] | 'all') {
     setWithdrawalFilter(nextFilter)
@@ -596,20 +645,53 @@ export function AdminWalletPage() {
             </CardInset>
           ) : activeTab === 'ledger' ? (
             <div className="flex flex-1 flex-col gap-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {LEDGER_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.value}
+                      type="button"
+                      onClick={() => setLedgerCategory(cat.value)}
+                      className={cn(
+                        'rounded-sm border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]',
+                        ledgerCategory === cat.value
+                          ? 'border-bleyd-accent/55 bg-bleyd-accent/12 text-bleyd-accent'
+                          : 'border-white/10 bg-white/5 text-white/60',
+                      )}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+                <label className="flex h-9 w-full items-center gap-2 rounded-sm border border-white/10 bg-black/20 px-3 text-white/70 sm:w-64">
+                  <Search className="size-4 text-bleyd-accent/80" aria-hidden="true" />
+                  <input
+                    type="search"
+                    name="admin-ledger-search"
+                    autoComplete="off"
+                    aria-label="Search transactions by player name or email"
+                    placeholder="Search player name or email…"
+                    value={ledgerSearch}
+                    onChange={(event) => setLedgerSearch(event.target.value)}
+                    className="w-full bg-transparent text-sm text-white placeholder:text-white/35 focus:outline-none"
+                  />
+                </label>
+              </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {LEDGER_CATEGORIES.map((cat) => (
+                <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/45">Period:</span>
+                {LEDGER_PERIODS.map((period) => (
                   <button
-                    key={cat.value}
+                    key={period.value}
                     type="button"
-                    onClick={() => setLedgerCategory(cat.value)}
+                    onClick={() => setLedgerPeriod(period.value)}
                     className={cn(
                       'rounded-sm border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]',
-                      ledgerCategory === cat.value
+                      ledgerPeriod === period.value
                         ? 'border-bleyd-accent/55 bg-bleyd-accent/12 text-bleyd-accent'
                         : 'border-white/10 bg-white/5 text-white/60',
                     )}
                   >
-                    {cat.label}
+                    {period.label}
                   </button>
                 ))}
               </div>

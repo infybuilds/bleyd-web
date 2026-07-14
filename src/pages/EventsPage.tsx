@@ -24,6 +24,7 @@ import {
   fetchAuthProfile,
   refreshAuthProfile,
 } from '../features/auth/services/authService'
+import { LocationFilter, type LocationFilterValue } from '../components/filters/LocationFilter'
 import { TournamentBanner } from '../features/tournaments/components/TournamentBanner'
 import { formatPlayerCap } from '../features/tournaments/utils/playerCap'
 import { routePaths } from '../routes/route-paths'
@@ -352,6 +353,7 @@ export function EventsPage() {
   const [isLoadingTournaments, setIsLoadingTournaments] = useState(true)
   const [tournamentsError, setTournamentsError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [locationFilter, setLocationFilter] = useState<LocationFilterValue>({ regionId: null, provinceId: null, cityId: null })
   const [visibleSortMode, setVisibleSortMode] = useState<TournamentVisibleSortMode>('starts_at')
   const [activeTab, setActiveTab] = useState<TournamentTab>('upcoming')
   const [currentPage, setCurrentPage] = useState(1)
@@ -429,6 +431,16 @@ export function EventsPage() {
             params.set('search', trimmedSearch)
           }
 
+          if (locationFilter.regionId) {
+            params.set('region_id', String(locationFilter.regionId))
+          }
+          if (locationFilter.provinceId) {
+            params.set('province_id', String(locationFilter.provinceId))
+          }
+          if (locationFilter.cityId) {
+            params.set('city_id', String(locationFilter.cityId))
+          }
+
           const response = await apiRequest<DataEnvelope<TournamentResource[]>>(
             `/tournaments?${params.toString()}`,
             {
@@ -473,7 +485,17 @@ export function EventsPage() {
       window.clearTimeout(timeoutId)
       controller.abort()
     }
-  }, [activeTab, authSession.token, authSession.userId, currentPage, reloadKey, searchQuery])
+  }, [
+    activeTab,
+    authSession.token,
+    authSession.userId,
+    currentPage,
+    reloadKey,
+    searchQuery,
+    locationFilter.regionId,
+    locationFilter.provinceId,
+    locationFilter.cityId,
+  ])
 
   const isAuthenticated = authSession.isAuthenticated
 
@@ -879,6 +901,14 @@ export function EventsPage() {
                       </button>
                     ))}
                   </div>
+                  <LocationFilter
+                    value={locationFilter}
+                    onChange={(next) => {
+                      setLocationFilter(next)
+                      setCurrentPage(1)
+                    }}
+                    className="border-b border-white/8 pb-2"
+                  />
                   <div className="hidden grid-cols-[1.8fr_1fr_1fr_0.8fr_auto] gap-3 border-b border-white/8 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/85 md:grid">
                     <span>Title</span>
                     <span>City</span>

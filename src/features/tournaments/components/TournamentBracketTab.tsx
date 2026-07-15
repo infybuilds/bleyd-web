@@ -57,6 +57,23 @@ type TournamentBracketTabProps = {
 
 type EliminationMode = 'single_elimination' | 'double_elimination'
 
+function formatPlacementLabel(placement: number): string {
+  const mod100 = placement % 100
+  const mod10 = placement % 10
+  const suffix =
+    mod100 >= 11 && mod100 <= 13
+      ? 'th'
+      : mod10 === 1
+        ? 'st'
+        : mod10 === 2
+          ? 'nd'
+          : mod10 === 3
+            ? 'rd'
+            : 'th'
+
+  return `${placement}${suffix} place`
+}
+
 export function TournamentBracketTab({
   formatKey,
   typeLabel,
@@ -353,6 +370,12 @@ export function TournamentBracketTab({
           {resolvedDisplayMatchNumber}
         </span>
 
+        {match.placement_match_for ? (
+          <span className="absolute -top-4 left-0 text-[9px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent/80">
+            {formatPlacementLabel(match.placement_match_for)}
+          </span>
+        ) : null}
+
         <div className="relative space-y-1">
           {renderBracketPlayerRow({
             seedLabel: p1SeedLabel,
@@ -539,6 +562,11 @@ export function TournamentBracketTab({
           matchTopById.has(sourceMatch.id),
         )
 
+        // Placement (consolation) matches carry a label above the box; give them
+        // extra headroom so it never overlaps the match stacked above.
+        const gapBeforeMatch =
+          isSingleEliminationLane && Boolean(match.placement_match_for) ? 24 : baseGapPx
+
         const desiredTopPx =
           visibleIncomingMatches.length > 0
             ? visibleIncomingMatches.reduce(
@@ -549,9 +577,9 @@ export function TournamentBracketTab({
               matchHeightPx / 2
             : index === 0
               ? 0
-              : previousBottomPx + baseGapPx
+              : previousBottomPx + gapBeforeMatch
 
-        const minimumTopPx = index === 0 ? 0 : previousBottomPx + baseGapPx
+        const minimumTopPx = index === 0 ? 0 : previousBottomPx + gapBeforeMatch
         const resolvedTopPx = Math.max(desiredTopPx, minimumTopPx)
 
         matchTopById.set(match.id, resolvedTopPx)

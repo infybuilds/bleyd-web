@@ -1134,7 +1134,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   // PRD-28: organizer approves/declines a player's pending withdrawal request.
   async function handleApproveWithdrawal(playerId: number) {
-    if (!idOrSlug || !authSession.token) {
+    if (!idOrSlug || !authSession.token || !canRemoveBladers) {
       return false
     }
     try {
@@ -1163,7 +1163,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   // PRD-34: organizer refunds a blader's fee while keeping them registered.
   async function handleRefundPlayer(playerId: number) {
-    if (!idOrSlug || !authSession.token) {
+    if (!idOrSlug || !authSession.token || !canRemoveBladers) {
       return false
     }
     try {

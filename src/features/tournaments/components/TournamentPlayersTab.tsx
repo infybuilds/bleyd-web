@@ -220,7 +220,7 @@ export function TournamentPlayersTab({
                             Decline
                           </button>
                         ) : null}
-                        {isOrganizerOwner && !player.is_guest && player.withdrawal_status === 'requested' && onApproveWithdrawal ? (
+                        {isOrganizerOwner && canRemoveBladers && !player.is_guest && player.withdrawal_status === 'requested' && onApproveWithdrawal ? (
                           <button
                             type="button"
                             onClick={() => onApproveWithdrawal(player)}
@@ -244,7 +244,7 @@ export function TournamentPlayersTab({
                             Decline WD
                           </button>
                         ) : null}
-                        {isOrganizerOwner && !player.is_guest && player.paid_registration && onRefundPlayer ? (
+                        {isOrganizerOwner && canRemoveBladers && !player.is_guest && player.paid_registration && onRefundPlayer ? (
                           player.is_registration_refunded ? (
                             <span className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-white/12 bg-white/5 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
                               Refunded

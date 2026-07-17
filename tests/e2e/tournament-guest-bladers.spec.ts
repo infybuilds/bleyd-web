@@ -77,5 +77,14 @@ test.describe('tournament guest bladers', () => {
     await expect(page.getByRole('button', { name: 'Add guest bladers' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Remove guest Completed Guest' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Remove test_player_01' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Refund test_player_01' })).toHaveCount(0)
+  })
+
+  test('completed paid tournaments do not allow the player to back out', async ({ page }) => {
+    await loginThroughUi(page, playerOne)
+    await page.goto('/tournaments/e2e-guest-completed')
+
+    await expect(page.getByText('E2E Completed Guest Cup').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Request Withdrawal' })).toHaveCount(0)
   })
 })

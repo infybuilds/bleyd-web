@@ -60,3 +60,48 @@ test.describe('wallet settings sync', () => {
     }
   })
 })
+
+test('wallet top-up reuses its idempotency key after an ambiguous server failure', async ({ page }) => {
+  const idempotencyKeys: string[] = []
+
+  await page.route('**/wallet/top-ups', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+
+    idempotencyKeys.push(route.request().headers()['idempotency-key'] ?? '')
+
+    if (idempotencyKeys.length === 1) {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'PayMongo response was uncertain.' }),
+      })
+      return
+    }
+
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: {
+          checkout_url: '/wallet',
+        },
+      }),
+    })
+  })
+
+  await loginThroughUi(page, playerOne)
+  await openWalletPage(page)
+  await page.getByPlaceholder('PHP amount').fill('50')
+
+  await page.getByRole('button', { name: 'Top Up via PayMongo' }).click()
+  await expect(page.getByText('PayMongo response was uncertain.', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Top Up via PayMongo' }).click()
+  await expect.poll(() => idempotencyKeys.length).toBe(2)
+
+  expect(idempotencyKeys[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect(idempotencyKeys[1]).toBe(idempotencyKeys[0])
+})

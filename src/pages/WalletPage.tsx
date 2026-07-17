@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFormik } from 'formik'
 import { CreditCard, FileText, History, Landmark, Loader2, Wallet } from 'lucide-react'
 
@@ -16,6 +16,7 @@ import {
   fetchWalletWithdrawals,
   listenForWalletSettingsUpdates,
   submitWalletWithdrawal,
+  WalletTopUpCheckoutError,
   type WalletSummary,
   type WalletTransaction,
   type WalletWithdrawal,
@@ -90,6 +91,7 @@ export function WalletPage() {
   const [reasonTarget, setReasonTarget] = useState<WalletWithdrawal | null>(null)
   const [transactionReceiptTarget, setTransactionReceiptTarget] = useState<WalletTransaction | null>(null)
   const [transactionPage, setTransactionPage] = useState(1)
+  const topUpAttemptRef = useRef<{ amountPhp: string; idempotencyKey: string } | null>(null)
 
   const withdrawalFormik = useFormik<WithdrawalFormValues>({
     initialValues: emptyWithdrawalForm,
@@ -329,13 +331,28 @@ export function WalletPage() {
         throw new Error(`Top-up amount must be at least PHP ${minimumTopUpPhp.toFixed(2)}.`)
       }
 
-      const checkout = await createWalletTopUpCheckout({ amount_php: topUpAmount })
+      const normalizedAmountPhp = amountPhp.toFixed(2)
+      if (topUpAttemptRef.current?.amountPhp !== normalizedAmountPhp) {
+        topUpAttemptRef.current = {
+          amountPhp: normalizedAmountPhp,
+          idempotencyKey: crypto.randomUUID(),
+        }
+      }
+
+      const checkout = await createWalletTopUpCheckout(
+        { amount_php: normalizedAmountPhp },
+        topUpAttemptRef.current.idempotencyKey,
+      )
       if (!checkout.checkout_url) {
         throw new Error('PayMongo did not return a checkout URL.')
       }
 
       window.location.assign(checkout.checkout_url)
     } catch (error) {
+      if (error instanceof WalletTopUpCheckoutError && error.startNewAttempt) {
+        topUpAttemptRef.current = null
+      }
+
       toast({
         title: 'Unable to start checkout',
         description: error instanceof Error ? error.message : 'Unable to start PayMongo checkout.',

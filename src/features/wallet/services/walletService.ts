@@ -1,3 +1,5 @@
+import axios from 'axios'
+
 import { apiAxios } from '../../../services/http/axiosClient'
 import { getApiBaseUrl } from '../../../services/http/client'
 import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
@@ -246,15 +248,38 @@ export async function fetchWalletTopUps() {
   }
 }
 
-export async function createWalletTopUpCheckout(payload: { amount_php: string }) {
+export class WalletTopUpCheckoutError extends Error {
+  readonly startNewAttempt: boolean
+
+  constructor(message: string, startNewAttempt: boolean) {
+    super(message)
+    this.name = 'WalletTopUpCheckoutError'
+    this.startNewAttempt = startNewAttempt
+  }
+}
+
+export async function createWalletTopUpCheckout(
+  payload: { amount_php: string },
+  idempotencyKey: string,
+) {
   try {
     const response = await apiAxios.post<DataEnvelope<WalletTopUp>>(
       '/wallet/top-ups',
       payload,
+      {
+        headers: {
+          'Idempotency-Key': idempotencyKey,
+        },
+      },
     )
     return response.data.data
   } catch (error) {
-    throw new Error(resolveApiErrorMessage(error, 'Unable to start PayMongo checkout.'))
+    const status = axios.isAxiosError(error) ? error.response?.status : undefined
+
+    throw new WalletTopUpCheckoutError(
+      resolveApiErrorMessage(error, 'Unable to start PayMongo checkout.'),
+      status !== undefined && status >= 400 && status < 500,
+    )
   }
 }
 

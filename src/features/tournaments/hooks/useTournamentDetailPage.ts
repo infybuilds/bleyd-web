@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
+import { toast } from '../../../components/ui/toast'
 import { canSuperviseTournaments, getAccountOwnerUserId, isChildProfileActive } from '../../auth/policies/authPolicy'
 import { routePaths } from '../../../routes/route-paths'
 import { useAppSelector } from '../../../store/hooks'
 import { resolveApiErrorMessage } from '../../../utils/resolve-api-error-message'
 import {
   acceptTournamentInvite,
+  addGuestTournamentPlayer,
   assignMatchToStation,
   checkInTournamentPlayer,
   confirmTournamentPlayer,
@@ -123,6 +125,9 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [stationDialogErrorMessage, setStationDialogErrorMessage] = useState<string | null>(null)
   const [isRandomizingSeeds, setIsRandomizingSeeds] = useState(false)
   const [randomizeSeedsError, setRandomizeSeedsError] = useState<string | null>(null)
+  const [isAddGuestDialogOpen, setIsAddGuestDialogOpen] = useState(false)
+  const [isAddingGuest, setIsAddingGuest] = useState(false)
+  const [guestErrorMessage, setGuestErrorMessage] = useState<string | null>(null)
   const isMountedRef = useRef(true)
   const autoGenerationAttemptKeys = useRef<Set<string>>(new Set())
   const activeTab = resolveDetailTab(searchParams.get('tab'))
@@ -458,6 +463,17 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   const playersCount = tournament?.players_count ?? players.length
   const maxPlayers = tournament?.max_players ?? null
+  const canAddGuestBlader = Boolean(
+    isOrganizerOwner &&
+      (tournamentStatusKey === 'draft' ||
+        tournamentStatusKey === 'registration_open' ||
+        tournamentStatusKey === 'registration_closed') &&
+      rounds.length === 0 &&
+      matches.length === 0,
+  )
+  const isGuestRosterFull = Boolean(
+    maxPlayers && maxPlayers > 0 && playersCount >= maxPlayers,
+  )
   const formatLabel = formatLabelFromKey(tournament?.format?.name || formatKey)
   const tournamentTypeLabel = tournament?.type?.name
     ? formatLabelFromKey(tournament.type.name)
@@ -1000,6 +1016,73 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
   }
 
+  function openAddGuestDialog() {
+    if (!canAddGuestBlader || isGuestRosterFull || isAddingGuest) {
+      return
+    }
+
+    setGuestErrorMessage(null)
+    setIsAddGuestDialogOpen(true)
+  }
+
+  function closeAddGuestDialog() {
+    if (isAddingGuest) {
+      return
+    }
+
+    setIsAddGuestDialogOpen(false)
+    setGuestErrorMessage(null)
+  }
+
+  async function handleAddGuest(bladerName: string) {
+    if (
+      !idOrSlug ||
+      !authSession.token ||
+      !canAddGuestBlader ||
+      isGuestRosterFull ||
+      isAddingGuest
+    ) {
+      return false
+    }
+
+    setIsAddingGuest(true)
+    setGuestErrorMessage(null)
+
+    try {
+      const guest = await addGuestTournamentPlayer(
+        idOrSlug,
+        {
+          blader_name: bladerName,
+          category_id: tournament?.category?.id ?? null,
+        },
+        authSession.token,
+      )
+
+      setPlayers((current) => [...current, guest])
+      setTournament((current) =>
+        current
+          ? {
+              ...current,
+              players_count: (current.players_count ?? players.length) + 1,
+            }
+          : current,
+      )
+      setIsAddGuestDialogOpen(false)
+      toast({
+        title: 'Guest blader added',
+        description: `${guest.display_name ?? bladerName.trim()} can now join this tournament.`,
+        variant: 'success',
+      })
+
+      return true
+    } catch (error) {
+      setGuestErrorMessage(resolveApiErrorMessage(error))
+      return false
+    } finally {
+      setIsAddingGuest(false)
+    }
+  }
+
   // PRD-28: player REQUESTS withdrawal (organizer approves); no instant removal. Allowed before
   // start and before check-in. A paid entry is refunded on approval (PRD-13).
   async function handleWithdrawTournament() {
@@ -1333,10 +1416,28 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     setIsDeletingPlayer(true)
     setDeleteErrorMessage(null)
 
+    const playerToDelete = deleteTargetPlayer
+
     try {
-      await deleteTournamentPlayer(idOrSlug, deleteTargetPlayer.id, authSession.token)
-      setPlayers((current) => current.filter((player) => player.id !== deleteTargetPlayer.id))
+      await deleteTournamentPlayer(idOrSlug, playerToDelete.id, authSession.token)
+      setPlayers((current) => current.filter((player) => player.id !== playerToDelete.id))
+      setTournament((current) =>
+        current
+          ? {
+              ...current,
+              players_count: Math.max(0, (current.players_count ?? players.length) - 1),
+            }
+          : current,
+      )
       setDeleteTargetPlayer(null)
+
+      if (playerToDelete.is_guest) {
+        toast({
+          title: 'Guest blader removed',
+          description: `${playerToDelete.display_name ?? playerToDelete.guest_blader_name ?? 'Guest blader'} was removed from the tournament.`,
+          variant: 'success',
+        })
+      }
     } catch (error) {
       setDeleteErrorMessage(resolveApiErrorMessage(error))
     } finally {
@@ -1550,6 +1651,17 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       isRandomizingSeeds,
       randomizeSeedsError,
       onRandomizeSeeds: handleRandomizeSeeds,
+      canAddGuestBlader,
+      isGuestRosterFull,
+      playersCount,
+      maxPlayers,
+      isAddGuestDialogOpen,
+      isAddingGuest,
+      guestErrorMessage,
+      tournamentCategoryLabel: categoryLabel,
+      onOpenAddGuestDialog: openAddGuestDialog,
+      onCloseAddGuestDialog: closeAddGuestDialog,
+      onAddGuest: handleAddGuest,
       deleteTargetPlayer,
       isDeletingPlayer,
       deleteErrorMessage,

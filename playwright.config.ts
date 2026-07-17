@@ -4,8 +4,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
-const baseURL = 'http://127.0.0.1:5173'
-const apiURL = 'http://127.0.0.1:8001/api/v1/rankings/types'
+const baseURL = 'http://127.0.0.1:5183'
+const apiURL = 'http://127.0.0.1:8011/api/v1/rankings/types'
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -37,21 +37,22 @@ export default defineConfig({
       cwd: __dirname,
       url: apiURL,
       timeout: 120_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
     {
-      command: 'npm run dev -- --host 127.0.0.1 --port 5173',
+      command: 'VITE_API_PROXY_TARGET=http://127.0.0.1:8011 npm run dev -- --host 127.0.0.1 --port 5183',
       cwd: __dirname,
       url: baseURL,
       timeout: 120_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
   ],
   projects: [
     {
-      name: 'chromium',
+      name: 'chrome',
       use: {
         ...devices['Desktop Chrome'],
+        channel: 'chrome',
       },
     },
   ],

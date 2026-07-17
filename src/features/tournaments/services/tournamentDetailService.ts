@@ -293,6 +293,23 @@ export async function registerTournament(idOrSlug: string, token?: string | null
   return response.data
 }
 
+export async function addGuestTournamentPlayer(
+  idOrSlug: string,
+  body: { blader_name: string; category_id?: number | null },
+  token?: string | null,
+) {
+  const response = await apiRequest<DataEnvelope<TournamentPlayerResource>>(
+    `/tournaments/${idOrSlug}/guest-players`,
+    {
+      method: 'POST',
+      token,
+      body,
+    },
+  )
+
+  return response.data
+}
+
 // PRD-11-B: invited user accepts an organizer-created invite (charges their own wallet).
 export async function acceptTournamentInvite(
   idOrSlug: string,

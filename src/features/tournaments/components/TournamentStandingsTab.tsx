@@ -18,10 +18,10 @@ function formatModeLabel(mode?: string | null): string {
 
 function formatStandingsCellValue(column: string, value: unknown): string {
   if (column === 'participant' && typeof value === 'object' && value !== null) {
-    return (
-      (value as Record<string, unknown>).blader_name ??
-      `Blader #${String((value as Record<string, unknown>).id ?? '?')}`
-    )
+    const participant = value as Record<string, unknown>
+    const name = participant.display_name ?? participant.blader_name ?? `Blader #${String(participant.id ?? '?')}`
+
+    return participant.is_guest === true ? `${String(name)} (Guest)` : String(name)
   }
 
   if (value === null || value === undefined || value === '') {

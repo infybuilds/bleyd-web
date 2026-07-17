@@ -102,6 +102,10 @@ export type TournamentMatchParticipant = {
   id: number
   user_id?: number | null
   status?: string | null
+  blader_name?: string | null
+  display_name?: string | null
+  participant_type?: 'registered' | 'guest'
+  is_guest?: boolean
 }
 
 export type TournamentMatchResource = {
@@ -136,6 +140,7 @@ export type TournamentMatchResource = {
   } | null
   participant1?: TournamentMatchParticipant | null
   participant2?: TournamentMatchParticipant | null
+  winner_player?: TournamentMatchParticipant | null
 }
 
 export type MatchReportResult = 'p1' | 'p2' | 'draw' | 'bye'
@@ -160,6 +165,10 @@ export type TournamentStationResource = {
 export type TournamentPlayerResource = {
   id: number
   user_id?: number | null
+  participant_type?: 'registered' | 'guest'
+  is_guest?: boolean
+  display_name?: string | null
+  guest_blader_name?: string | null
   seed?: number | null
   status?: string | null
   wins?: number | null

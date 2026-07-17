@@ -38,12 +38,21 @@ export function buildPlayerNameById(players: TournamentPlayerResource[]) {
   const mapping = new Map<number, string>()
 
   players.forEach((player) => {
-    const fallback = player.user_id ? `Blader #${player.user_id}` : `Blader #${player.id}`
-    const label = player.user?.blader_name || fallback
+    const label = getTournamentPlayerDisplayName(player, { includeGuestLabel: true })
     mapping.set(player.id, label)
   })
 
   return mapping
+}
+
+export function getTournamentPlayerDisplayName(
+  player: TournamentPlayerResource,
+  options: { includeGuestLabel?: boolean } = {},
+) {
+  const fallback = player.user_id ? `Blader #${player.user_id}` : `Blader #${player.id}`
+  const name = player.display_name?.trim() || player.user?.blader_name?.trim() || fallback
+
+  return player.is_guest && options.includeGuestLabel ? `${name} (Guest)` : name
 }
 
 export function buildMatchesGroupedByRound(matches: TournamentMatchResource[]) {
@@ -268,7 +277,7 @@ export function getEliminationStandingsRows(
     return {
       id: player.id,
       rank: player.final_rank ?? inferredRankByPlayerId.get(player.id) ?? null,
-      name: player.user?.blader_name || `Blader #${player.user_id ?? player.id}`,
+      name: getTournamentPlayerDisplayName(player, { includeGuestLabel: true }),
       record: `${player.wins ?? 0}-${player.losses ?? 0}-${player.draws ?? 0}`,
       wins: player.wins ?? 0,
       losses: player.losses ?? 0,

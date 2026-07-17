@@ -1,6 +1,7 @@
 import type { TournamentPlayerResource } from '../types/tournamentDetail'
 import { CardInset } from '../../../components/ui/card'
 import { formatLabelFromKey, normalizeFormatKey } from '../utils/tournamentDetail'
+import { TournamentParticipantName } from './TournamentParticipantName'
 
 type TournamentConfirmationsTabProps = {
   players: TournamentPlayerResource[]
@@ -27,13 +28,19 @@ export function TournamentConfirmationsTab({
   onConfirmPendingPlayer,
 }: TournamentConfirmationsTabProps) {
   const registrationPendingPlayers = players.filter(
-    (player) => normalizeFormatKey(player.status) === 'pending',
+    (player) => !player.is_guest && normalizeFormatKey(player.status) === 'pending',
   )
   const checkInPendingPlayers =
     requiresCheckIn && checkInAdminOnly
       ? players.filter(
-          (player) =>
-            normalizeFormatKey(player.status) === 'active' && !player.checked_in_at,
+          (player) => {
+            const status = normalizeFormatKey(player.status)
+
+            return (
+              !player.checked_in_at &&
+              (status === 'active' || (player.is_guest === true && status === 'pending'))
+            )
+          },
         )
       : []
 
@@ -56,9 +63,10 @@ export function TournamentConfirmationsTab({
             <CardInset key={player.id} className="border-white/10">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                    {player.user?.blader_name || `Blader #${player.user_id ?? player.id}`}
-                  </p>
+                  <TournamentParticipantName
+                    player={player}
+                    className="text-sm font-semibold uppercase tracking-[0.12em] text-white"
+                  />
                   <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
                   {player.payment_proof_url ? (
                     <a
@@ -94,9 +102,10 @@ export function TournamentConfirmationsTab({
             <CardInset key={player.id} className="border-white/10">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                    {player.user?.blader_name || `Blader #${player.user_id ?? player.id}`}
-                  </p>
+                  <TournamentParticipantName
+                    player={player}
+                    className="text-sm font-semibold uppercase tracking-[0.12em] text-white"
+                  />
                   <p className="text-xs text-white/62">Status: {formatLabelFromKey(player.status)}</p>
                 </div>
                 <button

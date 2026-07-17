@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, Coins, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Check, Coins, Trash2, UserPlus, X } from 'lucide-react'
 
 import { CardInset } from '../../../components/ui/card'
 import {
@@ -11,6 +11,8 @@ import {
 } from '../../../components/ui/dialog'
 import type { TournamentPlayerResource } from '../types/tournamentDetail'
 import { formatLabelFromKey, normalizeFormatKey } from '../utils/tournamentDetail'
+import { AddGuestBladerDialog } from './AddGuestBladerDialog'
+import { TournamentParticipantName } from './TournamentParticipantName'
 
 type TournamentPlayersTabProps = {
   players: TournamentPlayerResource[]
@@ -22,6 +24,17 @@ type TournamentPlayersTabProps = {
   isRandomizingSeeds: boolean
   randomizeSeedsError: string | null
   onRandomizeSeeds: () => void
+  canAddGuestBlader: boolean
+  isGuestRosterFull: boolean
+  playersCount: number
+  maxPlayers: number | null
+  isAddGuestDialogOpen: boolean
+  isAddingGuest: boolean
+  guestErrorMessage: string | null
+  tournamentCategoryLabel?: string | null
+  onOpenAddGuestDialog: () => void
+  onCloseAddGuestDialog: () => void
+  onAddGuest: (bladerName: string) => Promise<boolean>
   deleteTargetPlayer: TournamentPlayerResource | null
   isDeletingPlayer: boolean
   deleteErrorMessage: string | null
@@ -45,6 +58,17 @@ export function TournamentPlayersTab({
   isRandomizingSeeds,
   randomizeSeedsError,
   onRandomizeSeeds,
+  canAddGuestBlader,
+  isGuestRosterFull,
+  playersCount,
+  maxPlayers,
+  isAddGuestDialogOpen,
+  isAddingGuest,
+  guestErrorMessage,
+  tournamentCategoryLabel,
+  onOpenAddGuestDialog,
+  onCloseAddGuestDialog,
+  onAddGuest,
   deleteTargetPlayer,
   isDeletingPlayer,
   deleteErrorMessage,
@@ -60,14 +84,6 @@ export function TournamentPlayersTab({
 }: TournamentPlayersTabProps) {
   // PRD-34: confirm before refunding a still-registered blader.
   const [refundTarget, setRefundTarget] = useState<TournamentPlayerResource | null>(null)
-  if (players.length === 0) {
-    return (
-      <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
-        No bladers joined this tournament yet.
-      </CardInset>
-    )
-  }
-
   const canRandomizeSeeds =
     canManage &&
     (normalizeFormatKey(tournamentStatusKey) === 'registration_open' ||
@@ -75,18 +91,42 @@ export function TournamentPlayersTab({
 
   return (
     <>
-      {canRandomizeSeeds ? (
+      {canRandomizeSeeds || canAddGuestBlader ? (
         <CardInset className="border-bleyd-accent/20">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-white/65">Randomize seed order before bracket generation.</p>
-            <button
-              type="button"
-              onClick={onRandomizeSeeds}
-              disabled={isRandomizingSeeds}
-              className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isRandomizingSeeds ? 'Randomizing…' : 'Randomize Seeds'}
-            </button>
+            <p className="text-xs text-white/65">
+              Manage walk-ins and seed order before bracket generation.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {canAddGuestBlader ? (
+                <button
+                  type="button"
+                  onClick={onOpenAddGuestDialog}
+                  disabled={isGuestRosterFull}
+                  title={
+                    isGuestRosterFull
+                      ? `Tournament is full (${playersCount}/${maxPlayers})`
+                      : undefined
+                  }
+                  className="inline-flex h-8 items-center justify-center gap-1.5 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/85 px-3 text-xs font-semibold uppercase tracking-[0.1em] text-black transition hover:bg-bleyd-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <UserPlus className="size-3.5" aria-hidden="true" />
+                  {isGuestRosterFull
+                    ? `Tournament full (${playersCount}/${maxPlayers})`
+                    : 'Add guest bladers'}
+                </button>
+              ) : null}
+              {canRandomizeSeeds ? (
+                <button
+                  type="button"
+                  onClick={onRandomizeSeeds}
+                  disabled={isRandomizingSeeds}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/60 bg-bleyd-accent/15 px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:border-bleyd-accent/85 hover:bg-bleyd-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isRandomizingSeeds ? 'Randomizing…' : 'Randomize Seeds'}
+                </button>
+              ) : null}
+            </div>
           </div>
           {randomizeSeedsError ? (
             <p className="mt-1 text-xs text-[#f2b36f]">{randomizeSeedsError}</p>
@@ -94,9 +134,14 @@ export function TournamentPlayersTab({
         </CardInset>
       ) : null}
 
-      <CardInset className="border-white/10 p-0">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
+      {players.length === 0 ? (
+        <CardInset className="border-white/10 px-4 py-8 text-center text-sm text-white/65">
+          No bladers joined this tournament yet.
+        </CardInset>
+      ) : (
+        <CardInset className="border-white/10 p-0">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-white/10 text-left text-xs text-white/85">
             <thead>
               <tr>
                 <th className="whitespace-nowrap px-2.5 py-2 font-semibold uppercase tracking-[0.12em]">
@@ -126,7 +171,7 @@ export function TournamentPlayersTab({
               {players.map((player) => (
                 <tr key={player.id}>
                   <td className="whitespace-nowrap px-2.5 py-2 text-white/82">
-                    {player.user?.blader_name || `Blader #${player.user_id ?? player.id}`}
+                    <TournamentParticipantName player={player} />
                   </td>
                   <td className="whitespace-nowrap px-2.5 py-2 text-white/72">
                     {formatLabelFromKey(player.status)}
@@ -149,31 +194,31 @@ export function TournamentPlayersTab({
                   {canManage ? (
                     <td className="whitespace-nowrap px-2.5 py-2 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {player.status === 'pending' && onApprovePlayer ? (
+                        {!player.is_guest && player.status === 'pending' && onApprovePlayer ? (
                           <button
                             type="button"
                             onClick={() => onApprovePlayer(player)}
                             disabled={actioningPlayerId === player.id}
                             className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/50 bg-bleyd-accent/12 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-bleyd-accent transition hover:bg-bleyd-accent/20 disabled:opacity-50"
-                            aria-label={`Approve ${player.user?.blader_name ?? 'blader'}`}
+                            aria-label={`Approve ${player.display_name ?? player.user?.blader_name ?? 'blader'}`}
                           >
                             <Check className="size-3.5" aria-hidden="true" />
                             {actioningPlayerId === player.id ? '…' : 'Approve'}
                           </button>
                         ) : null}
-                        {player.status === 'pending' && onDeclinePlayer ? (
+                        {!player.is_guest && player.status === 'pending' && onDeclinePlayer ? (
                           <button
                             type="button"
                             onClick={() => onDeclinePlayer(player)}
                             disabled={actioningPlayerId === player.id}
                             className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-[#f2b36f]/45 bg-[#f2b36f]/10 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#f2b36f] transition hover:bg-[#f2b36f]/20 disabled:opacity-50"
-                            aria-label={`Decline ${player.user?.blader_name ?? 'blader'}`}
+                            aria-label={`Decline ${player.display_name ?? player.user?.blader_name ?? 'blader'}`}
                           >
                             <X className="size-3.5" aria-hidden="true" />
                             Decline
                           </button>
                         ) : null}
-                        {isOrganizerOwner && player.withdrawal_status === 'requested' && onApproveWithdrawal ? (
+                        {isOrganizerOwner && !player.is_guest && player.withdrawal_status === 'requested' && onApproveWithdrawal ? (
                           <button
                             type="button"
                             onClick={() => onApproveWithdrawal(player)}
@@ -185,7 +230,7 @@ export function TournamentPlayersTab({
                             Approve WD
                           </button>
                         ) : null}
-                        {isOrganizerOwner && player.withdrawal_status === 'requested' && onDeclineWithdrawal ? (
+                        {isOrganizerOwner && !player.is_guest && player.withdrawal_status === 'requested' && onDeclineWithdrawal ? (
                           <button
                             type="button"
                             onClick={() => onDeclineWithdrawal(player)}
@@ -197,7 +242,7 @@ export function TournamentPlayersTab({
                             Decline WD
                           </button>
                         ) : null}
-                        {isOrganizerOwner && player.paid_registration && onRefundPlayer ? (
+                        {isOrganizerOwner && !player.is_guest && player.paid_registration && onRefundPlayer ? (
                           player.is_registration_refunded ? (
                             <span className="inline-flex h-7 items-center justify-center gap-1 rounded-sm border border-white/12 bg-white/5 px-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/45">
                               Refunded
@@ -215,12 +260,12 @@ export function TournamentPlayersTab({
                             </button>
                           )
                         ) : null}
-                        {isOrganizerOwner ? (
+                        {isOrganizerOwner && (!player.is_guest || canAddGuestBlader) ? (
                           <button
                             type="button"
                             onClick={() => onOpenDeletePlayerDialog(player)}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-red-500/30 bg-red-500/10 text-red-400 transition hover:border-red-500/60 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50"
-                            aria-label={`Remove ${player.user?.blader_name ?? 'blader'}`}
+                            aria-label={`Remove ${player.is_guest ? 'guest ' : ''}${player.display_name ?? player.user?.blader_name ?? 'blader'}`}
                           >
                             <Trash2 className="size-3.5" aria-hidden="true" />
                           </button>
@@ -231,9 +276,25 @@ export function TournamentPlayersTab({
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
-      </CardInset>
+            </table>
+          </div>
+        </CardInset>
+      )}
+
+      <AddGuestBladerDialog
+        open={isAddGuestDialogOpen}
+        isSubmitting={isAddingGuest}
+        errorMessage={guestErrorMessage}
+        categoryLabel={tournamentCategoryLabel}
+        onOpenChange={(open) => {
+          if (open) {
+            onOpenAddGuestDialog()
+          } else {
+            onCloseAddGuestDialog()
+          }
+        }}
+        onSubmit={onAddGuest}
+      />
 
       <Dialog
         open={deleteTargetPlayer !== null}
@@ -248,7 +309,7 @@ export function TournamentPlayersTab({
             <div className="flex items-center gap-2">
               <AlertTriangle className="size-5 text-amber-400" aria-hidden="true" />
               <DialogTitle className="text-sm font-semibold uppercase tracking-[0.12em] text-white">
-                Remove Blader
+                {deleteTargetPlayer?.is_guest ? 'Remove guest blader' : 'Remove Blader'}
               </DialogTitle>
             </div>
           </DialogHeader>
@@ -256,9 +317,12 @@ export function TournamentPlayersTab({
           <p className="text-sm text-white/75">
             Are you sure you want to remove{' '}
             <span className="font-semibold text-white">
-              {deleteTargetPlayer?.user?.blader_name ?? `Blader #${deleteTargetPlayer?.id}`}
+              {deleteTargetPlayer?.display_name ?? deleteTargetPlayer?.user?.blader_name ?? `Blader #${deleteTargetPlayer?.id}`}
             </span>{' '}
-            from this tournament? This action cannot be undone.
+            from this tournament?{' '}
+            {deleteTargetPlayer?.is_guest
+              ? 'This guest has no Bleyd account or wallet transaction to refund.'
+              : 'This action cannot be undone.'}
           </p>
 
           {deleteErrorMessage ? <p className="text-xs text-[#f2b36f]">{deleteErrorMessage}</p> : null}
@@ -279,7 +343,7 @@ export function TournamentPlayersTab({
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-sm border border-red-500/60 bg-red-500/80 px-4 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Trash2 className="size-3.5" aria-hidden="true" />
-              {isDeletingPlayer ? 'Removing…' : 'Remove Blader'}
+              {isDeletingPlayer ? 'Removing…' : deleteTargetPlayer?.is_guest ? 'Remove guest' : 'Remove Blader'}
             </button>
           </DialogFooter>
         </DialogContent>

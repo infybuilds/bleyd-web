@@ -76,5 +76,6 @@ test.describe('tournament guest bladers', () => {
     await expect(page.getByText('2-1-0', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Add guest bladers' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Remove guest Completed Guest' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Remove test_player_01' })).toHaveCount(0)
   })
 })

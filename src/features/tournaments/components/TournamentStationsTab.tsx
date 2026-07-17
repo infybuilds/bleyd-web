@@ -47,17 +47,21 @@ export function TournamentStationsTab({
   matches,
   playerNameById,
   isOrganizerOwner,
+  isTournamentOngoing,
   isStationDialogOpen,
   stationDialogMode,
   editingStation,
   isSavingStation,
   isDeletingStation,
   stationDialogErrorMessage,
+  assigningMatchToStation,
+  stationAssignErrors,
   onOpenCreateStationDialog,
   onOpenEditStationDialog,
   onStationDialogOpenChange,
   onSubmitStationDialog,
   onDeleteStation,
+  onAssignMatchToStation,
 }: TournamentStationsTabProps) {
   const stationMatchGroups = useMemo(() => {
     const next = new Map<number, TournamentMatchResource[]>()
@@ -82,6 +86,34 @@ export function TournamentStationsTab({
 
     return next
   }, [matches])
+
+  const assignableMatches = useMemo(
+    () =>
+      matches
+        .filter((match) => {
+          const status = normalizeFormatKey(match.status)
+
+          return (
+            match.station_id == null &&
+            match.is_bye !== true &&
+            (status === 'pending' || status === 'ongoing') &&
+            match.participant1_id != null &&
+            match.participant2_id != null
+          )
+        })
+        .sort((left, right) => {
+          const roundDifference =
+            (left.round?.round_number ?? Number.MAX_SAFE_INTEGER) -
+            (right.round?.round_number ?? Number.MAX_SAFE_INTEGER)
+
+          if (roundDifference !== 0) {
+            return roundDifference
+          }
+
+          return (left.match_number ?? left.id) - (right.match_number ?? right.id)
+        }),
+    [matches],
+  )
 
   const canCreateStations = isOrganizerOwner
 
@@ -172,7 +204,58 @@ export function TournamentStationsTab({
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-3 text-xs italic text-white/40">No assigned match yet.</p>
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs italic text-white/40">No assigned match yet.</p>
+                    {canCreateStations && isTournamentOngoing ? (
+                      <label className="block space-y-1.5">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-white/55">
+                          Assign ready match
+                        </span>
+                        <select
+                          aria-label={`Assign match to ${station.name || `Station ${station.id}`}`}
+                          value=""
+                          onChange={(event) => {
+                            const matchId = Number(event.target.value)
+                            if (Number.isInteger(matchId) && matchId > 0) {
+                              onAssignMatchToStation(station.id, matchId)
+                            }
+                          }}
+                          disabled={
+                            station.is_active === false ||
+                            assigningMatchToStation !== null ||
+                            assignableMatches.length === 0
+                          }
+                          className="h-9 w-full rounded-md border border-white/14 bg-black/35 px-2 text-xs text-white outline-none transition focus:border-bleyd-accent/55 focus:ring-2 focus:ring-bleyd-accent/25 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <option value="">
+                            {assignableMatches.length === 0
+                              ? 'No ready matches available'
+                              : 'Select a match…'}
+                          </option>
+                          {assignableMatches.map((match) => {
+                            const round = match.round?.round_number
+                            const matchNumber = match.match_number ?? match.id
+                            const participant1 = resolveMatchParticipantName(match, playerNameById, 1)
+                            const participant2 = resolveMatchParticipantName(match, playerNameById, 2)
+                            const prefix = round != null
+                              ? `Round ${round} · Match ${matchNumber}`
+                              : `Match ${matchNumber}`
+
+                            return (
+                              <option key={match.id} value={match.id}>
+                                {prefix} · {participant1} vs {participant2}
+                              </option>
+                            )
+                          })}
+                        </select>
+                      </label>
+                    ) : null}
+                    {stationAssignErrors[station.id] ? (
+                      <p className="text-xs text-[#f2b36f]" role="alert">
+                        {stationAssignErrors[station.id]}
+                      </p>
+                    ) : null}
+                  </div>
                 )}
               </div>
 

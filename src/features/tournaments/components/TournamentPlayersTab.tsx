@@ -21,6 +21,7 @@ type TournamentPlayersTabProps = {
   canManage: boolean
   // Owner-only: refund, removal, and withdrawal approve/decline stay gated on ownership.
   isOrganizerOwner: boolean
+  canRemoveBladers: boolean
   isRandomizingSeeds: boolean
   randomizeSeedsError: string | null
   onRandomizeSeeds: () => void
@@ -55,6 +56,7 @@ export function TournamentPlayersTab({
   tournamentStatusKey,
   canManage,
   isOrganizerOwner,
+  canRemoveBladers,
   isRandomizingSeeds,
   randomizeSeedsError,
   onRandomizeSeeds,
@@ -260,7 +262,7 @@ export function TournamentPlayersTab({
                             </button>
                           )
                         ) : null}
-                        {isOrganizerOwner && (!player.is_guest || canAddGuestBlader) ? (
+                        {isOrganizerOwner && canRemoveBladers ? (
                           <button
                             type="button"
                             onClick={() => onOpenDeletePlayerDialog(player)}

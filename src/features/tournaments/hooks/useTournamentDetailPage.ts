@@ -471,6 +471,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       rounds.length === 0 &&
       matches.length === 0,
   )
+  const canRemoveBladers = canAddGuestBlader
   const isGuestRosterFull = Boolean(
     maxPlayers && maxPlayers > 0 && playersCount >= maxPlayers,
   )
@@ -830,7 +831,12 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }
 
   async function handleAssignMatchToStation(stationId: number, matchId: number) {
-    if (!idOrSlug || !authSession.token || assigningMatchToStation !== null) {
+    if (
+      !idOrSlug ||
+      !authSession.token ||
+      !canManageTournament ||
+      assigningMatchToStation !== null
+    ) {
       return
     }
 
@@ -1361,6 +1367,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }
 
   function openDeletePlayerDialog(player: TournamentPlayerResource) {
+    if (!canRemoveBladers) {
+      return
+    }
+
     setDeleteErrorMessage(null)
     setDeleteTargetPlayer(player)
   }
@@ -1409,7 +1419,13 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }
 
   async function handleDeletePlayer() {
-    if (!idOrSlug || !authSession.token || !deleteTargetPlayer || isDeletingPlayer) {
+    if (
+      !idOrSlug ||
+      !authSession.token ||
+      !canRemoveBladers ||
+      !deleteTargetPlayer ||
+      isDeletingPlayer
+    ) {
       return
     }
 
@@ -1648,6 +1664,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       // money actions (refund, removal, withdrawal approve/decline) stay owner-only.
       canManage: canManageTournament,
       isOrganizerOwner,
+      canRemoveBladers,
       isRandomizingSeeds,
       randomizeSeedsError,
       onRandomizeSeeds: handleRandomizeSeeds,

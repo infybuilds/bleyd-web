@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, MapPin, Search } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Globe2, Lock, MapPin, Search } from 'lucide-react'
 
 import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { Badge } from '../components/ui/badge'
@@ -38,6 +38,7 @@ type TournamentRow = {
   id: string
   title: string
   statusKey: string
+  isPrivate: boolean
   city: string
   dateLabel: string
   timeLabel: string
@@ -87,6 +88,7 @@ type TournamentResource = {
   slug?: string | null
   title?: string | null
   status?: string | null
+  visibility?: 'public' | 'private' | null
   starts_at?: string | null
   banner_url?: string | null
   players_count?: number | null
@@ -186,6 +188,7 @@ function toTournamentRow(resource: TournamentResource): TournamentRow {
     id: String(resource.slug ?? resource.id),
     title: resource.title?.trim() || 'Untitled Tournament',
     statusKey,
+    isPrivate: resource.visibility === 'private',
     city: resource.city?.name || (resource.city_id ? `City #${resource.city_id}` : 'TBA'),
     dateLabel: formatDateLabel(resource.starts_at),
     timeLabel: formatTimeLabel(resource.starts_at),
@@ -280,6 +283,17 @@ function TournamentCard({
                     Joined
                   </span>
                 ) : null}
+                {item.isPrivate ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-amber-400/45 bg-amber-300/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-amber-200">
+                    <Lock className="size-3" aria-hidden="true" />
+                    Private
+                  </span>
+                ) : (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-bleyd-accent">
+                    <Globe2 className="size-3" aria-hidden="true" />
+                    Public
+                  </span>
+                )}
               </div>
               <p className="mt-1 text-[11px] uppercase tracking-[0.1em] text-bleyd-accent/80">
                 {item.formatLabel}

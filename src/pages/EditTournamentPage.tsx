@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarPlus2, Lock } from 'lucide-react'
+import { ArrowLeft, CalendarPlus2, Globe2, Lock } from 'lucide-react'
 
 import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
@@ -23,6 +23,7 @@ type TournamentResource = {
   title?: string | null
   description?: string | null
   status?: string | null
+  visibility?: 'public' | 'private' | null
   starts_at?: string | null
   ends_at?: string | null
   organizer_user_id?: number | null
@@ -48,6 +49,29 @@ type TournamentResource = {
 }
 
 type DataEnvelope<T> = { data: T }
+type TournamentVisibility = 'public' | 'private'
+
+type TournamentEditSnapshot = {
+  title: string
+  slug: string
+  description: string
+  visibility: TournamentVisibility
+  regionId: string
+  provinceId: string
+  cityId: string
+  startDate: string
+  startTime: string
+  endDate: string
+  endTime: string
+  isTentative: boolean
+  feeType: 'free' | 'paid'
+  feeAmount: string
+  requireCheckIn: boolean
+  checkInDuration: string
+  checkInAdminOnly: boolean
+  hasPlacementMatches: boolean
+  autoAssignStations: boolean
+}
 
 const EDITABLE_STATUSES = ['draft', 'registration_open']
 
@@ -108,6 +132,8 @@ export function EditTournamentPage() {
   const [urlSegment, setUrlSegment] = useState('')
   const [description, setDescription] = useState('')
   const [bannerFile, setBannerFile] = useState<File | null>(null)
+  const [visibility, setVisibility] = useState<TournamentVisibility>('public')
+  const [initialFormSnapshot, setInitialFormSnapshot] = useState<TournamentEditSnapshot | null>(null)
   const [regionId, setRegionId] = useState('')
   const [provinceId, setProvinceId] = useState('')
   const [cityId, setCityId] = useState('')
@@ -152,6 +178,67 @@ export function EditTournamentPage() {
   }, [tournament])
   const statusKey = normalizeStatusKey(tournament?.status)
   const isEditable = EDITABLE_STATUSES.includes(statusKey)
+  const currentFormSnapshot = useMemo<TournamentEditSnapshot>(() => ({
+    title: title.trim(),
+    slug: normalizedSlug,
+    description: description.trim(),
+    visibility,
+    regionId,
+    provinceId,
+    cityId,
+    startDate,
+    startTime,
+    endDate,
+    endTime,
+    isTentative,
+    feeType,
+    feeAmount: feeType === 'paid' ? feeAmount.trim() : '',
+    requireCheckIn,
+    checkInDuration: requireCheckIn ? checkInDuration.trim() : '',
+    checkInAdminOnly: requireCheckIn ? checkInAdminOnly : false,
+    hasPlacementMatches,
+    autoAssignStations,
+  }), [
+    autoAssignStations,
+    checkInAdminOnly,
+    checkInDuration,
+    cityId,
+    description,
+    endDate,
+    endTime,
+    feeAmount,
+    feeType,
+    hasPlacementMatches,
+    isTentative,
+    normalizedSlug,
+    provinceId,
+    regionId,
+    requireCheckIn,
+    startDate,
+    startTime,
+    title,
+    visibility,
+  ])
+  const hasFormChanges = initialFormSnapshot !== null && (
+    JSON.stringify(currentFormSnapshot) !== JSON.stringify(initialFormSnapshot)
+    || bannerFile !== null
+  )
+  const visibilityHasChanged = initialFormSnapshot !== null
+    && currentFormSnapshot.visibility !== initialFormSnapshot.visibility
+  const feeSettingsChanged = initialFormSnapshot !== null && (
+    currentFormSnapshot.feeType !== initialFormSnapshot.feeType
+    || currentFormSnapshot.feeAmount !== initialFormSnapshot.feeAmount
+  )
+  const registrationSettingsChanged = initialFormSnapshot !== null && (
+    feeSettingsChanged
+    || currentFormSnapshot.requireCheckIn !== initialFormSnapshot.requireCheckIn
+    || currentFormSnapshot.checkInDuration !== initialFormSnapshot.checkInDuration
+    || currentFormSnapshot.checkInAdminOnly !== initialFormSnapshot.checkInAdminOnly
+    || currentFormSnapshot.isTentative !== initialFormSnapshot.isTentative
+    || currentFormSnapshot.startDate !== initialFormSnapshot.startDate
+    || currentFormSnapshot.startTime !== initialFormSnapshot.startTime
+  )
+  const canSaveChanges = isEditable ? hasFormChanges : visibilityHasChanged
 
   // Load tournament data
   useEffect(() => {
@@ -193,6 +280,7 @@ export function EditTournamentPage() {
         setTitle(data.title?.trim() ?? '')
         setUrlSegment(data.slug?.trim() ?? '')
         setDescription(data.description?.trim() ?? '')
+        setVisibility(data.visibility === 'private' ? 'private' : 'public')
 
         setFeeType(data.registration?.fee_type === 'paid' ? 'paid' : 'free')
         setFeeAmount(
@@ -223,6 +311,34 @@ export function EditTournamentPage() {
         setInitialProvinceId(pId)
         setInitialCityId(cId)
         setRegionId(rId)
+        setProvinceId(pId)
+        setCityId(cId)
+        setInitialFormSnapshot({
+          title: data.title?.trim() ?? '',
+          slug: toSlug(data.slug?.trim() ?? ''),
+          description: data.description?.trim() ?? '',
+          visibility: data.visibility === 'private' ? 'private' : 'public',
+          regionId: rId,
+          provinceId: pId,
+          cityId: cId,
+          startDate: date,
+          startTime: time,
+          endDate: endDateValue,
+          endTime: endTimeValue,
+          isTentative: data.registration?.is_tentative === true,
+          feeType: data.registration?.fee_type === 'paid' ? 'paid' : 'free',
+          feeAmount: data.registration?.fee_type === 'paid' && data.registration?.fee_amount != null
+            ? String(Number(data.registration.fee_amount))
+            : '',
+          requireCheckIn: data.registration?.require_check_in === true,
+          checkInDuration: data.registration?.require_check_in === true && duration && duration > 0
+            ? String(duration)
+            : '',
+          checkInAdminOnly: data.registration?.require_check_in === true
+            && data.registration?.check_in_admin_only !== false,
+          hasPlacementMatches: data.has_placement_matches === true,
+          autoAssignStations: data.auto_assign_stations === true,
+        })
       } catch (error) {
         if (controller.signal.aborted) return
         if (error instanceof Error) {
@@ -345,10 +461,10 @@ export function EditTournamentPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (!idOrSlug || !authSession.token || !isEditable) return
+    if (!idOrSlug || !authSession.token || !canSaveChanges) return
 
     const trimmedTitle = title.trim()
-    if (!trimmedTitle) {
+    if (isEditable && !trimmedTitle) {
       setSubmitError('Tournament name is required.')
       return
     }
@@ -359,24 +475,34 @@ export function EditTournamentPage() {
     setSubmitError(null)
 
     try {
+      if (!isEditable) {
+        await apiRequest(`/tournaments/${idOrSlug}`, {
+          method: 'PATCH',
+          token: authSession.token,
+          body: { visibility },
+        })
+        navigate(routePaths.tournamentDetail(idOrSlug), { replace: true })
+        return
+      }
+
       const payload: Record<string, unknown> = {
         title: trimmedTitle,
         has_placement_matches: hasPlacementMatches,
         auto_assign_stations: autoAssignStations,
+        visibility,
       }
 
       const trimmedDescription = description.trim()
-      if (trimmedDescription) payload.description = trimmedDescription
-
-      if (normalizedSlug) payload.slug = normalizedSlug
+      payload.description = trimmedDescription
+      payload.slug = normalizedSlug
 
       const parsedRegionId = Number.parseInt(regionId, 10)
       const parsedProvinceId = Number.parseInt(provinceId, 10)
       const parsedCityId = Number.parseInt(cityId, 10)
 
-      if (Number.isFinite(parsedRegionId) && parsedRegionId > 0) payload.region_id = parsedRegionId
-      if (Number.isFinite(parsedProvinceId) && parsedProvinceId > 0) payload.province_id = parsedProvinceId
-      if (Number.isFinite(parsedCityId) && parsedCityId > 0) payload.city_id = parsedCityId
+      payload.region_id = Number.isFinite(parsedRegionId) && parsedRegionId > 0 ? parsedRegionId : ''
+      payload.province_id = Number.isFinite(parsedProvinceId) && parsedProvinceId > 0 ? parsedProvinceId : ''
+      payload.city_id = Number.isFinite(parsedCityId) && parsedCityId > 0 ? parsedCityId : ''
 
       const trimmedStartDate = startDate.trim()
       const trimmedStartTime = startTime.trim()
@@ -451,38 +577,38 @@ export function EditTournamentPage() {
       formData.append('_method', 'PATCH')
       await apiAxios.post(`/tournaments/${idOrSlug}`, formData)
 
-      const registrationPayload: Record<string, unknown> = {
-        registration_type: 'open_signup',
-        require_check_in: requireCheckIn,
-        check_in_admin_only: requireCheckIn ? checkInAdminOnly : false,
-        is_tentative: isTentative,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Manila',
-      }
-
-      // PRD-27: send the full fee triplet so the backend consistency check passes; applies to
-      // FUTURE registrations only (already-paid players keep their recorded amount).
-      if (feeType === 'paid') {
-        registrationPayload.fee_type = 'paid'
-        registrationPayload.fee_amount = Number(feeAmount)
-        registrationPayload.require_payment = true
-      } else {
-        registrationPayload.fee_type = 'free'
-        registrationPayload.fee_amount = 0
-        registrationPayload.require_payment = false
-      }
-
-      if (requireCheckIn) {
-        const parsedDuration = Number.parseInt(checkInDuration, 10)
-        if (Number.isFinite(parsedDuration) && parsedDuration > 0) {
-          registrationPayload.check_in_duration = parsedDuration
+      if (registrationSettingsChanged) {
+        const registrationPayload: Record<string, unknown> = {
+          registration_type: 'open_signup',
+          require_check_in: requireCheckIn,
+          check_in_duration: null,
+          check_in_admin_only: requireCheckIn ? checkInAdminOnly : false,
+          is_tentative: isTentative,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Manila',
+          registration_start_at: startsAt ?? null,
         }
-      }
 
-      if (startsAt) {
-        registrationPayload.registration_start_at = startsAt
-      }
+        if (feeSettingsChanged) {
+          if (feeType === 'paid') {
+            registrationPayload.fee_type = 'paid'
+            registrationPayload.fee_amount = Number(feeAmount)
+            registrationPayload.require_payment = true
+          } else {
+            registrationPayload.fee_type = 'free'
+            registrationPayload.fee_amount = null
+            registrationPayload.require_payment = false
+          }
+        }
 
-      await apiAxios.patch(`/tournaments/${idOrSlug}/registrations`, registrationPayload)
+        if (requireCheckIn) {
+          const parsedDuration = Number.parseInt(checkInDuration, 10)
+          if (Number.isFinite(parsedDuration) && parsedDuration > 0) {
+            registrationPayload.check_in_duration = parsedDuration
+          }
+        }
+
+        await apiAxios.patch(`/tournaments/${idOrSlug}/registrations`, registrationPayload)
+      }
 
       navigate(routePaths.tournamentDetail(idOrSlug), { replace: true })
     } catch (error) {
@@ -552,9 +678,49 @@ export function EditTournamentPage() {
               ) : null}
             </div>
 
+            <div className="mt-4 space-y-3 rounded-sm border border-white/10 bg-black/30 p-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                  Tournament Visibility
+                </p>
+                <p className="mt-1 text-[11px] leading-5 text-white/50">
+                  This setting can be changed at any time, including while the tournament is ongoing.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(['public', 'private'] as const).map((value) => {
+                  const Icon = value === 'public' ? Globe2 : Lock
+
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        setVisibility(value)
+                        setSubmitError(null)
+                      }}
+                      disabled={isSubmitting}
+                      aria-pressed={visibility === value}
+                      className={`inline-flex h-10 items-center justify-center gap-2 rounded-sm border text-xs font-semibold uppercase tracking-[0.1em] transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                        visibility === value
+                          ? 'border-bleyd-accent/60 bg-bleyd-accent/15 text-bleyd-accent'
+                          : 'border-white/12 bg-white/5 text-white/60 hover:text-white/85'
+                      }`}
+                    >
+                      <Icon className="size-3.5" aria-hidden="true" />
+                      {value}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-[11px] leading-5 text-white/50">
+                Private tournaments are hidden from public lists and only available to organizers, supervisors, and registered or invited bladers.
+              </p>
+            </div>
+
             {!isEditable ? (
               <div className="mt-4 rounded-sm border border-[#f2b36f]/40 bg-[#f2b36f]/8 px-4 py-3 text-sm text-[#f2b36f]">
-                This tournament is currently <strong>{tournament?.status ?? 'in a state'}</strong> that does not allow editing. Only tournaments with status <strong>Draft</strong> or <strong>Registration Open</strong> can be edited.
+                This tournament is currently <strong>{tournament?.status ?? 'in a state'}</strong>. Other tournament settings are locked, but visibility remains editable above.
               </div>
             ) : null}
 
@@ -927,21 +1093,20 @@ export function EditTournamentPage() {
                     </div>
                   </div>
 
-                  {submitError ? (
-                    <p className="text-sm text-[#f2b36f]">{submitError}</p>
-                  ) : null}
-
-                  {isEditable ? (
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="inline-flex h-10 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent px-4 text-sm font-semibold uppercase tracking-[0.12em] text-black shadow-[0_0_0_1px_rgba(100,198,194,0.35),0_0_24px_rgba(100,198,194,0.18)] transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {isSubmitting ? 'Saving…' : 'Save Changes'}
-                    </button>
-                  ) : null}
                 </div>
               </fieldset>
+              <div className="space-y-3 xl:col-span-2">
+                {submitError ? (
+                  <p className="text-sm text-[#f2b36f]">{submitError}</p>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={!canSaveChanges || isSubmitting}
+                  className="inline-flex h-10 w-full items-center justify-center rounded-sm border border-bleyd-accent/70 bg-bleyd-accent px-4 text-sm font-semibold uppercase tracking-[0.12em] text-black shadow-[0_0_0_1px_rgba(100,198,194,0.35),0_0_24px_rgba(100,198,194,0.18)] transition hover:bg-[#7bd7d3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70 disabled:cursor-not-allowed disabled:border-white/15 disabled:bg-white/8 disabled:text-white/35 disabled:shadow-none"
+                >
+                  {isSubmitting ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
             </form>
         </section>
       </AuthenticatedPageShell>

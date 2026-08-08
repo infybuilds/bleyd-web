@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Play, ShieldCheck, SquarePen, Trash2, Trophy, UserRound } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Globe2, Lock, Play, ShieldCheck, SquarePen, Trash2, Trophy, UserRound } from 'lucide-react'
 
 import { Badge } from '../../../components/ui/badge'
 import { routePaths } from '../../../routes/route-paths'
@@ -12,6 +12,7 @@ type TournamentDetailHeaderProps = {
   maxPlayers: number | null
   typeLabel: string
   statusLabel: string
+  isPrivate: boolean
   scheduleLabel: string
   isOrganizerOwner: boolean
   isSupervising?: boolean
@@ -35,6 +36,7 @@ export function TournamentDetailHeader({
   maxPlayers,
   typeLabel,
   statusLabel,
+  isPrivate,
   scheduleLabel,
   isOrganizerOwner,
   isSupervising = false,
@@ -92,6 +94,17 @@ export function TournamentDetailHeader({
             Supervisory mode
           </span>
         ) : null}
+        {isPrivate ? (
+          <span className="inline-flex h-8 items-center gap-1 rounded-sm border border-amber-400/45 bg-amber-300/10 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-200">
+            <Lock className="size-3.5" aria-hidden="true" />
+            Private
+          </span>
+        ) : (
+          <span className="inline-flex h-8 items-center gap-1 rounded-sm border border-bleyd-accent/45 bg-bleyd-accent/10 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-bleyd-accent">
+            <Globe2 className="size-3.5" aria-hidden="true" />
+            Public
+          </span>
+        )}
         <Badge tone="muted">{statusLabel}</Badge>
         {showEditButton && idOrSlug ? (
           <Link

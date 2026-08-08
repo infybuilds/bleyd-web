@@ -36,6 +36,7 @@ export type TournamentResource = {
   banner_path?: string | null
   banner_url?: string | null
   status?: string | null
+  visibility?: 'public' | 'private' | null
   starts_at?: string | null
   ends_at?: string | null
   players_count?: number | null
@@ -83,6 +84,7 @@ export type TournamentResource = {
     withdrawal_status?: 'none' | 'requested' | 'approved' | 'declined' | null
   } | null
   viewer_can_open?: boolean | null
+  viewer_can_access_private_content?: boolean | null
   viewer_can_delete?: boolean | null
   viewer_requires_check_in?: boolean | null
   viewer_waiting_for_admin_check_in?: boolean | null
@@ -255,4 +257,5 @@ export type TournamentDoubleEliminationLanes = {
 export type TournamentDetailTabOption = {
   id: DetailTab
   label: string
+  isRestricted?: boolean
 }

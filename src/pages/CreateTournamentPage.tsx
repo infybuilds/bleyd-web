@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, CalendarPlus2, CircleAlert } from 'lucide-react'
+import { ArrowLeft, CalendarPlus2, CircleAlert, Globe2, Lock } from 'lucide-react'
 
 import { Button } from '../components/ui/button'
 import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
@@ -26,6 +26,7 @@ type CreateTournamentResponse = {
 
 type BracketType = 'single_stage' | 'two_stage'
 type FeeType = 'free' | 'paid'
+type TournamentVisibility = 'public' | 'private'
 type TournamentFormat = 'single_elimination' | 'double_elimination' | 'swiss' | 'round_robin'
 type GroupStageFormat = 'swiss' | 'round_robin'
 type SwissRankingRule =
@@ -100,6 +101,7 @@ export function CreateTournamentPage() {
   const [urlSegment, setUrlSegment] = useState('')
   const [description, setDescription] = useState('')
   const [bannerFile, setBannerFile] = useState<File | null>(null)
+  const [visibility, setVisibility] = useState<TournamentVisibility>('public')
   const [feeType, setFeeType] = useState<FeeType>('free')
   const [registrationFeeAmount, setRegistrationFeeAmount] = useState('')
   const [hasParticipantCap, setHasParticipantCap] = useState(false)
@@ -337,6 +339,7 @@ export function CreateTournamentPage() {
         format_name: TournamentFormat
         has_placement_matches: boolean
         auto_assign_stations: boolean
+        visibility: TournamentVisibility
         max_players?: number
         starts_at?: string
         ends_at?: string
@@ -373,6 +376,7 @@ export function CreateTournamentPage() {
         format_name: finalStage,
         has_placement_matches: hasPlacementMatches,
         auto_assign_stations: autoAssignStations,
+        visibility,
       }
 
       const trimmedDescription = description.trim()
@@ -545,6 +549,7 @@ export function CreateTournamentPage() {
       appendFormField(formData, 'format_name', payload.format_name)
       appendFormField(formData, 'has_placement_matches', payload.has_placement_matches)
       appendFormField(formData, 'auto_assign_stations', payload.auto_assign_stations)
+      appendFormField(formData, 'visibility', payload.visibility)
       appendFormField(formData, 'slug', payload.slug)
       appendFormField(formData, 'description', payload.description)
       appendFormField(formData, 'max_players', payload.max_players)
@@ -711,6 +716,37 @@ export function CreateTournamentPage() {
                   />
                   <p className="mt-1 text-[11px] text-white/50">{slugPreview}</p>
                 </label>
+
+                <div className="space-y-2 rounded-sm border border-white/10 bg-black/30 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">
+                    Tournament Visibility
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['public', 'private'] as const).map((value) => {
+                      const Icon = value === 'public' ? Globe2 : Lock
+
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => setVisibility(value)}
+                          aria-pressed={visibility === value}
+                          className={`inline-flex h-10 items-center justify-center gap-2 rounded-sm border text-xs font-semibold uppercase tracking-[0.1em] transition ${
+                            visibility === value
+                              ? 'border-bleyd-accent/60 bg-bleyd-accent/15 text-bleyd-accent'
+                              : 'border-white/12 bg-white/5 text-white/60 hover:text-white/85'
+                          }`}
+                        >
+                          <Icon className="size-3.5" aria-hidden="true" />
+                          {value}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className="text-[11px] leading-5 text-white/50">
+                    Private tournaments stay out of public lists and can only be opened by organizers, supervisors, and registered or invited bladers.
+                  </p>
+                </div>
 
                 <label className="block">
                   <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-white/82">

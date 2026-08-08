@@ -22,6 +22,20 @@ export async function fetchTournamentDetailBundle(idOrSlug: string, context: Req
     signal: context.signal,
     token: context.token,
   })
+  const tournament = tournamentResponse.data
+  const canAccessTournamentContent =
+    tournament.visibility !== 'private' ||
+    tournament.viewer_can_access_private_content === true
+
+  if (!canAccessTournamentContent) {
+    return {
+      tournament,
+      rounds: [],
+      matches: [],
+      stations: [],
+      players: [],
+    }
+  }
 
   const [roundsResponse, matchesResponse, stationsResponse, playersResponse] =
     await Promise.all([
@@ -56,7 +70,7 @@ export async function fetchTournamentDetailBundle(idOrSlug: string, context: Req
     ])
 
   return {
-    tournament: tournamentResponse.data,
+    tournament,
     rounds: roundsResponse.data ?? [],
     matches: matchesResponse.data ?? [],
     stations: stationsResponse.data ?? [],

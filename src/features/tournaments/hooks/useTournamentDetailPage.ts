@@ -101,6 +101,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [startErrorMessage, setStartErrorMessage] = useState<string | null>(null)
   const [registerErrorMessage, setRegisterErrorMessage] = useState<string | null>(null)
   const [confirmErrorMessage, setConfirmErrorMessage] = useState<string | null>(null)
+  const [privateAccessNotice, setPrivateAccessNotice] = useState<string | null>(null)
   const [tournament, setTournament] = useState<TournamentResource | null>(null)
   const [rounds, setRounds] = useState<TournamentRoundResource[]>([])
   const [matches, setMatches] = useState<TournamentMatchResource[]>([])
@@ -141,6 +142,12 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   }
 
   function setActiveTab(nextTab: DetailTab) {
+    if (isPrivatePreview && nextTab !== 'overview') {
+      setPrivateAccessNotice('Join this private tournament to view brackets, standings, stations, and bladers.')
+      return
+    }
+
+    setPrivateAccessNotice(null)
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
 
@@ -263,6 +270,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   // owner-only and remain gated on `isOrganizerOwner`.
   const canManageTournament = isOrganizerOwner || canSuperviseTournaments(authSession)
   const isSupervisingTournament = canManageTournament && !isOrganizerOwner
+  const isPrivatePreview = Boolean(
+    tournament?.visibility === 'private' &&
+      tournament.viewer_can_access_private_content !== true,
+  )
   const inferredWaitingForConfirmation =
     !isOrganizerOwner &&
     checkInAdminOnly &&
@@ -306,6 +317,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       return tournament?.registration?.require_payment
         ? 'Organizer controls stay available. Paid registration deducts BZ from the player wallet.'
         : 'Organizer controls stay available. Register yourself if you also want to participate.'
+    }
+
+    if (isPrivatePreview && canRegisterToTournament) {
+      return 'You can preview the overview. Join this private tournament to unlock brackets, standings, stations, and bladers.'
     }
 
     if (isWaitingForConfirmation) {
@@ -358,6 +373,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     hasCheckInWindowOpened,
     isTournamentStarted,
     isOrganizerOwner,
+    isPrivatePreview,
     isTournamentHistorical,
     isWaitingForConfirmation,
     requiresViewerCheckIn,
@@ -401,7 +417,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   )
 
   useEffect(() => {
-    if (!idOrSlug || !canLoadStandings || standings || isLoading) {
+    if (!idOrSlug || isPrivatePreview || !canLoadStandings || standings || isLoading) {
       return
     }
 
@@ -433,7 +449,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     return () => {
       controller.abort()
     }
-  }, [authSession.token, canLoadStandings, idOrSlug, isLoading, standings])
+  }, [authSession.token, canLoadStandings, idOrSlug, isLoading, isPrivatePreview, standings])
 
   const playerNameById = useMemo(() => buildPlayerNameById(players), [players])
   const matchesGroupedByRound = useMemo(() => buildMatchesGroupedByRound(matches), [matches])
@@ -534,9 +550,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   )
   const showEditButton = Boolean(
     canManageTournament &&
-      idOrSlug &&
-      (normalizeFormatKey(tournament?.status) === 'draft' ||
-        normalizeFormatKey(tournament?.status) === 'registration_open'),
+      idOrSlug,
   )
   const canDeleteTournament = Boolean(
     idOrSlug &&
@@ -549,10 +563,10 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const tabs: TournamentDetailTabOption[] = useMemo(() => {
     const nextTabs: TournamentDetailTabOption[] = [
       { id: 'overview', label: 'Overview' },
-      { id: 'bracket', label: 'Bracket' },
-      { id: 'standings', label: 'Standings' },
-      { id: 'stations', label: 'Stations' },
-      { id: 'players', label: 'Bladers' },
+      { id: 'bracket', label: 'Bracket', isRestricted: isPrivatePreview },
+      { id: 'standings', label: 'Standings', isRestricted: isPrivatePreview },
+      { id: 'stations', label: 'Stations', isRestricted: isPrivatePreview },
+      { id: 'players', label: 'Bladers', isRestricted: isPrivatePreview },
     ]
 
     if (canManageTournament) {
@@ -560,7 +574,25 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     }
 
     return nextTabs
-  }, [canManageTournament])
+  }, [canManageTournament, isPrivatePreview])
+
+  useEffect(() => {
+    if (!isPrivatePreview) {
+      setPrivateAccessNotice(null)
+      return
+    }
+
+    if (activeTab === 'overview') {
+      return
+    }
+
+    setPrivateAccessNotice('Join this private tournament to view brackets, standings, stations, and bladers.')
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('tab')
+      return next
+    }, { replace: true })
+  }, [activeTab, isPrivatePreview, setSearchParams])
 
   useEffect(() => {
     return () => {
@@ -1507,6 +1539,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     pageState: {
       isLoading,
       errorMessage,
+      privateAccessNotice,
     },
     alerts: {
       startErrorMessage,
@@ -1521,6 +1554,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       maxPlayers,
       typeLabel: formatLabel,
       statusLabel,
+      isPrivate: tournament?.visibility === 'private',
       scheduleLabel,
       isOrganizerOwner: canManageTournament,
       isSupervising: isSupervisingTournament,

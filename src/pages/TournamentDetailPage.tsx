@@ -65,6 +65,15 @@ export function TournamentDetailPage() {
             <>
               <TournamentViewerAccessCard {...detailPage.viewerAccess} />
 
+              {detailPage.pageState.privateAccessNotice ? (
+                <div
+                  role="status"
+                  className="rounded-sm border border-amber-400/35 bg-amber-300/10 px-4 py-3 text-sm text-amber-100"
+                >
+                  {detailPage.pageState.privateAccessNotice}
+                </div>
+              ) : null}
+
               <section className="grid min-w-0 gap-3 xl:grid-cols-[180px_minmax(0,1fr)]">
                 <TournamentDetailTabNav
                   tabs={detailPage.tabs}

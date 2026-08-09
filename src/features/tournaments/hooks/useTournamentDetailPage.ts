@@ -1,3 +1,4 @@
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -24,6 +25,7 @@ import {
   declineTournamentWithdrawal,
   refundTournamentPlayer,
   fetchTournamentDetailBundle,
+  fetchTournamentActivityLogs,
   fetchTournamentMatches,
   fetchTournamentStandings,
   endTournament,
@@ -37,6 +39,7 @@ import {
 } from '../services/tournamentDetailService'
 import type {
   DetailTab,
+  TournamentActivityCategory,
   TournamentDetailTabOption,
   TournamentMatchResource,
   TournamentPlayerResource,
@@ -108,6 +111,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
   const [stations, setStations] = useState<TournamentStationResource[]>([])
   const [players, setPlayers] = useState<TournamentPlayerResource[]>([])
   const [standings, setStandings] = useState<TournamentStandingsResponse | null>(null)
+  const [activityLogCategory, setActivityLogCategory] = useState<TournamentActivityCategory>('all')
   const [isGeneratingSwissRound, setIsGeneratingSwissRound] = useState(false)
   const [generateSwissRoundError, setGenerateSwissRoundError] = useState<string | null>(null)
   const [isSavingSwissRounds, setIsSavingSwissRounds] = useState(false)
@@ -143,7 +147,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
 
   function setActiveTab(nextTab: DetailTab) {
     if (isPrivatePreview && nextTab !== 'overview') {
-      setPrivateAccessNotice('Join this private tournament to view brackets, standings, stations, and bladers.')
+      setPrivateAccessNotice('Join this private tournament to view brackets, standings, stations, bladers, and logs.')
       return
     }
 
@@ -274,6 +278,22 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
     tournament?.visibility === 'private' &&
       tournament.viewer_can_access_private_content !== true,
   )
+  const activityLogsQuery = useInfiniteQuery({
+    queryKey: ['tournament-activity-logs', idOrSlug, activityLogCategory, reloadKey],
+    queryFn: ({ signal, pageParam }) => fetchTournamentActivityLogs(
+      idOrSlug as string,
+      activityLogCategory,
+      { signal, token: authSession.token },
+      pageParam,
+    ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => {
+      const currentPage = lastPage.meta?.current_page ?? 1
+      const lastPageNumber = lastPage.meta?.last_page ?? currentPage
+      return currentPage < lastPageNumber ? currentPage + 1 : undefined
+    },
+    enabled: Boolean(idOrSlug && activeTab === 'logs' && !isPrivatePreview),
+  })
   const inferredWaitingForConfirmation =
     !isOrganizerOwner &&
     checkInAdminOnly &&
@@ -567,6 +587,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       { id: 'standings', label: 'Standings', isRestricted: isPrivatePreview },
       { id: 'stations', label: 'Stations', isRestricted: isPrivatePreview },
       { id: 'players', label: 'Bladers', isRestricted: isPrivatePreview },
+      { id: 'logs', label: 'Logs', isRestricted: isPrivatePreview },
     ]
 
     if (canManageTournament) {
@@ -586,7 +607,7 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
       return
     }
 
-    setPrivateAccessNotice('Join this private tournament to view brackets, standings, stations, and bladers.')
+    setPrivateAccessNotice('Join this private tournament to view brackets, standings, stations, bladers, and logs.')
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
       next.delete('tab')
@@ -1735,6 +1756,23 @@ export function useTournamentDetailPage({ idOrSlug }: UseTournamentDetailPageOpt
         void handleRefundPlayer(player.id).finally(() => setActioningPlayerId(null))
       },
     },
+    logs: {
+      logs: activityLogsQuery.data?.pages.flatMap((page) => page.data) ?? [],
+      category: activityLogCategory,
+      isLoading: activityLogsQuery.isLoading,
+      isLoadingMore: activityLogsQuery.isFetchingNextPage,
+      hasMore: activityLogsQuery.hasNextPage,
+      errorMessage: activityLogsQuery.error
+        ? resolveApiErrorMessage(activityLogsQuery.error)
+        : null,
+      onCategoryChange: setActivityLogCategory,
+      onRetry: () => {
+        void activityLogsQuery.refetch()
+      },
+      onLoadMore: () => {
+        void activityLogsQuery.fetchNextPage()
+      },
+    },
     confirmations: {
       players,
       requiresCheckIn,
@@ -1772,6 +1810,7 @@ function resolveDetailTab(value: string | null): DetailTab {
     case 'standings':
     case 'stations':
     case 'players':
+    case 'logs':
     case 'confirmations':
       return value
     default:

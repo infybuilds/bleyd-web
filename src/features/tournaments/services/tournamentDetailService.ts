@@ -1,6 +1,8 @@
 import { apiRequest } from '../../../services/http/client'
 import type {
   DataEnvelope,
+  TournamentActivityCategory,
+  TournamentActivityLogResponse,
   TournamentJoinResponse,
   TournamentMatchResource,
   TournamentPlayerCheckInResponse,
@@ -106,6 +108,26 @@ export async function fetchTournamentPlayers(idOrSlug: string, token?: string | 
   )
 
   return response.data ?? []
+}
+
+export async function fetchTournamentActivityLogs(
+  idOrSlug: string,
+  category: TournamentActivityCategory,
+  context: RequestContext,
+  page = 1,
+) {
+  const query = new URLSearchParams({ per_page: '30', page: String(page) })
+  if (category !== 'all') {
+    query.set('category', category)
+  }
+
+  return apiRequest<TournamentActivityLogResponse>(
+    `/tournaments/${idOrSlug}/activity-logs?${query.toString()}`,
+    {
+      signal: context.signal,
+      token: context.token,
+    },
+  )
 }
 
 export async function reportTournamentMatchResult(

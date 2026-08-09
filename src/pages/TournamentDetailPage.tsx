@@ -9,6 +9,7 @@ import { TournamentDeleteDialog } from '../features/tournaments/components/Tourn
 import { TournamentDetailHeader } from '../features/tournaments/components/TournamentDetailHeader'
 import { TournamentDetailTabNav } from '../features/tournaments/components/TournamentDetailTabNav'
 import { TournamentMatchReportModal } from '../features/tournaments/components/TournamentMatchReportModal'
+import { TournamentLogsTab } from '../features/tournaments/components/TournamentLogsTab'
 import { TournamentOverviewTab } from '../features/tournaments/components/TournamentOverviewTab'
 import { TournamentPlayersTab } from '../features/tournaments/components/TournamentPlayersTab'
 import { TournamentStandingsTab } from '../features/tournaments/components/TournamentStandingsTab'
@@ -100,6 +101,9 @@ export function TournamentDetailPage() {
                     ) : null}
                     {detailPage.activeTab === 'players' ? (
                       <TournamentPlayersTab {...detailPage.playersTab} />
+                    ) : null}
+                    {detailPage.activeTab === 'logs' ? (
+                      <TournamentLogsTab {...detailPage.logs} />
                     ) : null}
                     {detailPage.activeTab === 'confirmations' ? (
                       <TournamentConfirmationsTab {...detailPage.confirmations} />

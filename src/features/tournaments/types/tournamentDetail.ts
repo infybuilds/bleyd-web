@@ -4,6 +4,7 @@ export type DetailTab =
   | 'standings'
   | 'stations'
   | 'players'
+  | 'logs'
   | 'confirmations'
 
 export type DataEnvelope<T> = {
@@ -162,6 +163,38 @@ export type TournamentStationResource = {
   is_active?: boolean
   created_at?: string | null
   updated_at?: string | null
+}
+
+export type TournamentActivityCategory =
+  | 'all'
+  | 'tournament'
+  | 'registration'
+  | 'fee'
+  | 'bracket'
+  | 'match'
+  | 'station'
+
+export type TournamentActivityLogResource = {
+  id: number
+  category: Exclude<TournamentActivityCategory, 'all'>
+  action: string
+  description: string
+  actor: {
+    id?: number | null
+    name: string
+    role?: string | null
+  }
+  metadata?: Record<string, unknown> | null
+  created_at?: string | null
+}
+
+export type TournamentActivityLogResponse = {
+  data: TournamentActivityLogResource[]
+  meta?: {
+    current_page?: number
+    last_page?: number
+    total?: number
+  }
 }
 
 export type TournamentPlayerResource = {

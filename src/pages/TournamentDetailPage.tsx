@@ -1,4 +1,5 @@
-import { useParams } from 'react-router-dom'
+import { useRef } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
 import { MainLayout } from '../components/layouts/MainLayout'
@@ -15,18 +16,43 @@ import { TournamentStandingsTab } from '../features/tournaments/components/Tourn
 import { TournamentStationsTab } from '../features/tournaments/components/TournamentStationsTab'
 import { TournamentViewerAccessCard } from '../features/tournaments/components/TournamentViewerAccessCard'
 import { useTournamentDetailPage } from '../features/tournaments/hooks/useTournamentDetailPage'
+import { routePaths } from '../routes/route-paths'
+
+type TournamentDetailLocationState = {
+  tournamentListReturnTo?: unknown
+}
+
+function resolveTournamentListReturnTo(state: unknown): string | null {
+  const returnTo = (state as TournamentDetailLocationState | null)?.tournamentListReturnTo
+
+  return typeof returnTo === 'string' && returnTo.startsWith(routePaths.tournaments)
+    ? returnTo
+    : null
+}
 
 export function TournamentDetailPage() {
   const { idOrSlug } = useParams<{ idOrSlug: string }>()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const tournamentListReturnTo = useRef(resolveTournamentListReturnTo(location.state))
   const detailPage = useTournamentDetailPage({ idOrSlug: idOrSlug ?? null })
   const activeTabLabel =
     detailPage.tabs.find((tab) => tab.id === detailPage.activeTab)?.label || 'Overview'
+
+  function handleBack() {
+    if (tournamentListReturnTo.current) {
+      navigate(-1)
+      return
+    }
+
+    navigate(routePaths.tournaments)
+  }
 
   return (
     <MainLayout>
       <AuthenticatedPageShell>
         <main className="mt-3 min-w-0 space-y-3 rounded-xl border border-bleyd-accent/20 bg-black/45 p-3 sm:p-4">
-          <TournamentDetailHeader {...detailPage.header} />
+          <TournamentDetailHeader {...detailPage.header} onBack={handleBack} />
 
           {detailPage.alerts.startErrorMessage ? (
             <p className="text-xs text-[#f2b36f]" aria-live="polite">

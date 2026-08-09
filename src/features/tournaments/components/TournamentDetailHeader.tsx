@@ -24,6 +24,7 @@ type TournamentDetailHeaderProps = {
   canStartTournament: boolean
   canEndTournament: boolean
   isEndingTournament: boolean
+  onBack: () => void
   onOpenDeleteDialog: () => void
   onStartTournament: () => void
   onEndTournament: () => void
@@ -48,6 +49,7 @@ export function TournamentDetailHeader({
   canStartTournament,
   canEndTournament,
   isEndingTournament,
+  onBack,
   onOpenDeleteDialog,
   onStartTournament,
   onEndTournament,
@@ -57,13 +59,14 @@ export function TournamentDetailHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="space-y-1">
-        <Link
-          to={routePaths.tournaments}
-          className="inline-flex items-center gap-1 text-xs text-white/70 transition hover:text-white"
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1 rounded-sm text-xs text-white/70 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
         >
           <ArrowLeft className="size-3.5" aria-hidden="true" />
           Back
-        </Link>
+        </button>
         <h1 className="font-display text-xl uppercase tracking-[0.12em] text-white sm:text-2xl">
           {title}
         </h1>

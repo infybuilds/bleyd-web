@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Globe2, Lock, MapPin, Search } from 'lucide-react'
 
 import { AuthenticatedPageShell } from '../components/layouts/AuthenticatedPageShell'
@@ -24,9 +24,15 @@ import {
   fetchAuthProfile,
   refreshAuthProfile,
 } from '../features/auth/services/authService'
-import { LocationFilter, type LocationFilterValue } from '../components/filters/LocationFilter'
+import { LocationFilter } from '../components/filters/LocationFilter'
 import { TournamentBanner } from '../features/tournaments/components/TournamentBanner'
 import { formatPlayerCap } from '../features/tournaments/utils/playerCap'
+import {
+  parseTournamentListState,
+  updateTournamentListSearchParams,
+  type TournamentListStatePatch,
+  type TournamentTab,
+} from '../features/tournaments/utils/tournamentListState'
 import { routePaths } from '../routes/route-paths'
 import { apiRequest } from '../services/http/client'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
@@ -60,16 +66,6 @@ type TournamentRow = {
   viewerRequiresCheckIn: boolean | null
   viewerWaitingForAdminCheckIn: boolean | null
 }
-
-type TournamentTab =
-  | 'upcoming'
-  | 'ongoing'
-  | 'your'
-  | 'joined'
-  | 'joined_history'
-  | 'organizer_history'
-
-type TournamentVisibleSortMode = 'starts_at' | 'city'
 
 type PaginationMeta = {
   current_page?: number
@@ -250,8 +246,10 @@ function FieldErrorText({ message }: { message: string | null }) {
 
 function TournamentCard({
   item,
+  returnTo,
 }: {
   item: TournamentRow
+  returnTo: string
 }) {
   return (
     <CardInset className="border-white/8 p-3 transition hover:border-bleyd-accent/30">
@@ -339,6 +337,7 @@ function TournamentCard({
         <div className="flex justify-start md:justify-end">
           <Link
             to={routePaths.tournamentDetail(item.id)}
+            state={{ tournamentListReturnTo: returnTo }}
             className="inline-flex h-8 items-center justify-center gap-1 rounded-sm border border-bleyd-accent/30 bg-black/15 px-3 text-xs font-semibold text-white transition hover:border-bleyd-accent/80 hover:bg-bleyd-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70"
           >
             Open
@@ -352,6 +351,16 @@ function TournamentCard({
 
 export function EventsPage() {
   const dispatch = useAppDispatch()
+  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const listState = parseTournamentListState(searchParams)
+  const {
+    page: currentPage,
+    scope: activeTab,
+    search: searchQuery,
+    sort: visibleSortMode,
+    locationFilter,
+  } = listState
   const authSession = useAppSelector((state) => state.auth)
   const canCreateTournament = authSession.capabilities.can_create_tournament
   const freeTournamentCreationsRemaining = Math.max(
@@ -366,17 +375,12 @@ export function EventsPage() {
   const [tournaments, setTournaments] = useState<TournamentRow[]>([])
   const [isLoadingTournaments, setIsLoadingTournaments] = useState(true)
   const [tournamentsError, setTournamentsError] = useState<string | null>(null)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [locationFilter, setLocationFilter] = useState<LocationFilterValue>({ regionId: null, provinceId: null, cityId: null })
-  const [visibleSortMode, setVisibleSortMode] = useState<TournamentVisibleSortMode>('starts_at')
-  const [activeTab, setActiveTab] = useState<TournamentTab>('upcoming')
-  const [currentPage, setCurrentPage] = useState(1)
   const [paginationMeta, setPaginationMeta] = useState<{
     currentPage: number
     lastPage: number
     total: number
   }>({
-    currentPage: 1,
+    currentPage,
     lastPage: 1,
     total: 0,
   })
@@ -393,6 +397,12 @@ export function EventsPage() {
     tone: 'accent' | 'warning'
     message: string
   } | null>(null)
+  const updateListState = useCallback((patch: TournamentListStatePatch, replace = false) => {
+    setSearchParams(
+      (current) => updateTournamentListSearchParams(current, patch),
+      { replace },
+    )
+  }, [setSearchParams])
 
   useEffect(() => {
     if (!authSession.isAuthenticated || canCreateTournament) {
@@ -475,7 +485,7 @@ export function EventsPage() {
           })
 
           if (nextCurrentPage !== currentPage) {
-            setCurrentPage(nextCurrentPage)
+            updateListState({ page: nextCurrentPage }, true)
           }
         } catch (error) {
           if (controller.signal.aborted) {
@@ -509,6 +519,7 @@ export function EventsPage() {
     locationFilter.regionId,
     locationFilter.provinceId,
     locationFilter.cityId,
+    updateListState,
   ])
 
   const isAuthenticated = authSession.isAuthenticated
@@ -533,10 +544,9 @@ export function EventsPage() {
 
   useEffect(() => {
     if (!availableTabs.some((tab) => tab.id === activeTab)) {
-      setActiveTab('upcoming')
-      setCurrentPage(1)
+      updateListState({ scope: 'upcoming', page: 1 }, true)
     }
-  }, [activeTab, availableTabs])
+  }, [activeTab, availableTabs, updateListState])
 
   const emptyMessageByTab: Record<TournamentTab, string> = {
     upcoming: 'No upcoming tournaments found.',
@@ -853,8 +863,7 @@ export function EventsPage() {
                           placeholder="Search tournaments…"
                           value={searchQuery}
                           onChange={(event) => {
-                            setSearchQuery(event.target.value)
-                            setCurrentPage(1)
+                            updateListState({ search: event.target.value, page: 1 }, true)
                           }}
                           className="w-full bg-transparent text-sm text-white placeholder:text-white/35 focus:outline-none"
                         />
@@ -878,7 +887,9 @@ export function EventsPage() {
                           <DropdownMenuRadioGroup
                             value={visibleSortMode}
                             onValueChange={(value) => {
-                              setVisibleSortMode(value as TournamentVisibleSortMode)
+                              updateListState({
+                                sort: value === 'city' ? 'city' : 'starts_at',
+                              }, true)
                             }}
                           >
                             <DropdownMenuRadioItem value="starts_at">
@@ -901,8 +912,7 @@ export function EventsPage() {
                         type="button"
                         aria-pressed={activeTab === tab.id}
                         onClick={() => {
-                          setActiveTab(tab.id)
-                          setCurrentPage(1)
+                          updateListState({ scope: tab.id, page: 1 })
                         }}
                         className={cn(
                           'inline-flex h-8 items-center justify-center rounded-sm border px-3 text-[11px] font-semibold uppercase tracking-[0.12em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bleyd-accent/70',
@@ -918,8 +928,7 @@ export function EventsPage() {
                   <LocationFilter
                     value={locationFilter}
                     onChange={(next) => {
-                      setLocationFilter(next)
-                      setCurrentPage(1)
+                      updateListState({ locationFilter: next, page: 1 }, true)
                     }}
                     className="border-b border-white/8 pb-2"
                   />
@@ -958,6 +967,7 @@ export function EventsPage() {
                       <TournamentCard
                         key={item.id}
                         item={item}
+                        returnTo={`${location.pathname}${location.search}`}
                       />
                     ))
                   )}
@@ -971,7 +981,7 @@ export function EventsPage() {
                           variant="muted"
                           size="sm"
                           onClick={() => {
-                            setCurrentPage((page) => Math.max(1, page - 1))
+                            updateListState({ page: Math.max(1, currentPage - 1) })
                           }}
                           disabled={!canGoToPreviousPage}
                         >
@@ -982,7 +992,7 @@ export function EventsPage() {
                           variant="muted"
                           size="sm"
                           onClick={() => {
-                            setCurrentPage((page) => page + 1)
+                            updateListState({ page: currentPage + 1 })
                           }}
                           disabled={!canGoToNextPage}
                         >

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, CreditCard, Landmark, ListOrdered, Save, Search, Settings, Trophy, Upload, Wallet, X } from 'lucide-react'
+import { Check, ChevronDown, CreditCard, Landmark, ListOrdered, Save, Search, Settings, Trophy, Upload, Wallet, X } from 'lucide-react'
 
 import { BleydzAmount } from '../../components/branding/BleydzCoin'
 import { Badge } from '../../components/ui/badge'
@@ -35,34 +35,92 @@ const LEDGER_CATEGORIES = [
   { value: 'withdrawal', label: 'Withdrawal' },
 ] as const
 
-type LedgerPeriod = 'all' | 'today' | 'month' | 'year'
+type LedgerPeriod = 'all' | 'day' | 'week' | 'month' | 'year'
+
+type LedgerPeriodSelection = {
+  date: string
+  month: string
+  year: string
+}
 
 const LEDGER_PERIODS: ReadonlyArray<{ value: LedgerPeriod; label: string }> = [
   { value: 'all', label: 'All time' },
-  { value: 'today', label: 'Daily' },
+  { value: 'day', label: 'Daily' },
+  { value: 'week', label: 'Weekly' },
   { value: 'month', label: 'Monthly' },
   { value: 'year', label: 'Yearly' },
 ]
 
-// Resolve a preset into an inclusive [from, to] date range (YYYY-MM-DD) that the
-// admin wallet endpoint filters on via whereDate. Anchored to the local "now".
-function computeLedgerRange(period: LedgerPeriod): { from?: string; to?: string } {
+function formatInputDate(date: Date) {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function createDefaultLedgerPeriodSelection(): LedgerPeriodSelection {
+  const today = new Date()
+
+  return {
+    date: formatInputDate(today),
+    month: formatInputDate(today).slice(0, 7),
+    year: String(today.getFullYear()),
+  }
+}
+
+function parseInputDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return null
+
+  const [, year, month, day] = match
+  const parsed = new Date(Number(year), Number(month) - 1, Number(day))
+  if (formatInputDate(parsed) !== value) return null
+
+  return parsed
+}
+
+// Resolve the selected calendar period into the inclusive [from, to] range used
+// by the admin wallet endpoint's date filters.
+function computeLedgerRange(
+  period: LedgerPeriod,
+  selection: LedgerPeriodSelection,
+): { from?: string; to?: string } | null {
   if (period === 'all') {
     return {}
   }
 
-  const now = new Date()
-  const pad = (value: number) => String(value).padStart(2, '0')
-  const toIso = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-  const today = toIso(now)
+  if (period === 'day') {
+    const selectedDate = parseInputDate(selection.date)
+    return selectedDate ? { from: selection.date, to: selection.date } : null
+  }
 
-  if (period === 'today') {
-    return { from: today, to: today }
+  if (period === 'week') {
+    const selectedDate = parseInputDate(selection.date)
+    if (!selectedDate) return null
+
+    const monday = new Date(selectedDate)
+    const daysSinceMonday = selectedDate.getDay() === 0 ? 6 : selectedDate.getDay() - 1
+    monday.setDate(selectedDate.getDate() - daysSinceMonday)
+
+    const sunday = new Date(monday)
+    sunday.setDate(monday.getDate() + 6)
+
+    return { from: formatInputDate(monday), to: formatInputDate(sunday) }
   }
+
   if (period === 'month') {
-    return { from: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`, to: today }
+    const match = /^(\d{4})-(\d{2})$/.exec(selection.month)
+    if (!match) return null
+
+    const year = Number(match[1])
+    const month = Number(match[2])
+    if (year < 1000 || month < 1 || month > 12) return null
+
+    const lastDay = new Date(year, month, 0)
+    return { from: `${selection.month}-01`, to: formatInputDate(lastDay) }
   }
-  return { from: `${now.getFullYear()}-01-01`, to: today }
+
+  if (!/^\d{4}$/.test(selection.year) || Number(selection.year) < 1000) return null
+
+  return { from: `${selection.year}-01-01`, to: `${selection.year}-12-31` }
 }
 
 const defaultOverview: AdminWalletOverview = {
@@ -164,6 +222,7 @@ export function AdminWalletPage() {
   const [ledgerCategory, setLedgerCategory] = useState<string>('all')
   const [ledgerSearch, setLedgerSearch] = useState('')
   const [ledgerPeriod, setLedgerPeriod] = useState<LedgerPeriod>('all')
+  const [ledgerPeriodSelection, setLedgerPeriodSelection] = useState(createDefaultLedgerPeriodSelection)
   const [creationRows, setCreationRows] = useState<AdminWalletTransaction[]>([])
   const [isLoadingLedger, setIsLoadingLedger] = useState(false)
   const [withdrawalFilter, setWithdrawalFilter] = useState<WalletWithdrawal['status'] | 'all'>('pending')
@@ -210,13 +269,25 @@ export function AdminWalletPage() {
   }, [loadWalletAdminData, withdrawalFilter])
 
   const loadLedger = useCallback(
-    async (category: string, search: string, period: LedgerPeriod) => {
+    async (
+      category: string,
+      search: string,
+      period: LedgerPeriod,
+      periodSelection: LedgerPeriodSelection,
+    ) => {
+      const range = computeLedgerRange(period, periodSelection)
+      if (!range) {
+        setLedgerRows([])
+        setIsLoadingLedger(false)
+        return
+      }
+
       setIsLoadingLedger(true)
       try {
         const rows = await fetchAdminWalletTransactions({
           ...(category === 'all' ? {} : { category }),
           ...(search.trim() ? { search: search.trim() } : {}),
-          ...computeLedgerRange(period),
+          ...range,
         })
         setLedgerRows(rows)
       } catch (error) {
@@ -252,13 +323,13 @@ export function AdminWalletPage() {
     // Debounced so typing in the name search doesn't fire a request per keystroke;
     // category/period changes are debounced too (harmless, keeps one code path).
     const handle = window.setTimeout(() => {
-      void loadLedger(ledgerCategory, ledgerSearch, ledgerPeriod)
+      void loadLedger(ledgerCategory, ledgerSearch, ledgerPeriod, ledgerPeriodSelection)
     }, 300)
 
     return () => {
       window.clearTimeout(handle)
     }
-  }, [activeTab, ledgerCategory, ledgerSearch, ledgerPeriod, loadLedger, loadCreations])
+  }, [activeTab, ledgerCategory, ledgerSearch, ledgerPeriod, ledgerPeriodSelection, loadLedger, loadCreations])
 
   function handleFilterChange(nextFilter: WalletWithdrawal['status'] | 'all') {
     setWithdrawalFilter(nextFilter)
@@ -400,6 +471,8 @@ export function AdminWalletPage() {
       setIsSavingSettings(false)
     }
   }
+
+  const selectedLedgerRange = computeLedgerRange(ledgerPeriod, ledgerPeriodSelection)
 
   return (
     <section className="min-h-[calc(100vh-8.5rem)] rounded-md border border-bleyd-accent/20 bg-black/35 p-3">
@@ -639,25 +712,83 @@ export function AdminWalletPage() {
             </CardInset>
           ) : activeTab === 'ledger' ? (
             <div className="flex flex-1 flex-col gap-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {LEDGER_CATEGORIES.map((cat) => (
-                    <button
-                      key={cat.value}
-                      type="button"
-                      onClick={() => setLedgerCategory(cat.value)}
-                      className={cn(
-                        'rounded-sm border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]',
-                        ledgerCategory === cat.value
-                          ? 'border-bleyd-accent/55 bg-bleyd-accent/12 text-bleyd-accent'
-                          : 'border-white/10 bg-white/5 text-white/60',
-                      )}
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">Category</span>
+                  <span className="relative block">
+                    <select
+                      aria-label="Ledger category"
+                      value={ledgerCategory}
+                      onChange={(event) => setLedgerCategory(event.target.value)}
+                      className="h-9 w-full appearance-none rounded-sm border border-white/10 bg-black/30 pl-3 pr-9 text-xs font-semibold uppercase tracking-[0.08em] text-white focus:border-bleyd-accent/55 focus:outline-none sm:w-48"
                     >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-                <label className="flex h-9 w-full items-center gap-2 rounded-sm border border-white/10 bg-black/20 px-3 text-white/70 sm:w-64">
+                      {LEDGER_CATEGORIES.map((category) => (
+                        <option key={category.value} value={category.value} className="bg-[#080b0b] text-white">
+                          {category.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-bleyd-accent" aria-hidden="true" />
+                  </span>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">Period</span>
+                  <span className="relative block">
+                    <select
+                      aria-label="Ledger period"
+                      value={ledgerPeriod}
+                      onChange={(event) => setLedgerPeriod(event.target.value as LedgerPeriod)}
+                      className="h-9 w-full appearance-none rounded-sm border border-white/10 bg-black/30 pl-3 pr-9 text-xs font-semibold uppercase tracking-[0.08em] text-white focus:border-bleyd-accent/55 focus:outline-none sm:w-40"
+                    >
+                      {LEDGER_PERIODS.map((period) => (
+                        <option key={period.value} value={period.value} className="bg-[#080b0b] text-white">
+                          {period.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-bleyd-accent" aria-hidden="true" />
+                  </span>
+                </label>
+                {ledgerPeriod === 'day' || ledgerPeriod === 'week' ? (
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                      {ledgerPeriod === 'day' ? 'Date' : 'Week containing'}
+                    </span>
+                    <input
+                      type="date"
+                      aria-label={ledgerPeriod === 'day' ? 'Ledger date' : 'Ledger week containing date'}
+                      value={ledgerPeriodSelection.date}
+                      onChange={(event) => setLedgerPeriodSelection((current) => ({ ...current, date: event.target.value }))}
+                      className="h-9 rounded-sm border border-white/10 bg-black/30 px-3 text-xs text-white [color-scheme:dark] focus:border-bleyd-accent/55 focus:outline-none"
+                    />
+                  </label>
+                ) : ledgerPeriod === 'month' ? (
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">Month</span>
+                    <input
+                      type="month"
+                      aria-label="Ledger month"
+                      value={ledgerPeriodSelection.month}
+                      onChange={(event) => setLedgerPeriodSelection((current) => ({ ...current, month: event.target.value }))}
+                      className="h-9 rounded-sm border border-white/10 bg-black/30 px-3 text-xs text-white [color-scheme:dark] focus:border-bleyd-accent/55 focus:outline-none"
+                    />
+                  </label>
+                ) : ledgerPeriod === 'year' ? (
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">Year</span>
+                    <input
+                      type="number"
+                      min="1000"
+                      max="9999"
+                      inputMode="numeric"
+                      aria-label="Ledger year"
+                      value={ledgerPeriodSelection.year}
+                      onChange={(event) => setLedgerPeriodSelection((current) => ({ ...current, year: event.target.value }))}
+                      className="h-9 w-full rounded-sm border border-white/10 bg-black/30 px-3 text-xs text-white focus:border-bleyd-accent/55 focus:outline-none sm:w-24"
+                    />
+                  </label>
+                ) : null}
+                <label className="flex h-9 w-full items-center gap-2 rounded-sm border border-white/10 bg-black/20 px-3 text-white/70 sm:ml-auto sm:w-64">
                   <Search className="size-4 text-bleyd-accent/80" aria-hidden="true" />
                   <input
                     type="search"
@@ -671,24 +802,13 @@ export function AdminWalletPage() {
                   />
                 </label>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/45">Period:</span>
-                {LEDGER_PERIODS.map((period) => (
-                  <button
-                    key={period.value}
-                    type="button"
-                    onClick={() => setLedgerPeriod(period.value)}
-                    className={cn(
-                      'rounded-sm border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em]',
-                      ledgerPeriod === period.value
-                        ? 'border-bleyd-accent/55 bg-bleyd-accent/12 text-bleyd-accent'
-                        : 'border-white/10 bg-white/5 text-white/60',
-                    )}
-                  >
-                    {period.label}
-                  </button>
-                ))}
-              </div>
+              {ledgerPeriod !== 'all' ? (
+                <p className="text-xs text-white/50" role="status">
+                  Showing {selectedLedgerRange?.from && selectedLedgerRange.to
+                    ? `${selectedLedgerRange.from} – ${selectedLedgerRange.to}`
+                    : 'a valid period once selected'}
+                </p>
+              ) : null}
               <CardInset className="min-h-[24rem] flex-1 p-0">
                 {isLoadingLedger ? (
                   <div className="flex min-h-[24rem] items-center justify-center px-4 py-5 text-sm text-white/60">Loading ledger...</div>

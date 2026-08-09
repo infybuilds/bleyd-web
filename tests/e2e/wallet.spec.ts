@@ -61,6 +61,56 @@ test.describe('wallet settings sync', () => {
   })
 })
 
+test('admin can trace wallet ledger logs by exact day, week, month, and year', async ({ page }) => {
+  const ledgerRequestUrls: string[] = []
+
+  await loginThroughUi(page, admin, { landing: 'admin' })
+  await page.route('**/api/v1/admin/wallet/transactions**', async (route) => {
+    ledgerRequestUrls.push(route.request().url())
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [] }),
+    })
+  })
+
+  const expectRequestedRange = async (from: string, to: string) => {
+    await expect.poll(() => ledgerRequestUrls.some((requestUrl) => {
+      const url = new URL(requestUrl)
+      return url.searchParams.get('from') === from && url.searchParams.get('to') === to
+    })).toBe(true)
+  }
+
+  await page.goto('/admin/wallet')
+  await expect(page.getByText('Wallet Operations')).toBeVisible()
+  await page.getByRole('button', { name: 'Ledger', exact: true }).click()
+
+  await page.getByLabel('Ledger category').selectOption('tournament_registration')
+  await expect.poll(() => ledgerRequestUrls.some((requestUrl) => (
+    new URL(requestUrl).searchParams.get('category') === 'tournament_registration'
+  ))).toBe(true)
+
+  await page.getByLabel('Ledger period').selectOption('day')
+  await page.getByLabel('Ledger date').fill('2025-02-14')
+  await expect(page.getByRole('status')).toHaveText('Showing 2025-02-14 – 2025-02-14')
+  await expectRequestedRange('2025-02-14', '2025-02-14')
+
+  await page.getByLabel('Ledger period').selectOption('week')
+  await page.getByLabel('Ledger week containing date').fill('2025-02-14')
+  await expect(page.getByRole('status')).toHaveText('Showing 2025-02-10 – 2025-02-16')
+  await expectRequestedRange('2025-02-10', '2025-02-16')
+
+  await page.getByLabel('Ledger period').selectOption('month')
+  await page.getByLabel('Ledger month').fill('2024-02')
+  await expect(page.getByRole('status')).toHaveText('Showing 2024-02-01 – 2024-02-29')
+  await expectRequestedRange('2024-02-01', '2024-02-29')
+
+  await page.getByLabel('Ledger period').selectOption('year')
+  await page.getByLabel('Ledger year').fill('2023')
+  await expect(page.getByRole('status')).toHaveText('Showing 2023-01-01 – 2023-12-31')
+  await expectRequestedRange('2023-01-01', '2023-12-31')
+})
+
 test('wallet top-up reuses its idempotency key after an ambiguous server failure', async ({ page }) => {
   const idempotencyKeys: string[] = []
 
